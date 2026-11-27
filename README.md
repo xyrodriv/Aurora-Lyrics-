@@ -138,4 +138,3 @@ their uploader and maker.
 Free now and free later. Tips keep it maintained; they do not unlock anything.
 
 - Cash App: https://cash.app/$ajlol101
-- PayPal: https://paypal.me/brandiluvsbts
