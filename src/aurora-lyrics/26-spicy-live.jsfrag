@@ -1,0 +1,384 @@
+  /* ===================== real Spicy renderer (experiment) ===================== */
+  // Spicy 6.5.10 itself runs in an extension iframe. Keeping it out of the page
+  // document means its CSS cannot fight YouTube Music's or Aurora's, and the
+  // stock renderer can stay visible until the frame confirms it accepted the
+  // lines. The frame receives Aurora's already offset-adjusted playhead, so
+  // seeking and the per-track offset keep working.
+
+  let spicyLiveFrame = null;
+  let spicyLiveHost = null;
+  let spicyLiveActive = false;
+  let spicyLiveLoaded = false;
+  let spicyLivePositionMs = 0;
+  let spicyLiveLastPostAt = 0;
+  let spicyLiveTimer = 0;
+  let spicyLiveToken = 0;
+  let spicyLiveStyleAdded = false;
+  let spicyLiveTranslationTimer = 0;
+
+  // SCRIPT_URL is resolved at the top of this bundle from document.currentScript.
+  // The page world has no chrome.runtime, so this sibling URL is the only way to
+  // address the extension's iframe page.
+  const spicyLiveExtensionUrl = SCRIPT_URL
+    ? new URL("../spicy-poc/index.html?embed=1", SCRIPT_URL).href
+    : "";
+
+  function spicyLiveEnsureStyle() {
+    if (spicyLiveStyleAdded) return;
+    if (document.getElementById("ym-sl-spicy-live-style")) {
+      spicyLiveStyleAdded = true;
+      return;
+    }
+    const style = document.createElement("style");
+    style.id = "ym-sl-spicy-live-style";
+    style.textContent = [
+      // The frame is a sibling of the scroller, so the scroller can be removed
+      // from paint without taking the frame's positioning context with it.
+      "#ym-sl-panel.ym-sl-spicy-live .LyricsContainer { position: relative; }",
+      "#ym-sl-panel.ym-sl-spicy-live .LyricsContent { display: none !important; }",
+      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-jump { display: none !important; }",
+      // Transparent so the stock renderer shows through while the frame loads;
+      // it stops taking pointer events until it is the active surface.
+      "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; pointer-events: none; }",
+      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-spicy-live-frame { pointer-events: auto; }",
+    ].join("\n");
+    (document.head || document.documentElement).appendChild(style);
+    spicyLiveStyleAdded = true;
+  }
+
+  // Aurora keeps words apart with HasSpaceBefore; Spicy's parser expects the gap
+  // inside the previous syllable's Text. Without this every English lyric reads
+  // as one smashed-together word. IsPartOfWord still wins for languages that do
+  // not put spaces between words.
+  function spicyLiveSpicySyllables(words) {
+    const list = Array.isArray(words) ? words : [];
+    return list.map((word, index) => {
+      const next = list[index + 1];
+      const text = String(word && word.Text != null ? word.Text : "").replace(/^\s+|\s+$/g, "");
+      const gap = !!(next && next.HasSpaceBefore === true && next.IsPartOfWord !== true);
+      return {
+        Text: text + (gap ? " " : ""),
+        StartTime: Number(word && word.StartTime) || 0,
+        EndTime: Number(word && word.EndTime) || 0,
+        IsPartOfWord: !!(word && word.IsPartOfWord),
+      };
+    }).filter((word) => word.Text.length > 0);
+  }
+
+  function spicyLiveSpicyLine(line) {
+    if (!line || typeof line !== "object") return line;
+    const copy = Object.assign({}, line);
+    if (line.Lead && Array.isArray(line.Lead.Syllables)) {
+      copy.Lead = Object.assign({}, line.Lead, {
+        Syllables: spicyLiveSpicySyllables(line.Lead.Syllables),
+      });
+    }
+    if (Array.isArray(line.Background)) {
+      copy.Background = line.Background.map((bg) => Object.assign({}, bg, {
+        Syllables: spicyLiveSpicySyllables(bg && bg.Syllables),
+      }));
+    }
+    return copy;
+  }
+
+  function spicyLiveAssetUrl(file) {
+    if (!file || !SCRIPT_URL) return "";
+    try { return new URL(file, SCRIPT_URL).href; } catch (e) { return ""; }
+  }
+
+  function spicyLivePerson(person) {
+    if (!person) return null;
+    const name = person.username || person.creditLabel || "";
+    if (!name) return null;
+    return {
+      id: person.id || "",
+      name,
+      url: person.url || "",
+      avatar: person.avatar || "",
+    };
+  }
+
+  // The iframe cannot share Aurora's DOM or stylesheet, so the footer is rebuilt
+  // there from this plain data. Icons/banners point back at the extension origin.
+  function spicyLiveCredits(content) {
+    const provider = currentProvider || "";
+    return {
+      writers: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
+      artist: typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist : "",
+      provider,
+      providerUrl: PROVIDER_URLS[provider] || "",
+      providerIcon: spicyLiveAssetUrl(PROVIDER_ICON_FILES[provider]),
+      providerBanner: provider === "Spicy Lyrics"
+        ? spicyLiveAssetUrl("spicy-lyrics-banner.png")
+        : "",
+      submitted: formatCreditDate(currentUploader && currentUploader.createdAt),
+      uploader: spicyLivePerson(currentUploader),
+      maker: spicyLivePerson(currentMaker),
+      alignRight: contentEndsOnDuet(content),
+    };
+  }
+
+  function spicyLiveTranslationSnapshot() {
+    const out = {};
+    if (typeof atPlan === "undefined" || !atPlan || typeof atPlan.forEach !== "function") return out;
+    atPlan.forEach((entry, key) => {
+      if (entry && typeof entry.translation === "string" && entry.translation) {
+        out[key] = entry.translation;
+      }
+    });
+    return out;
+  }
+
+  // Translations land one line at a time. Batch the postMessages so a long song
+  // does not send hundreds of nearly identical maps.
+  function spicyLiveTranslationsChanged() {
+    if (spicyLiveTranslationTimer) return;
+    spicyLiveTranslationTimer = window.setTimeout(() => {
+      spicyLiveTranslationTimer = 0;
+      const frame = spicyLiveFrame;
+      if (!frame || !spicyLiveLoaded) return;
+      try {
+        frame.contentWindow.postMessage({
+          type: "aurora-spicy:translations",
+          translations: spicyLiveTranslationSnapshot(),
+        }, "*");
+      } catch (e) {}
+    }, 40);
+  }
+
+  function spicyLiveLyrics(content) {
+    let start = 0;
+    for (let i = 0; i < content.length; i++) {
+      const lead = content[i] && content[i].Lead;
+      if (lead && Number.isFinite(Number(lead.StartTime))) {
+        start = Number(lead.StartTime);
+        break;
+      }
+    }
+    // Line-timed tracks must go through Spicy's LINE renderer. Feeding a whole
+    // line through the syllable renderer turns it into one giant "word": it
+    // cannot wrap, and Spicy letter-animates it (the wavy, clipped line bug).
+    if (!amllContentHasWordTiming(content)) {
+      const lines = [];
+      for (let index = 0; index < content.length; index++) {
+        const line = content[index];
+        const lead = line && line.Lead;
+        const syllables = lead && Array.isArray(lead.Syllables) ? lead.Syllables : [];
+        const text = spicyLiveSpicySyllables(syllables).map((word) => word.Text).join("");
+        if (!text.trim()) continue;
+        lines.push({
+          Text: text,
+          StartTime: Number(lead && lead.StartTime) || 0,
+          EndTime: Number(lead && lead.EndTime) || 0,
+          OppositeAligned: !!(line && line.OppositeAligned),
+          __ymIndex: index,
+        });
+      }
+      return {
+        Type: "Line",
+        StartTime: start,
+        source: "aurora",
+        Content: lines,
+      };
+    }
+    return {
+      Type: "Syllable",
+      StartTime: start,
+      source: "aurora",
+      Content: content.map((line, index) => {
+        const copy = spicyLiveSpicyLine(line);
+        if (copy && typeof copy === "object") {
+          copy.__ymIndex = index;
+          if (Array.isArray(copy.Background)) {
+            copy.Background = copy.Background.map((bg, bgIndex) =>
+              Object.assign({}, bg, { __ymBgIndex: bgIndex }));
+          }
+        }
+        return copy;
+      }),
+    };
+  }
+
+  function spicyLiveClear() {
+    spicyLiveToken++;
+    if (spicyLiveTimer) {
+      clearTimeout(spicyLiveTimer);
+      spicyLiveTimer = 0;
+    }
+    const frame = spicyLiveFrame;
+    spicyLiveFrame = null;
+    spicyLiveLoaded = false;
+    spicyLiveActive = false;
+    spicyLiveLastPostAt = 0;
+    if (spicyLiveTranslationTimer) {
+      clearTimeout(spicyLiveTranslationTimer);
+      spicyLiveTranslationTimer = 0;
+    }
+    if (frame) {
+      try { frame.remove(); } catch (e) {}
+    }
+    if (spicyLiveHost) {
+      spicyLiveHost.classList.remove("ym-sl-spicy-live-host");
+      spicyLiveHost = null;
+    }
+    if (panelEl) panelEl.classList.remove("ym-sl-spicy-live");
+  }
+
+  function spicyLiveHide() {
+    spicyLiveClear();
+  }
+
+  function spicyLiveIsActive() {
+    return spicyLiveActive && !!spicyLiveFrame;
+  }
+
+  function spicyLiveIframeSettings() {
+    return {
+      smoothScrolling: currentSettings.smoothScrolling !== false,
+      scrollLeadEnabled: currentSettings.scrollLeadEnabled === true,
+      scrollLeadMs: Number(currentSettings.scrollLeadMs) || 0,
+      fadePreviousLines: currentSettings.fadePreviousLines !== false,
+      size: Number(currentSettings.size) || DEFAULT_SETTINGS.size,
+    };
+  }
+
+  function spicyLiveSyncSettings() {
+    const frame = spicyLiveFrame;
+    if (!frame || !spicyLiveLoaded) return;
+    try {
+      frame.contentWindow.postMessage(Object.assign({
+        type: "aurora-spicy:settings",
+      }, spicyLiveIframeSettings()), "*");
+    } catch (e) {}
+  }
+
+  function spicyLiveSync(positionMs, force) {
+    const ms = Number(positionMs);
+    if (Number.isFinite(ms)) spicyLivePositionMs = Math.max(0, ms);
+    if (!spicyLiveLoaded || !spicyLiveFrame) return;
+    const now = performance.now();
+    if (!force && now - spicyLiveLastPostAt < 16) return;
+    spicyLiveLastPostAt = now;
+    try {
+      spicyLiveFrame.contentWindow.postMessage(Object.assign({
+        type: "aurora-spicy:time",
+        positionMs: spicyLivePositionMs,
+      }, spicyLiveIframeSettings()), "*");
+    } catch (e) {}
+  }
+
+  function spicyLiveMount(content) {
+    const owner = typeof rendererOwner !== "undefined" ? rendererOwner : "spicy";
+    if (owner !== "spicy" || staticLyricsActive || !lineScrollEl || !Array.isArray(content) || !content.length) {
+      spicyLiveHide();
+      return;
+    }
+    const host = lineScrollEl.parentElement;
+    let hasTimedLine = false;
+    for (let i = 0; i < content.length; i++) {
+      const lead = content[i] && content[i].Lead;
+      if (
+        lead &&
+        Array.isArray(lead.Syllables) &&
+        lead.Syllables.length &&
+        Number.isFinite(Number(lead.StartTime))
+      ) {
+        hasTimedLine = true;
+        break;
+      }
+    }
+    if (!host || !hasTimedLine) {
+      spicyLiveHide();
+      return;
+    }
+    if (!spicyLiveExtensionUrl) {
+      spicyLiveHide();
+      return;
+    }
+
+    // A rebuilt track must not inherit the previous frame's lines. The stock
+    // renderer is visible during the brief reload, so there is no blank panel.
+    spicyLiveClear();
+    spicyLiveEnsureStyle();
+
+    const token = ++spicyLiveToken;
+    const frame = document.createElement("iframe");
+    frame.className = "ym-sl-spicy-live-frame";
+    frame.title = "Spicy Lyrics renderer";
+    frame.setAttribute("aria-hidden", "true");
+    const payload = spicyLiveLyrics(content);
+
+    spicyLiveFrame = frame;
+    spicyLiveHost = host;
+    spicyLivePositionMs = lastLyricPositionMs >= 0 ? lastLyricPositionMs : 0;
+    host.classList.add("ym-sl-spicy-live-host");
+    host.appendChild(frame);
+
+    const fail = (reason) => {
+      if (token !== spicyLiveToken || spicyLiveFrame !== frame) return;
+      if (reason) alWarn("Spicy renderer:", reason);
+      spicyLiveClear();
+    };
+
+    frame.addEventListener("load", () => {
+      if (token !== spicyLiveToken || spicyLiveFrame !== frame) return;
+      try {
+        frame.contentWindow.postMessage(Object.assign({
+          type: "aurora-spicy:load",
+          lyrics: payload,
+          credits: spicyLiveCredits(content),
+          translations: spicyLiveTranslationSnapshot(),
+        }, spicyLiveIframeSettings()), "*");
+        frame.contentWindow.postMessage(Object.assign({
+          type: "aurora-spicy:time",
+          positionMs: spicyLivePositionMs,
+        }, spicyLiveIframeSettings()), "*");
+      } catch (error) {
+        fail("Could not send lyrics to the iframe.");
+      }
+    });
+    frame.addEventListener("error", () => fail("iframe failed to load."));
+    spicyLiveTimer = setTimeout(() => fail("iframe did not become ready."), 5000);
+    frame.src = spicyLiveExtensionUrl;
+  }
+
+  // The iframe only becomes the active surface after it has applied the lines.
+  // Until then the ordinary Spicy port keeps drawing underneath, which makes a
+  // blocked iframe (CSP, missing web-accessible resource) a no-op fallback
+  // rather than an empty lyrics panel.
+  window.addEventListener("message", (event) => {
+    const frame = spicyLiveFrame;
+    if (!frame || event.source !== frame.contentWindow) return;
+    const data = event.data;
+    if (!data || typeof data !== "object") return;
+    if (data.type === "aurora-spicy:ready") {
+      if (spicyLiveLoaded) return;
+      if (spicyLiveTimer) {
+        clearTimeout(spicyLiveTimer);
+        spicyLiveTimer = 0;
+      }
+      spicyLiveLoaded = true;
+      spicyLiveActive = true;
+      if (panelEl) panelEl.classList.add("ym-sl-spicy-live");
+      setJumpButtonVisible(false);
+      // A translation may have landed between the load post and this ready
+      // message; send the current map once the frame can receive it.
+      spicyLiveTranslationsChanged();
+      spicyLiveSync(spicyLivePositionMs, true);
+    } else if (data.type === "aurora-spicy:seek") {
+      const ms = Number(data.positionMs);
+      if (!Number.isFinite(ms)) return;
+      const player = window.YTMod && window.YTMod.player;
+      if (!player || typeof player.seek !== "function") return;
+      const start = Math.max(0, ms);
+      const offset = typeof getOffsetForLine === "function" ? getOffsetForLine(start) : 0;
+      player.seek(Math.max(0, start + offset));
+      // The frame is fed lyric time, not player time; the offset stays in the
+      // host, exactly as it does for the rest of the panel.
+      spicyLivePositionMs = start;
+      spicyLiveSync(start, true);
+    } else if (data.type === "aurora-spicy:error") {
+      alWarn("Spicy renderer:", data.message || "could not apply lyrics.");
+      spicyLiveClear();
+    }
+  });

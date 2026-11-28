@@ -93,6 +93,7 @@
   // and hides, guaranteeing the two never animate at the same time; resume()
   // restores it on exit.
   let kawarpSuspended = false;
+  let kawarpCoveredByEditor = false;
   // A lost WebGL context paints the canvas blank (Chromium can leave it white)
   // and never draws again on its own - the "Kawarp went white and only a
   // refresh fixed it" report. See onKawarpContextLost().
@@ -804,14 +805,11 @@
     pageBgRoot.classList.toggle("ym-dynamic-topbar-scrolled", scrollTop > 2);
   }
 
-  // Scroll events fire once per scroller per frame (window, the app's own pane,
-  // the add-ons panel's ledger ...), and the capture listener below sees all of
-  // them. Coalesce to one pass per frame and let the state check drop the rest.
   function syncPageChrome() {
-    if (!pageBgRoot || pageChromeRaf) return;
+    if (kawarpSuspended || !pageBgRoot || pageChromeRaf) return;
     pageChromeRaf = requestAnimationFrame(() => {
       pageChromeRaf = 0;
-      applyPageChrome();
+      if (!kawarpSuspended) applyPageChrome();
     });
   }
 
@@ -884,9 +882,7 @@
 
   function syncKawarpPlaybackState() {
     if (!kawarpInstance) return;
-    // While suspended (Synced Lyrics is fullscreen), stay stopped no matter what
-    // the playback state is, so the tick loop can't restart it behind our back.
-    if (kawarpSuspended) { kawarpInstance.stop(); return; }
+    if (kawarpSuspended || editorOwnsBackdrop()) { kawarpInstance.stop(); return; }
     const paused = window.YTMod && window.YTMod.player &&
       typeof window.YTMod.player.isPaused === "function"
       ? window.YTMod.player.isPaused()
@@ -894,6 +890,10 @@
     kawarpInstance.setOptions({ animationSpeed: paused === true ? 0.1 : 1 });
     if (pageBgHost && pageBgHost.isConnected) kawarpInstance.start();
     else kawarpInstance.stop();
+  }
+
+  function editorOwnsBackdrop() {
+    return !!document.querySelector("#aurora-ttml-host[data-ready]:not([data-native-preview])");
   }
 
   // Called by the Synced Lyrics add-on when it opens/closes its fullscreen song
@@ -908,6 +908,7 @@
   function resumeKawarp() {
     kawarpSuspended = false;
     if (pageBgHost) pageBgHost.style.visibility = "";
+    syncPageChrome();
     syncKawarpPlaybackState();
   }
 
@@ -1156,12 +1157,9 @@
       // Artwork add-on has a loop running, that IS what is on screen behind the
       // cover card, so the backdrop should follow it. Falls through to the live
       // video, then to the still cover.
-      const animatedCover = (usingCustom || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
-        ? null
-        : findAnimatedArtworkVideo();
-      const playingVideo = animatedCover || ((usingCustom || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
-        ? null
-        : findPlayingVideo());
+      const mayFollowVideo = !usingCustom && !currentSettings.kawarpCoverArtOnly &&
+        !editorOwnsBackdrop() && videoSamplingAllowed();
+      const playingVideo = mayFollowVideo ? findAnimatedArtworkVideo() || findPlayingVideo() : null;
       if (playingVideo) {
         try {
           kawarpInstance.loadVideo(playingVideo, {
@@ -1218,10 +1216,6 @@
 
     pageScrollHandler = () => syncPageChrome();
     window.addEventListener("scroll", pageScrollHandler, { passive: true });
-    document.addEventListener("scroll", pageScrollHandler, {
-      capture: true,
-      passive: true,
-    });
 
     pageBgHost = document.createElement("div");
     pageBgHost.className = "ym-dynamic-page-bg-host";
@@ -1284,6 +1278,15 @@
     const now = performance.now();
     if (now - lastTrackCheckAt > 500) {
       lastTrackCheckAt = now;
+      if (editorOwnsBackdrop()) {
+        kawarpCoveredByEditor = true;
+        kawarpInstance?.stop();
+        kawarpInstance?.unloadVideo();
+        followingVideo = null;
+        return;
+      }
+      const returningFromEditor = kawarpCoveredByEditor;
+      kawarpCoveredByEditor = false;
       syncPageChrome();
       // ⭐ YTM replaces the app's children on a route change (Home -> watch), which
       // detached the background host and made the custom image "disappear when I
@@ -1297,7 +1300,7 @@
       const artworkUrl = track && track.artworkUrl ? track.artworkUrl : "";
       // Skip artwork swaps while suspended: the hidden page Kawarp should do no
       // work at all while the fullscreen one is on screen.
-      if (!kawarpSuspended && artworkUrl !== requestedKawarpArtworkUrl) {
+      if (!kawarpSuspended && (returningFromEditor || artworkUrl !== requestedKawarpArtworkUrl)) {
         updateKawarpBackground(track);
       }
       syncKawarpPlaybackState();
@@ -1311,6 +1314,7 @@
 
   function teardown() {
     kawarpSuspended = false;
+    kawarpCoveredByEditor = false;
     if (kawarpLostTimer) { clearTimeout(kawarpLostTimer); kawarpLostTimer = 0; }
     if (pageChromeRaf) { cancelAnimationFrame(pageChromeRaf); pageChromeRaf = 0; }
     pageChromeState = "";
@@ -1344,7 +1348,6 @@
     pageBgRoot = null;
     if (pageScrollHandler) {
       window.removeEventListener("scroll", pageScrollHandler);
-      document.removeEventListener("scroll", pageScrollHandler, true);
       pageScrollHandler = null;
     }
     document.documentElement.classList.remove("ym-dynamic-page-bg-active");

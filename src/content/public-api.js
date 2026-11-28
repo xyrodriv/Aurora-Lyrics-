@@ -710,6 +710,26 @@
       "position:absolute;top:0;right:-2px;padding:1px 3px;border-radius:6px;",
       "background:rgba(0,0,0,.66);color:#fff;font:600 8px/1 Roboto,Arial,sans-serif;",
       "letter-spacing:.2px;pointer-events:none}",
+      // 2026 mini-player bar: 60px tall, 32px controls on an 8px row gap and
+      // 16px glyphs. The rules above are tuned to the old 64px bar (36px button,
+      // 6px side margins, 24px glyph), so there our icon read a full size large
+      // and its pitch was 48px against the bar's 40px.
+      // The row inherits its secondary grey, but every control in it is drawn in
+      // the bar's primary text, so take that token rather than inherit. The
+      // native controls also sit on a tonal circle (10% of that text colour), so
+      // ours take the same surface — color-mix keeps that honest in a light
+      // theme, where the fill is a dark tint rather than a white one.
+      "ytmusic-miniplayer .ym-pb-btn{width:32px;height:32px;margin:0;",
+      "color:var(--ytmusic-text-primary,#fff);",
+      "background:color-mix(in srgb,currentColor 10%,transparent)}",
+      "ytmusic-miniplayer .ym-pb-btn svg{width:16px;height:16px}",
+      "ytmusic-miniplayer .ym-pb-btn:hover{background:color-mix(in srgb,currentColor 16%,transparent)}",
+      // Every glyph in that bar is already primary text, so an active toggle
+      // needs a stronger fill rather than a brighter colour to read as on.
+      "ytmusic-miniplayer .ym-pb-btn[data-active='1']{background:color-mix(in srgb,currentColor 22%,transparent)}",
+      // The countdown badge is sized for the 36px circle; nudge it inside the
+      // 32px one so it does not clip against the row's 8px gap.
+      "ytmusic-miniplayer .ym-pb-btn[data-badge]:not([data-badge=''])::after{top:-3px;right:-5px}",
       // Injected-icon carousel. The row of add-on icons lives in a capped
       // viewport that scrolls instead of growing without bound, so on a small
       // monitor the icons scroll rather than overflowing the bar and colliding
@@ -764,18 +784,11 @@
     if (!row || typeof MutationObserver !== "function") return;
     if (playerBarRowObserver && playerBarRowObserver.__target === row && row.isConnected) return;
     if (playerBarRowObserver) playerBarRowObserver.disconnect();
-    playerBarRowObserver = new MutationObserver(() => {
-      const container = $(".right-controls-buttons");
-      if (!container) return;
-      // The carousel wrapper lives inside that row too, so a YTM re-render can
-      // drop the whole thing — recreate it, then re-home any orphaned icon.
-      const carousel = getOrCreatePlayerBarCarousel();
-      const viewport = carousel ? carousel.querySelector(".ym-pb-carousel-viewport") : container;
-      for (const btn of document.querySelectorAll(".ym-pb-btn")) {
-        if (btn.parentNode !== viewport) viewport.appendChild(btn);
-      }
-      if (carousel && carousel.__syncArrows) carousel.__syncArrows();
-    });
+    // The carousel wrapper lives inside that row too, so a YTM re-render can
+    // drop the whole thing — recreate it, then re-home any orphaned icon.
+    // placeBarButtons also reaches buttons YTM detached from the document
+    // entirely, which a querySelectorAll over the live DOM cannot.
+    playerBarRowObserver = new MutationObserver(() => { placeBarButtons(); });
     playerBarRowObserver.__target = row;
     playerBarRowObserver.observe(row, { childList: true, subtree: true });
   }
@@ -900,9 +913,87 @@
     return svg;
   }
 
+  /* ---- new-bar placement (2026 mini-player) ---------------------------------
+     Two differences from #right-controls broke add-on icons on the new bar:
+
+       1. The overflow control is WRAPPED in .ytMusicMiniPlayerMenuButton, so
+          insertBefore(btn, moreButton) throws NotFoundError and the icon is
+          never placed at all. Anchor on the top-level child that CONTAINS it.
+       2. The bar re-renders its sections on track and player-state changes and
+          drops nodes it did not create. Hold our buttons in a map as well as
+          the DOM, so a dropped one is put back instead of lost until reload.
+
+     Placement is idempotent — it only moves a button whose parent is not the
+     row — so the observer's follow-up pass converges instead of looping.
+  */
+  const playerBarButtons = new Map();
+  let barFlushTimer = 0;
+
+  function miniBarAnchor(container) {
+    const more = container.querySelector('button[aria-label="MORE" i]') ||
+      container.querySelector('button[aria-label="More" i]');
+    let anchor = more;
+    while (anchor && anchor.parentElement !== container) anchor = anchor.parentElement;
+    return anchor || null;
+  }
+
+  function placeBarButtons() {
+    const legacy = $(".right-controls-buttons");
+    const mini = legacy ? null : $(".ytMusicMiniPlayerRightSection");
+    let target = null;
+    if (legacy) {
+      watchPlayerBarRow();
+      const carousel = getOrCreatePlayerBarCarousel();
+      target = carousel ? carousel.querySelector(".ym-pb-carousel-viewport") : legacy;
+    } else {
+      target = mini;
+    }
+    if (!target) return false;
+    const anchor = mini ? miniBarAnchor(mini) : null;
+    for (const btn of playerBarButtons.values()) {
+      if (btn.parentNode === target) continue;
+      if (mini) mini.insertBefore(btn, anchor);
+      else target.appendChild(btn);
+    }
+    if (mini) watchMiniPlayerBar();
+    if (legacy) {
+      const carousel = getOrCreatePlayerBarCarousel();
+      if (carousel && carousel.__syncArrows) carousel.__syncArrows();
+    }
+    return true;
+  }
+
+  // An add-on asks for its button once, at startup, and on a cold load the bar
+  // can still be mounting. Keep the button and place it the moment it appears
+  // rather than returning null and leaving the add-on without an icon.
+  function scheduleBarFlush() {
+    if (barFlushTimer) return;
+    let tries = 0;
+    // 200ms x 150 = 30s: long enough for a slow start, short enough that a bar
+    // which never arrives does not leave a timer running for the session.
+    barFlushTimer = setInterval(() => {
+      if (placeBarButtons() || ++tries >= 150) {
+        clearInterval(barFlushTimer);
+        barFlushTimer = 0;
+      }
+    }, 200);
+  }
+
+  let miniBarObserver = null;
+  function watchMiniPlayerBar() {
+    const bar = $("ytmusic-miniplayer");
+    if (!bar || typeof MutationObserver !== "function") return;
+    if (miniBarObserver && miniBarObserver.__target === bar && bar.isConnected) return;
+    if (miniBarObserver) miniBarObserver.disconnect();
+    miniBarObserver = new MutationObserver(() => { placeBarButtons(); });
+    miniBarObserver.__target = bar;
+    miniBarObserver.observe(bar, { childList: true, subtree: true });
+  }
+
   function addPlayerBarButton(opts) {
     const o = opts || {};
     if (!o.id) return null;
+    ensurePlayerBarStyle();
     // Old bar: the carousel lives in .right-controls-buttons. New bar: the same
     // corner is .ytMusicMiniPlayerRightSection, which has no carousel machinery
     // — buttons are small and few, so they sit straight in the row, just before
@@ -910,16 +1001,22 @@
     const legacyContainer = $(".right-controls-buttons");
     const miniContainer = legacyContainer ? null : $(".ytMusicMiniPlayerRightSection");
     const container = legacyContainer || miniContainer;
-    if (!container) return null;
-    ensurePlayerBarStyle();
     if (legacyContainer) watchPlayerBarRow();
     const carousel = legacyContainer ? getOrCreatePlayerBarCarousel() : null;
     const target = carousel ? carousel.querySelector(".ym-pb-carousel-viewport") : container;
     const id = "ym-pb-" + o.id;
-    const existing = document.getElementById(id);
+    const existing = document.getElementById(id) || playerBarButtons.get(id);
     if (existing) {
       // YTM can re-render the row; make sure we are still inside it.
-      if (existing.parentNode !== target) target.appendChild(existing);
+      playerBarButtons.set(id, existing);
+      if (miniContainer && existing.parentNode !== miniContainer) {
+        miniContainer.insertBefore(existing, miniBarAnchor(miniContainer));
+        watchMiniPlayerBar();
+      } else if (target && existing.parentNode !== target) {
+        target.appendChild(existing);
+      } else if (!existing.isConnected) {
+        scheduleBarFlush();
+      }
       return playerBarHandle(existing);
     }
     const btn = document.createElement("button");
@@ -945,12 +1042,14 @@
       e.stopPropagation();
       if (typeof o.onClick === "function") o.onClick(e, playerBarHandle(btn));
     });
+    playerBarButtons.set(id, btn);
     if (miniContainer) {
-      const more = $('button[aria-label="MORE" i]', miniContainer) ||
-        $('button[aria-label="More" i]', miniContainer);
-      miniContainer.insertBefore(btn, more || null);
-    } else {
+      miniContainer.insertBefore(btn, miniBarAnchor(miniContainer));
+      watchMiniPlayerBar();
+    } else if (target) {
       target.appendChild(btn);
+    } else {
+      scheduleBarFlush();
     }
     // A new icon can push the row past its visible width, which is what makes
     // the arrows meaningful — re-decide whether they are live.
@@ -1010,7 +1109,7 @@
   };
 
   window.YTMod = {
-    version: "0.5.11",
+    version: "1.7.0",
     ready: Promise.resolve(),
     player,
     diagnose: () => player.diagnose(),

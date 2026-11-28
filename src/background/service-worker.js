@@ -16,7 +16,12 @@
  * reach the reporting endpoint, by host AND path.
  */
 
-const REPORT_HOSTS = new Set(["aurora-community-api.mitsyonsp.workers.dev"]);
+// Both hosts while old content scripts drain: the new API domain and the
+// workers.dev address that installed builds still call.
+const REPORT_HOSTS = new Set([
+  "api.aurora-lyrics.com",
+  "aurora-community-api.mitsyonsp.workers.dev",
+]);
 const REPORT_PATH = "/v1/reports";
 const REPORT_BODY_MAX = 8 * 1024;
 

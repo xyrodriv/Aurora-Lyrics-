@@ -153,23 +153,8 @@
   transition: background .24s ease, border-color .24s ease;
 }
 #ym-market .ym-head h1 { font-size: calc(var(--ym-u) * 1.375); font-weight: 600; margin: 0; letter-spacing: -.01em; }
-/* The title doubles as the secret 6-tap target for developer mode (content.js
-   onTitleTap). Suppress text selection so a burst of taps does not leave the
-   heading highlighted — and add NO other affordance, it is meant to look inert. */
-#ym-market .ym-head h1 { -webkit-user-select: none; user-select: none; }
 #ym-market .ym-head .ym-sub { color: #aaaaaa; font-size: calc(var(--ym-u) * .875); }
 #ym-market #ym-close { margin-left: auto; }
-
-/* Dev-mode hint bar (the 6-tap gesture is on the Aurora Lyrics header title) */
-.ym-dev-hint {
-  flex: 0 0 auto;
-  padding: calc(var(--ym-u) * .5625) calc(var(--ym-u) * 1.75);
-  font-size: calc(var(--ym-u) * .78125);
-  line-height: 1.4;
-  color: #9a9a9a;
-  background: rgba(8,8,8,.55);
-  border-bottom: 1px solid rgba(255,255,255,.06);
-}
 
 /* Tabs row */
 
@@ -574,85 +559,6 @@
   min-width: 0;
   min-height: calc(var(--ym-u) * 2.875);
 }
-/* ---- source order (setting type "order") ---------------------------------
-   A draggable priority list. Motion is handled in JS (FLIP + staggered
-   entrance); these rules only own the look. */
-#ym-market .ym-detail-setting-row-order {
-  display: block;
-  padding: calc(var(--ym-u) * .5) 0;
-}
-#ym-market .ym-detail-setting-row-order .ym-detail-setting-label {
-  margin-bottom: calc(var(--ym-u) * .625);
-}
-#ym-market .ym-order-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-#ym-market .ym-order-row {
-  display: grid;
-  grid-template-columns: 14px 16px minmax(0, 1fr) 26px 26px;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 10px;
-  border: 1px solid rgba(255,255,255,.08);
-  border-radius: 10px;
-  background: rgba(255,255,255,.03);
-  cursor: grab;
-  transition: background .18s ease, border-color .18s ease, scale .18s ease, box-shadow .18s ease;
-}
-#ym-market .ym-order-row:hover {
-  background: rgba(255,255,255,.06);
-  border-color: rgba(255,255,255,.15);
-}
-#ym-market .ym-order-row.dragging {
-  cursor: grabbing;
-  scale: 1.015;
-  border-color: rgba(255,77,106,.5);
-  background: rgba(255,77,106,.08);
-  box-shadow: 0 8px 24px rgba(0,0,0,.45);
-}
-#ym-market .ym-order-handle {
-  color: rgba(255,255,255,.26);
-  font-size: 14px;
-  line-height: 1;
-  letter-spacing: -1px;
-}
-#ym-market .ym-order-num {
-  font-size: 10px;
-  font-weight: 700;
-  color: rgba(255,255,255,.34);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-#ym-market .ym-order-body { min-width: 0; }
-#ym-market .ym-order-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(255,255,255,.92);
-}
-#ym-market .ym-order-hint {
-  margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.35;
-  color: rgba(255,255,255,.42);
-}
-#ym-market .ym-order-move {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid rgba(255,255,255,.1);
-  border-radius: 7px;
-  background: rgba(255,255,255,.04);
-  color: rgba(255,255,255,.6);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background .16s ease, color .16s ease, scale .16s ease, opacity .16s ease;
-}
-#ym-market .ym-order-move:hover { background: rgba(255,255,255,.12); color: #fff; scale: 1.06; }
-#ym-market .ym-order-move:active { scale: .94; }
-#ym-market .ym-order-move:disabled { opacity: .25; pointer-events: none; }
 /* Sub-heading inside a settings panel, declared via {type:"header"} on a
    schema entry. Sits between regular rows and groups the following settings
    under one label. No input, no value, no reset interaction. */
@@ -1075,7 +981,7 @@
    The marketplace is now ALWAYS the centred glass card: .ym-floating is pinned
    on and the toolbar (view / density / float) was removed. This block only
    overrides visuals — no structure changes — so search, install / enable /
-   remove, dev-mode settings and the Support modal all keep working.
+   remove and the Support modal all keep working.
    The accent stays the existing green (var(--mk-accent)), by request.
    ===================================================================== */
 /* Spicy Lyrics font across the whole panel. */
@@ -1180,12 +1086,6 @@
 }
 #ym-market .ym-detail-setting-input[type="range"]::-moz-range-progress {
   height: 4px; border-radius: 999px; background: linear-gradient(90deg, var(--mk-accent), var(--mk-accent-dim));
-}
-/* dev hint */
-.ym-dev-hint {
-  background: transparent;
-  border-bottom: 1px solid rgba(255,255,255,.06);
-  color: rgba(244,241,238,.55);
 }
 /* section */
 #ym-market .ym-section-title { color: rgba(244,241,238,.6); }
@@ -1631,7 +1531,37 @@ ytmusic-player-bar .ym-pb-btn:active,
   border-radius: 6px; opacity: .86;
   transition: opacity .18s ease, transform .18s ease;
 }
-#ym-market .ym-mk-provider-mark:hover { opacity: 1; transform: translateY(-1px); }
+#ym-market .ym-mk-provider-mark:not(.ym-mk-provider-behind):hover { opacity: 1; transform: translateY(-1px); }
+/* Apple Music hides BEHIND Spicy Lyrics and slides out to the right on hover.
+   The STACK owns the width: growing it is what stops the marks after it from
+   jumping the moment the hidden one appears. Everything is transform/width, so
+   the motion stays on the compositor and never reflows the row. */
+#ym-market .ym-mk-provider-stack {
+  position: relative;
+  /* 22px icon + 5px of Apple peeking out at rest. */
+  width: 27px;
+  height: 22px;
+  transition: width .26s cubic-bezier(.22, .61, .36, 1);
+}
+#ym-market .ym-mk-provider-stack > .ym-mk-provider-mark { position: absolute; top: 0; left: 0; }
+#ym-market .ym-mk-provider-stack > .ym-mk-provider-mark:not(.ym-mk-provider-behind) { z-index: 1; }
+#ym-market .ym-mk-provider-mark.ym-mk-provider-behind {
+  z-index: 0;
+  opacity: .62;
+  /* A sliver at rest: enough to read as "there is another one under here",
+     not enough to look like a second source in the strip. */
+  transform: translateX(5px) scale(.9) rotate(0deg);
+  transition: transform .26s cubic-bezier(.22, .61, .36, 1), opacity .26s ease;
+}
+/* Hovering Spicy tips Apple out to the right - a PEEK, not a reveal. It rotates
+   as it goes, which is what sells it as tucked behind rather than sliding in
+   from the side. A third of the icon stays hidden even on hover. */
+#ym-market .ym-mk-provider-stack:hover { width: 33px; }
+#ym-market .ym-mk-provider-stack:hover .ym-mk-provider-mark.ym-mk-provider-behind {
+  opacity: .96;
+  transform: translateX(11px) scale(1) rotate(11deg);
+}
+#ym-market .ym-mk-sitebtn { text-decoration: none; }
 /* Aurora Community's square mark gets the same small corner radius in the
    add-on's "Lyrics from" strip as it has in the lyrics credits. */
 #ym-market .ym-mk-provider-mark[src*="provider-aurora"] { border-radius: 5px; }
@@ -2218,50 +2148,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 .ym-cfont-btn:active { transform: scale(.97); }
 .ym-cfont-file { display: none !important; }
 
-.ym-cfont-scale {
-  display: flex; align-items: center; gap: 9px;
-  margin-left: auto;
-  font-size: 12px; color: rgba(255,255,255,.72);
-  transition: opacity .18s ease;
-}
-.ym-cfont-scale.is-dim { opacity: .5; }
-.ym-cfont-scale-val { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.5); }
-
-/* Custom slider (no native range: it renders differently on every platform). */
-.ym-cfont-slider {
-  position: relative;
-  width: 150px; height: 26px;
-  display: flex; align-items: center;
-  cursor: pointer; outline: none;
-  touch-action: none;
-}
-.ym-cfont-slider-track {
-  position: relative; width: 100%; height: 4px; border-radius: 999px;
-  background: rgba(255,255,255,.14);
-}
-.ym-cfont-slider-fill {
-  position: absolute; top: 0; left: 0; bottom: 0; width: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--mk-accent-dark), var(--mk-accent-soft));
-  transition: width .08s linear;
-}
-.ym-cfont-slider-thumb {
-  position: absolute; top: 50%; left: 0;
-  width: 15px; height: 15px; margin-left: -7.5px;
-  border-radius: 50%; background: #fff;
-  transform: translateY(-50%);
-  box-shadow: 0 1px 5px rgba(0,0,0,.5);
-  transition: left .08s linear, box-shadow .18s ease, transform .12s ease;
-}
-.ym-cfont-slider:hover .ym-cfont-slider-thumb,
-.ym-cfont-slider.is-dragging .ym-cfont-slider-thumb {
-  box-shadow: 0 1px 5px rgba(0,0,0,.5), 0 0 0 4px rgba(255,77,106,.2);
-}
-.ym-cfont-slider.is-dragging .ym-cfont-slider-thumb { transform: translateY(-50%) scale(1.1); }
-.ym-cfont-slider:focus-visible .ym-cfont-slider-thumb {
-  box-shadow: 0 1px 5px rgba(0,0,0,.5), 0 0 0 4px rgba(255,77,106,.4);
-}
-
 .ym-cfont-status {
   margin-top: 10px; font-size: 12px; color: rgba(255,255,255,.5);
   display: flex; align-items: center; gap: 7px;
@@ -2332,7 +2218,7 @@ ytmusic-player-bar .ym-pb-btn:active,
   padding-block: .12em;
   font-family: var(--ym-cfont-family, var(--ym-sl-lyric-font, "SpicyLyrics")),
     "SpicyLyrics", "Noto Sans Georgian", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
-  font-size: calc(13.2px * var(--ym-cfont-scale, 1));
+  font-size: 13.2px;
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: 0;
@@ -2903,6 +2789,16 @@ html.ym-yt-custom-icons ytmusic-player-bar svg[data-ym-icon] > :not([data-ym-par
    there too, or both glyphs draw on top of each other. */
 html.ym-yt-custom-icons ytmusic-miniplayer svg[data-ym-icon] > :not([data-ym-part]) {
   display: none;
+}
+
+/* The 2026 bar fills play/pause with a tonal circle — the only transport button
+   there with a surface at all. With this switch off the play control reads like
+   the rest of the transport. Scoped to the mini bar: the old bar's play button
+   has no fill to remove, and the fullscreen stage styles its own. */
+html.ym-yt-flat-play ytmusic-miniplayer .ytmusicPlayerControlsPlayPauseButton button,
+html.ym-yt-flat-play ytmusic-miniplayer button[aria-label="Play" i],
+html.ym-yt-flat-play ytmusic-miniplayer button[aria-label="Pause" i] {
+  background-color: transparent !important;
 }
 
 /* ---- dock arrangement -----------------------------------------------------

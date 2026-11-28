@@ -385,11 +385,6 @@
     });
     deletePermanentButton.addEventListener("click", deletePermanentTTMLForCurrentTrack);
     optionsBottom.append(importMode, importButton, exportActions, deletePermanentButton);
-    /* MV pause re-sync REMOVED entirely: the section,
-       the "Set pause point" picker, its editor, and the pick banner are all gone
-       from the panel. The low-level offset machinery in 12-track-offset-sync is
-       left in place but dormant — nothing calls enterPausePickMode() now, and
-       every pauseUi/pauseBanner consumer is null-safe. */
 
     // (H) Cache section. Spicy Lyrics and Aurora Community results are cached
     // for up to 30 days; this exposes an explicit purge so a stale or wrong

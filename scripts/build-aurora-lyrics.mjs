@@ -39,6 +39,10 @@ const parts = [
   // Better Lyrics (Braccato) is the third renderer. It follows translation so
   // the adapter can read the translation plan at build time.
   "24-braccato-renderer.jsfrag",
+  "25-editor-preview.jsfrag",
+  // The real Spicy renderer host also has to be inside the shared IIFE so it can
+  // read rendererOwner and the offset-adjusted playhead.
+  "26-spicy-live.jsfrag",
   "21-boot.jsfrag",
 ];
 

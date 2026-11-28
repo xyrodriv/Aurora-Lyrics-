@@ -72,6 +72,8 @@
   // narrowest the song title may get while the chip is on screen.
   const TRANSPORT_CLEARANCE_PX = 12;
   const MIN_INFO_PX = 150;
+  // Gap between the song text and the chip on the mini-player bar.
+  const BESIDE_GAP_PX = 14;
 
   const DEFAULT_SETTINGS = {
     showArt: true,
@@ -164,6 +166,18 @@ html.ym-yt-compact #${CHIP_ID} {
 }
 html.ym-yt-compact #${CHIP_ID} .ym-nu-art { width: 26px; height: 26px; border-radius: 5px; }
 html.ym-yt-compact #${CHIP_ID} .ym-nu-title { font-size: 12px; }
+
+/* 2026 mini-player bar: seated after the song TEXT rather than as the row's
+   last flex child. The title and byline boxes are full width whatever they
+   hold, so ending the row put the chip hundreds of pixels past "artist • title"
+   in empty space. Absolute so the bar's own layout never moves around it. */
+#${CHIP_ID}.ym-nu-beside,
+html.ym-yt-compact #${CHIP_ID}.ym-nu-beside {
+  position: absolute;
+  top: 50%;
+  margin: 0;
+  transform: translateY(-50%);
+}
 
 /* Seat 2, squeezed bar: the right cluster is anchored to the right edge, so
    every pixel the chip keeps comes out of the time label on its left. It gives
@@ -398,8 +412,65 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   // Seat 1 ends the song row, after the artwork, the title and the like buttons;
   // seat 2 opens the right cluster, before the volume slider. Either way the
   // chip goes where it adds nothing to reorder — a repair never nudges YouTube.
+  function miniBar() {
+    const bar = barEl();
+    return bar && bar.tagName.toLowerCase() === "ytmusic-miniplayer" ? bar : null;
+  }
+
+  // Right edge of the title/byline TEXT, not of their boxes. Both rows are 436px
+  // wide however little they hold, and a Range over a whole row unions in its
+  // full-width children — either one leaves the chip in empty space. Walking the
+  // text nodes measures the glyphs themselves.
+  function miniTextRight(bar) {
+    const wrap = bar.querySelector(".ytmusicTrackInfoContentInfoWrapper");
+    if (!wrap) return 0;
+    let right = 0;
+    const range = document.createRange();
+    const walker = document.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue || !node.nodeValue.trim()) continue;
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0) right = Math.max(right, rect.right);
+      }
+    }
+    // A title too long for its box is clipped at the box edge, so the chip sits
+    // after the visible text rather than after glyphs nobody can see.
+    return right ? Math.min(right, wrap.getBoundingClientRect().right) : 0;
+  }
+
+  // Seat the chip immediately after the song text. The chip is out of flow, so
+  // a long title is never squeezed and the bar's own layout never moves; when
+  // there is no room left of the transport the chip steps out rather than
+  // covering the song name.
+  function placeBesideText(bar) {
+    const row = bar.querySelector(".ytMusicMiniPlayerLeftSection");
+    if (!row) return false;
+    if (getComputedStyle(row).position === "static") row.style.position = "relative";
+    chip.classList.add("ym-nu-beside");
+    const end = miniTextRight(bar);
+    if (!end) return false;
+    const textRight = Math.max(0, end - row.getBoundingClientRect().left);
+    chip.hidden = false;
+    const width = chip.getBoundingClientRect().width;
+    const maxLeft = row.clientWidth - width - 8;
+    if (!width || maxLeft < textRight + BESIDE_GAP_PX) { chip.hidden = true; return false; }
+    chip.style.left = Math.round(Math.min(textRight + BESIDE_GAP_PX, maxLeft)) + "px";
+    return true;
+  }
+
   function ensureMounted() {
     if (!chip) return false;
+    // 2026 mini-player bar: no .middle-controls to end, and the song text sits
+    // in a row far wider than it needs — so anchor to the text itself.
+    const mini = miniBar();
+    if (mini) {
+      const row = mini.querySelector(".ytMusicMiniPlayerLeftSection");
+      if (!row) return false;
+      if (chip.parentElement !== row) row.appendChild(chip);
+      if (!chip.hidden) placeBesideText(mini);
+      return true;
+    }
     const right = rightHost();
     const row = placement === PLACE_RIGHT ? right : leftHost();
     if (!row) return false;
@@ -458,6 +529,17 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   // resize.
   function fitChip() {
     if (!chip) return;
+    // The mini-player bar needs no seat search: the chip is anchored to the song
+    // text, so the only question is whether there is room for it.
+    const mini = miniBar();
+    if (mini) {
+      if (!currentKey) { chip.hidden = true; return; }
+      setPlacement(PLACE_LEFT);
+      chip.style.removeProperty("max-width");
+      applyStage("");
+      placeBesideText(mini);
+      return;
+    }
     const left = leftHost();
     const right = rightHost();
     if (!left && !right) return;
@@ -678,6 +760,10 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
     rowObservers = [];
     window.removeEventListener("resize", scheduleFit);
     if (chip && chip.parentNode) chip.parentNode.removeChild(chip);
+    // placeBesideText may have established the positioning context on the bar's
+    // own section; leave that node as YouTube shipped it.
+    const miniHost = document.querySelector(".ytMusicMiniPlayerLeftSection");
+    if (miniHost && miniHost.style.position === "relative") miniHost.style.removeProperty("position");
     chip = null;
     artEl = null;
     titleEl = null;

@@ -101,26 +101,18 @@
   const COMMUNITY_OFFSET_NAME_KEY = "better_lyrics_community_offset_name_v1";
   const COMMUNITY_OFFSET_TOKEN_LIMIT = 100;
 
-  // An offset entry is { video: ms, song: ms, pauseSync: {line, offset}|null }.
-  // Legacy v1 stored a bare number (the music-video offset); migrate those into the
-  // video slot. Entries written before pause sync existed simply have no
-  // pauseSync key, so it defaults to null here rather than dropping the entry.
+  // An offset entry is { video: ms, song: ms }. Legacy v1 stored a bare number
+  // (the music-video offset); migrate those into the video slot. Any old
+  // pause-sync field is ignored.
   function normalizeOffsetEntry(value) {
     if (value && typeof value === "object") {
-      const entry = {
+      return {
         video: Number(value.video) || 0,
         song: Number(value.song) || 0,
-        pauseSync: null,
       };
-      const ps = value.pauseSync;
-      if (ps && typeof ps === "object" &&
-        Number.isFinite(Number(ps.line)) && Number.isFinite(Number(ps.offset))) {
-        entry.pauseSync = { line: Number(ps.line), offset: Number(ps.offset) };
-      }
-      return entry;
     }
-    if (typeof value === "number") return { video: value, song: 0, pauseSync: null };
-    return { video: 0, song: 0, pauseSync: null };
+    if (typeof value === "number") return { video: value, song: 0 };
+    return { video: 0, song: 0 };
   }
 
   function loadVideoOffsets() {
@@ -195,25 +187,13 @@
     return activeOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
   }
 
-  /* ---- MV pause re-sync lookups ---------------------------------------------
-     getOffsetForLine  — which offset a line uses (click-to-seek).
-     getOffsetForPosition — which offset applies right now (the clock, every frame).
-
-     The lookup tests LYRIC time, not video time: if applying the sync offset lands
-     us at or past the sync line, we are in the post-pause segment. That is
-     equivalent to comparing positionMs against (pauseSync.line + pauseSync.offset)
-     — the video moment the sync line actually starts — but it stays monotone even
-     when the user dials in a negative offset. */
-  function getOffsetForLine(startTimeMs) {
-    if (pauseSync && Number.isFinite(startTimeMs) && startTimeMs >= pauseSync.line) {
-      return pauseSync.offset;
-    }
+  function getOffsetForLine() {
+    if (editorPreviewDraft) return 0;
     return getActiveOffsetMs();
   }
 
-  function getOffsetForPosition(positionMs) {
-    if (!pauseSync) return getActiveOffsetMs();
-    if (positionMs - pauseSync.offset >= pauseSync.line) return pauseSync.offset;
+  function getOffsetForPosition() {
+    if (editorPreviewDraft) return 0;
     return getActiveOffsetMs();
   }
 
@@ -331,8 +311,7 @@
     }
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (save && key) {
-      // Preserve the pause sync point: this assignment replaces the whole entry.
-      videoOffsets[key] = { video: offsetVideoMs, song: offsetSongMs, pauseSync };
+      videoOffsets[key] = { video: offsetVideoMs, song: offsetSongMs };
       const keys = Object.keys(videoOffsets);
       while (keys.length > VIDEO_OFFSET_LIMIT) {
         delete videoOffsets[keys.shift()];
@@ -350,11 +329,9 @@
     const entry = key ? (videoOffsets[key] || {}) : {};
     offsetVideoMs = Number(entry.video) || 0;
     offsetSongMs = Number(entry.song) || 0;
-    pauseSync = entry.pauseSync || null;
     recomputeActiveOffsetMode(true);
     editingOffsetMode = activeOffsetMode;
     refreshVideoOffsetControl();
-    refreshPauseSyncControl();
     publishSyncState();
     loadCommunityOffsetForTrack(track);
   }
@@ -817,150 +794,9 @@
     }
   }
 
-  /* ===================== MV pause re-sync ===================== */
-
-  const PAUSE_SYNC_MIN = -5000;
-  const PAUSE_SYNC_MAX = 30000;
-  const PAUSE_SYNC_STEP = 100;
-
-  function savePauseSync() {
-    const key = currentTrackKey || getTrackKey(getCurrentTrack());
-    if (!key) return;
-    const existing = videoOffsets[key] || { video: offsetVideoMs, song: offsetSongMs };
-    existing.video = offsetVideoMs;
-    existing.song = offsetSongMs;
-    existing.pauseSync = pauseSync;
-    videoOffsets[key] = existing;
-    const keys = Object.keys(videoOffsets);
-    while (keys.length > VIDEO_OFFSET_LIMIT) delete videoOffsets[keys.shift()];
-    persistVideoOffsets();
-  }
-
-  // The line whose stored startTime matches the sync point, if it is still in the
-  // current render tree.
-  function findPauseSyncLine() {
-    if (!pauseSync) return null;
-    for (let index = 0; index < modelLines.length; index++) {
-      if (modelLines[index].StartTime === pauseSync.line) return modelLines[index];
-    }
-    return null;
-  }
-
-  function describePauseSyncLine() {
-    const line = findPauseSyncLine();
-    if (!line) return "a line from a previous lyrics file";
-    const words = line.Syllables && line.Syllables.Lead;
-    if (!words || !words.length) return "the sync line";
-    let text = "";
-    for (let index = 0; index < words.length && index < 5; index++) {
-      text += words[index].Text || "";
-    }
-    return '"' + (text.trim() || "the sync line") + '"';
-  }
-
-  function markPauseSyncLine() {
-    for (let index = 0; index < modelLines.length; index++) {
-      const line = modelLines[index];
-      const on = !!pauseSync && line.StartTime === pauseSync.line;
-      line.HTMLElement.classList.toggle("ym-sl-pause-mark", on);
-    }
-  }
-
-  function setPauseSyncLine(lineModel) {
-    if (!lineModel || !lineModel.isPrimary) return;
-    // Start at the offset already in effect, so picking a line never changes
-    // playback — the slider then moves from "no visible change" upwards. (Starting
-    // at 0 would snap the post-pause lines back to zero offset, which looks like
-    // the feature broke something.) Re-picking a line keeps what was dialled in.
-    const keep = pauseSync ? pauseSync.offset : getActiveOffsetMs();
-    pauseSync = { line: lineModel.StartTime, offset: keep };
-    exitPausePickMode();
-    savePauseSync();
-    refreshPauseSyncControl();
-    lastActiveLine = -1;
-    publishSyncState();
-  }
-
-  function setPauseSyncOffset(ms, save) {
-    if (!pauseSync) return;
-    const numeric = Number(ms);
-    pauseSync.offset = Number.isFinite(numeric)
-      ? clamp(Math.round(numeric / PAUSE_SYNC_STEP) * PAUSE_SYNC_STEP, PAUSE_SYNC_MIN, PAUSE_SYNC_MAX)
-      : 0;
-    if (save) savePauseSync();
-    refreshPauseSyncControl();
-    // Force the active line to re-resolve against the new offset.
-    lastActiveLine = -1;
-    publishSyncState();
-  }
-
-  function clearPauseSync() {
-    pauseSync = null;
-    exitPausePickMode();
-    savePauseSync();
-    refreshPauseSyncControl();
-    lastActiveLine = -1;
-    publishSyncState();
-  }
-
   function isPlaybackPaused() {
     return !!(window.YTMod && window.YTMod.player &&
       typeof window.YTMod.player.isPaused === "function" && window.YTMod.player.isPaused());
-  }
-
-  function enterPausePickMode() {
-    if (!isPlaybackPaused()) return;
-    pausePickMode = true;
-    if (linesRoot && linesRoot.parentElement) {
-      linesRoot.parentElement.classList.add("ym-sl-pause-mode");
-    }
-    if (pauseBanner && pauseBannerText) {
-      const pos = window.YTMod && window.YTMod.player ? window.YTMod.player.getPositionMs() : null;
-      pauseBannerText.textContent = Number.isFinite(pos)
-        ? "Click the line that starts after the pause (paused at " + formatClock(pos) + ")"
-        : "Click the line that starts after the pause";
-      pauseBanner.classList.remove("hidden");
-    }
-  }
-
-  function exitPausePickMode() {
-    pausePickMode = false;
-    if (linesRoot && linesRoot.parentElement) {
-      linesRoot.parentElement.classList.remove("ym-sl-pause-mode");
-    }
-    if (pauseBanner) pauseBanner.classList.add("hidden");
-  }
-
-  function formatClock(ms) {
-    const total = Math.max(0, Math.round(ms / 1000));
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return m + ":" + String(s).padStart(2, "0");
-  }
-
-  function refreshPauseSyncControl() {
-    const ui = pauseUi;
-    if (!ui || !ui.root) return;
-    const has = !!pauseSync;
-    if (ui.pick) {
-      ui.pick.classList.toggle("hidden", has);
-      const paused = isPlaybackPaused();
-      ui.pick.disabled = !paused;
-      ui.pick.title = paused
-        ? "Pause the video, then pick the line that plays after the pause"
-        : "Pause the video first";
-    }
-    if (ui.editor) ui.editor.classList.toggle("hidden", !has);
-    if (!has) {
-      markPauseSyncLine();
-      return;
-    }
-    const ms = pauseSync.offset;
-    if (ui.line) ui.line.textContent = "Sync from " + describePauseSyncLine();
-    if (ui.range && document.activeElement !== ui.range) ui.range.value = String(ms);
-    if (ui.number && document.activeElement !== ui.number) ui.number.value = (ms / 1000).toFixed(1);
-    if (ui.value) ui.value.textContent = formatOffset(ms);
-    markPauseSyncLine();
   }
 
   function getPermanentTTML(trackKey) {
@@ -1161,6 +997,9 @@
   // both the empty state and the loading skeleton, and it is the single place
   // that invalidates a skeleton paint still queued on rAF/`setTimeout`.
   function resetLyricsPanelState() {
+    // A new track / empty state must not leave the previous song's real Spicy
+    // iframe (or its hidden stock renderer) on screen.
+    spicyLiveHide();
     lyricsSkeletonToken++;
     braccatoClearForLoad();
     // New content is on its way: the no-lyrics notice (and the Spicy scroller it

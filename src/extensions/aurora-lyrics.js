@@ -44,11 +44,11 @@
   // Aurora Community — community TTML and shared offsets, keyed by the exact
   // YouTube video id. TTML uploads are handled by the Discord bot; offsets can
   // be posted from the Sync tab and are reported to the same API.
-  const AURORA_COMMUNITY_API = "https://aurora-community-api.mitsyonsp.workers.dev";
+  const AURORA_COMMUNITY_API = "https://api.aurora-lyrics.com";
   // Public maker profile pages. The website sends an absolute profile URL with
   // the signed-in identity; this origin is the fallback for identities stored
   // before that field existed, whose Discord avatar URL still carries the id.
-  const AURORA_PROFILE_ORIGIN = "https://aurora-lyrics.mitsyonsp.workers.dev";
+  const AURORA_PROFILE_ORIGIN = "https://aurora-lyrics.com";
   // YTM -> Spotify id resolver. Song.link/Odesli was shut down
   // (PUBLIC_API_ACCESS_DEPRECATED, HTTP 401). The Spicy Lyrics API is keyed by
   // a Spotify track id, which YouTube Music does not expose, so /tracks/search
@@ -93,11 +93,13 @@
   // match Bloom's shipped defaults. animationSpeed is overridden per playback
   // state.
   const FS_KAWARP_OPTIONS = {
-    warpIntensity: 1,
-    blurPasses: 6,
+    warpIntensity: 0.60,
+    blurPasses: 5,
     animationSpeed: 0.1,
-    saturation: 1.2,
-    // Dithering is the fixed kawarp-core default, not a user setting.
+    saturation: 1.25,
+    brightness: 0.75,
+    contrast: 1.15,
+    dithering: 0.02,
     transitionDuration: 1000,
     tintIntensity: 0,
     scale: 1,
@@ -1710,21 +1712,6 @@
   let communityOffsetNoticeError = false;
   const communityOffsetReported = new Set();
 
-  /* ---- MV pause re-sync state ------------------------------------------------
-     A music video can stop the MUSIC while the video keeps playing, so after the
-     pause every lyric line is early by the pause length. ONE sync point per track:
-     { line: <original startTime ms of the chosen line>, offset: ms }.
-     Lines from `line` onward use `offset`; lines before it keep the normal
-     per-track offset. The offset is set by hand with a slider — nothing is derived
-     from the video position. See getOffsetForPosition(). */
-  let pauseSync = null;
-  // True while the user is picking a line. Suspends auto-scroll and makes line
-  // clicks select instead of seek.
-  let pausePickMode = false;
-  // DOM refs for the options-overlay PAUSE SYNC section and the in-panel banner.
-  let pauseUi = null;
-  let pauseBanner = null;
-  let pauseBannerText = null;
   let manualLyricsTrackKey = "";
   let manualLyricsIsPermanent = false;
   let currentLyricsIsTTML = false;
@@ -1815,26 +1802,22 @@
   // pushed up, full-strength background vocals, adaptive spacing
   // on. The popup schema in src/content/content.js mirrors these values; if you
   // change one, change both.
-  //
-  // These three intensity sliders multiply together and then scale a curve that
-  // is already upstream-shaped, so they are a pure amplitude boost. See
-  // blendSyllableAnimation. Current defaults are 1.0 / 1.0 /
-  // 1.25, i.e. scale+glow are at EXACT upstream parity (1.0 x 1.0) while the
-  // vertical rise is x1.25 — deliberately more travel than Spicy Lyrics.
-  // All three at 1.0 is full parity.
+  // Animation intensity is fixed at the shipped defaults now that the hidden
+  // developer sliders are gone. Scale and glow run at upstream parity; the
+  // vertical rise keeps its extra 1.25x travel.
+  const ANIMATION_INTENSITY = 1.0;
+  const SYLLABLE_ANIMATION_INTENSITY = 1.0;
+  const VERTICAL_ANIMATION_INTENSITY = 1.25;
+  // Fullscreen's MV backdrop is no longer adjustable: the hidden dev slider in
+  // Aurora Bloom was removed, so this is the shipped value.
+  const BACKDROP_BRIGHTNESS = 1.15;
+  // Background-vocal lines are always painted at full strength.
+  const BG_VOCAL_SCALE = 1;
   const DEFAULT_SETTINGS = {
     // 1.30. Was 1.45 ; that read too big, so it is
     // back to the original 130% look. The slider ceiling stays at 600%.
     size: 1.30,
     offset: -80,
-    // Scales the background line's dim and active paint values together.
-    // Keep the ceiling at 1 so old over-range settings cannot flatten its
-    // dim-to-bright distinction.
-    bgOpacity: 1.0,
-    animation: 1.0,
-    syllableAnimation: 1.0,
-    verticalAnimation: 1.25,
-    adaptiveSpacing: true,
     // On-device English translation of non-English lines (Chrome 138+ desktop).
     // ON by default: a song in a language you don't read is the
     // one case where the second line is the point. The model download is what
@@ -1853,21 +1836,6 @@
     smoothScrolling: true,
     scrollLeadEnabled: false,
     scrollLeadMs: 250,
-    // MV ambient backdrop brightness. Drives the baked ctx.filter in
-    // drawBgFrame() — the blurred live-video canvas behind the MV in
-    // fullscreen. The SLIDER lives in the Aurora Bloom add-on (ytmod-dynamic),
-    // NOT here: music videos don't use Kawarp, so this is a
-    // separate control from Bloom's "Brightness" (which drives Kawarp). This
-    // value is the fallback used until Aurora Bloom's setting arrives — see
-    // handleHostMessage(), which accepts ytmod-dynamic settings and picks out
-    // just this key. Kept in sync with the catalog default (1.15).
-    backdropBrightness: 1.15,
-    // Force the Kawarp backdrop for EVERY music video instead of the
-    // duplicated blurred-video backdrop. The toggle lives in Aurora Bloom
-    // (cross-add-on); this is the fallback. Off = only still uploads
-    // (Official Audio / Lyric Video) use Kawarp — see FS_STATIC_VIDEO_RE.
-    //
-    preferKawarpAlways: false,
     // Fullscreen without the Fullscreen API: the overlay is a fixed, inset-0
     // surface already, so requesting native fullscreen is the ONLY thing that
     // takes over the display. OFF by default, which keeps the previous behaviour
@@ -1905,32 +1873,11 @@
     braccatoSatoshi: false,
     amllWordTracks: false,
     spicyLineTracks: false,
-    // Join syllables: paint each word as ONE whole-word fill instead of the
-    // per-letter syllable karaoke, so a word lights up whole with no syllable
-    // stepping (the Spicy Lyrics toggle;). OFF by default so the
-    // karaoke look is unchanged until opted in. Reuse: when ON, makeWord() forces
-    // a plain .word instead of a letterGroup.
-    joinSyllables: false,
-    // Whether the whole-word join above also applies to BACKGROUND-vocal lines.
-    // ON by default, which is the historical behaviour (bg lines joined too);
-    // turning it off keeps per-syllable karaoke on the bg lines while the lead
-    // lines stay joined. Only meaningful while joinSyllables is
-    // ON — joinApplies() checks the master switch first.
-    joinBgSyllables: true,
     // Custom lyrics font. Empty = the bundled SpicyLyrics face. When set, holds a
     // CSS url() value for a user-uploaded @font-face (HTTPS/data: URLs only; an
     // http:/host-relative URL is rejected server-side and downgraded here), e.g.
-    // `url(https://...) format("woff2")`. A scale multiplier on top lets a font
-    // nudge bigger/smaller without touching the size slider.
+    // `url(https://...) format("woff2")`.
     customFont: "",
-    // A newly-uploaded face starts at 200%. size-adjust
-    // is a percentage of the font's own advance width, so 2.0 doubles it.
-    customFontScale: 2.0,
-    // Which lyrics source is tried first. The resolver walks this list top to
-    // bottom and stops at the first source that has the track. (The user-facing
-    // reordering UI was removed, but the value is still used
-    // as the resolver fallback order.)
-    sourceOrder: ["community", "spicy", "unison", "lrclib"],
     // Performance mode. ONE global governor, stored by the
     // content script (not by this add-on) and mirrored into every add-on's
     // settings payload, so the page backdrop, the Now Playing rail and this
@@ -1941,31 +1888,12 @@
     performanceMode: "ultra",
   };
 
-  // Every source id, in the canonical fallback order. Kept as a literal inside
-  // the function so it cannot be read before its fragment has initialised.
   function normalizeRendererChoice(value, fallback) {
     const name = String(value || "").trim();
     if (name === "spicy" || name === "amll" || name === "braccato") return name;
     return fallback;
   }
 
-  function normalizeSourceOrder(value) {
-    const all = ["community", "spicy", "unison", "lrclib"];
-    const seen = new Set();
-    const out = [];
-    if (Array.isArray(value)) {
-      for (const entry of value) {
-        const id = String(entry || "");
-        if (all.indexOf(id) === -1 || seen.has(id)) continue;
-        seen.add(id);
-        out.push(id);
-      }
-    }
-    // Anything the user removed from the list still runs, at the end — a
-    // corrupted or partial value must never silently disable a source.
-    for (const id of all) if (!seen.has(id)) out.push(id);
-    return out;
-  }
   let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
 
   // ---- performance modes ------------------------------------------------
@@ -1981,15 +1909,8 @@
 
   function kawarpFpsForPerformance() {
     const mode = currentSettings.performanceMode;
-    // 60 in Ultra, NOT uncapped. The identical function in dynamic.js has capped
-    // the page-wide backdrop at 60 for a while, with the note that past ~60 the
-    // slow drift looks identical while the GPU work starves the compositor. The
-    // fullscreen instance never got that treatment, so on a 170Hz display it
-    // painted eight full-resolution blur passes 170 times a second behind the
-    // lyrics - and that is the frame-time floor that makes fullscreen scroll and
-    // karaoke feel worse than the docked panel, which runs the 60-capped page
-    // backdrop instead. Uncapped work also cannot be tested by shrinking the
-    // canvas: Kawarp keeps its own full-resolution render targets.
+    // Match Bloom's cap on high-refresh displays so the backdrop leaves time
+    // for the lyric animation.
     return mode === "low" ? 24 : mode === "normal" ? 30 : 60;
   }
 
@@ -2037,8 +1958,6 @@
   // ---- Custom lyrics font -----------------------------------
   // `customFont` is the src descriptor of a user-supplied @font-face (already
   // sanitised in applySettings) or "" for the bundled SpicyLyrics face.
-  // `customFontScale` is baked into the @font-face as `size-adjust` so a swapped
-  // font lands near the built-in's optical size without nudging the size slider.
   // The family is published through `--ym-sl-lyric-font`, which every lyric
   // font-family rule reads first and falls back to SpicyLyrics when unset.
   let appliedCustomFontKey = "";
@@ -2079,7 +1998,6 @@
   function applySettings(next) {
     const prevAutoTranslate = currentSettings.autoTranslate;
     const prevSize = currentSettings.size;
-    const prevJoinSyllables = currentSettings.joinSyllables;
     // Only merge a plain object. `Object.assign` will happily spread a string or
     // an array by index, so a corrupted stored value would inject junk keys
     // ("0", "1", ...) into the settings object and leave it permanently out of
@@ -2104,32 +2022,11 @@
       return Boolean(value);
     };
     currentSettings.size = clamp(finite(currentSettings.size, DEFAULT_SETTINGS.size), 0.75, 6.0);
-    // Source order is a user-editable list, so it is normalised on every apply:
-    // unknown ids dropped, duplicates dropped, missing sources appended.
-    currentSettings.sourceOrder = normalizeSourceOrder(currentSettings.sourceOrder);
     // "Vertical position" is no longer a user setting: its slider
     // is gone and the panel simply sits at the default -80px. PINNED rather than
     // merely defaulted, because a value stored back when the slider existed would
     // otherwise keep shifting the lyrics with no UI left to move it back.
     currentSettings.offset = DEFAULT_SETTINGS.offset;
-    // The CSS scales each background-line paint state by this value. An older
-    // stored value above 1 must still land at the intended default brightness.
-    currentSettings.bgOpacity = clamp(finite(currentSettings.bgOpacity, DEFAULT_SETTINGS.bgOpacity), 0.15, 1.0);
-    currentSettings.animation = clamp(finite(currentSettings.animation, DEFAULT_SETTINGS.animation), 0, 1.25);
-    currentSettings.syllableAnimation = clamp(
-      finite(currentSettings.syllableAnimation, DEFAULT_SETTINGS.syllableAnimation),
-      0,
-      1.5
-    );
-    currentSettings.verticalAnimation = clamp(
-      finite(currentSettings.verticalAnimation, DEFAULT_SETTINGS.verticalAnimation),
-      0,
-      3
-    );
-    currentSettings.adaptiveSpacing = booleanValue(
-      currentSettings.adaptiveSpacing,
-      DEFAULT_SETTINGS.adaptiveSpacing
-    );
     currentSettings.autoTranslate = booleanValue(
       currentSettings.autoTranslate,
       DEFAULT_SETTINGS.autoTranslate
@@ -2158,20 +2055,6 @@
       finite(currentSettings.scrollLeadMs, DEFAULT_SETTINGS.scrollLeadMs),
       0,
       800
-    );
-    // MV ambient backdrop brightness. The slider lives in Aurora Bloom; the
-    // value arrives via handleHostMessage. Read live by drawBgFrame() every
-    // frame, so no extra wiring is needed for the slider to take effect.
-    currentSettings.backdropBrightness = clamp(
-      finite(currentSettings.backdropBrightness, DEFAULT_SETTINGS.backdropBrightness),
-      0,
-      2.0
-    );
-    // Also from Aurora Bloom: force Kawarp for every MV. Boolean coercion
-    // (handles a stored "false" string from the marketplace form).
-    currentSettings.preferKawarpAlways = booleanValue(
-      currentSettings.preferKawarpAlways,
-      DEFAULT_SETTINGS.preferKawarpAlways
     );
     // Pinned: the Apple look is chosen per track by the renderer rows now, so
     // this can no longer be turned off from the UI (see DEFAULT_SETTINGS).
@@ -2219,14 +2102,6 @@
       currentSettings.fullscreenInPage,
       DEFAULT_SETTINGS.fullscreenInPage
     );
-    currentSettings.joinSyllables = booleanValue(
-      currentSettings.joinSyllables,
-      DEFAULT_SETTINGS.joinSyllables
-    );
-    currentSettings.joinBgSyllables = booleanValue(
-      currentSettings.joinBgSyllables,
-      DEFAULT_SETTINGS.joinBgSyllables
-    );
     currentSettings.performanceMode = normalizePerformanceMode(currentSettings.performanceMode);
     // Custom lyrics font normalisation. Only a safe src survives: an https: URL or
     // a base64 data: URL whose MIME is a real font type. Anything else — a stale
@@ -2239,10 +2114,6 @@
           /^data:(?:font\/[\w.+-]+|application\/(?:font-[\w.+-]+|x-font-[\w.+-]+|octet-stream)|application\/vnd\.ms-fontobject);base64,[A-Za-z0-9+/=]+$/i.test(rawFont))
           ? rawFont
           : "";
-      const cfsRaw = Number(currentSettings.customFontScale);
-      currentSettings.customFontScale = Number.isFinite(cfsRaw)
-        ? clamp(cfsRaw, 0.5, 2.0)
-        : DEFAULT_SETTINGS.customFontScale;
     }
     // Simple lyrics is MOSTLY a curve swap: the letter-scale and Y-offset splines
     // get gentler, non-bouncing variants. Re-point them on every settings pass so
@@ -2285,6 +2156,9 @@
     // _handOffSmoothScroll). Stopping here means the glide cannot keep steering
     // the list after the setting that owns it is gone.
     if (!currentSettings.smoothScrolling) stopScrollGlide();
+    // The real Spicy renderer runs in its own iframe, so tell it when the
+    // Smooth Scrolling toggle changes instead of waiting for the next line.
+    spicyLiveSyncSettings();
     // Publish the live scroll/motion settings so a consumer (the PiP) follows a
     // toggle IMMEDIATELY instead of waiting for the next lyrics payload. The
     // payload only re-emits on a track/lyrics change, which is exactly why
@@ -2309,11 +2183,10 @@
     // The glow and font flags are classes on the panel, so they have to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
-    if (!currentSettings.adaptiveSpacing) resetAdaptiveSpacing();
     if (lineScrollEl) {
       lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));
       lineScrollEl.style.setProperty("--ym-sl-lyrics-offset", `${currentSettings.offset}px`);
-      lineScrollEl.style.setProperty("--ym-sl-bg-vocal-scale", String(currentSettings.bgOpacity));
+      lineScrollEl.style.setProperty("--ym-sl-bg-vocal-scale", String(BG_VOCAL_SCALE));
       if (braccatoOwnsTrack()) braccatoRelayout();
     }
     // A size change reflows EVERY line, so the scroll offset that was correct for
@@ -2328,11 +2201,6 @@
     if (prevAutoTranslate !== currentSettings.autoTranslate && lastRendererContent) {
       buildRendererLines(lastRendererContent);
     }
-    // Join syllables flips makeWord between letterGroup (per-letter karaoke) and
-    // plain .word (whole-word fill), so the current lines must rebuild too.
-    if (prevJoinSyllables !== currentSettings.joinSyllables && lastRendererContent) {
-      buildRendererLines(lastRendererContent);
-    }
     // The renderer choice (the mode itself, or WHICH KIND of track it draws)
     // changes how the gradient is driven and which spline set is installed, and
     // existing words hold their old inline --gradient-position. The CSS redirect
@@ -2345,25 +2213,16 @@
     }
   }
 
-  // NOTE: these three settings MULTIPLY, and they are applied on top of a curve
-  // that is already the same shape as upstream's. So the net amplitude is
-  //   scale & glow  : animation * syllableAnimation                      (max 1.5)
-  //   y-offset      : animation * syllableAnimation * verticalAnimation  (max 3.0)
-  // At the current defaults (1.25 / 0.9 / 1.55) that is x1.125 for scale+glow and
-  // x1.744 for the vertical rise — i.e. noticeably MORE motion than upstream, not
-  // less. All three at 1.0 is exact upstream parity.
-  // This matters because the defaults were originally tuned AGAINST the old
-  // Catmull-Rom curve, whose vertical dip was 2.23x too shallow; the spline fix
-  // corrected the curve, so the slider boost now stacks on a
-  // correct curve instead of compensating for a broken one.
-  // resolver-worker/test-animation-parity.mjs guard D prints the live numbers.
+  // These intensities are fixed at the shipped defaults now that the hidden
+  // dev sliders are gone. Scale and glow are at upstream parity; the vertical
+  // rise keeps its deliberate 1.25x travel.
   function blendAnimation(resting, target) {
-    return resting + (target - resting) * currentSettings.animation;
+    return resting + (target - resting) * ANIMATION_INTENSITY;
   }
 
   function blendSyllableAnimation(resting, target) {
     const intensity = clamp(
-      currentSettings.animation * currentSettings.syllableAnimation,
+      ANIMATION_INTENSITY * SYLLABLE_ANIMATION_INTENSITY,
       0,
       1.5
     );
@@ -2372,9 +2231,9 @@
 
   function blendVerticalAnimation(resting, target) {
     const intensity = clamp(
-      currentSettings.animation *
-        currentSettings.syllableAnimation *
-        currentSettings.verticalAnimation,
+      ANIMATION_INTENSITY *
+        SYLLABLE_ANIMATION_INTENSITY *
+        VERTICAL_ANIMATION_INTENSITY,
       0,
       3
     );
@@ -5176,6 +5035,67 @@
       transform: translateY(10px);
       pointer-events: none;
     }
+    /* Cover-art side layout (the plain one, no stage/background art): the queue
+       belongs in the TOP-left. Bottom-right there sits straight on top of the
+       lyric column, which is the busiest part of the screen and the one place
+       the eye is actually reading. Top-left is the dead corner above the
+       artwork. Stage and background compositions keep their bottom-right
+       corner - their bottom edge is empty because the dock owns the left. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup {
+      top: 22px;
+      left: 22px;
+      right: auto;
+      bottom: auto;
+    }
+    /* Anchored by its TOP edge now, so the extra rows have to unfurl downward
+       and the scale has to grow out of the top-left corner rather than the
+       bottom one it was written for. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup-row ~ .ym-sl-fs-nextup-row {
+      transform-origin: top left;
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup {
+      transform: translateY(-10px);
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup.ym-sl-fs-nextup-in {
+      transform: translateY(0);
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background).ym-sl-fs-idle .ym-sl-fs-nextup {
+      transform: translateY(-10px);
+    }
+    /* The resting row's content is pushed to the panel's RIGHT edge (see
+       syncFsNextUpShift), which is correct for a bottom-right corner and wrong
+       for a top-left one: the track ended up floating out in the middle of the
+       screen instead of hugging the edge the panel is anchored to. The shift is
+       an inline variable on the panel, so it is overridden on the CHILDREN that
+       read it - inheritance loses to any declaration on the element itself.
+       syncFsNextUpShift keeps publishing its number; this just ignores it. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
+      --ym-sl-fs-nu-shift: 0px;
+    }
+    /* Artwork on the RIGHT, in the two compositions that put a big cover behind
+       or beside the words: STAGE (the side layout with the artwork blown up -
+       it is a variant of side, NOT of background mode, which is why keying this
+       on ym-sl-fs-mode-background alone left the queue in its default corner)
+       and background mode proper. The words take the LEFT half in both, so the
+       artwork covers the right and the free corner is the BOTTOM-left: the
+       queue mirrors to that corner. It stays bottom-anchored, so the entry and
+       freeze transforms from the base rule still apply unchanged - only the
+       horizontal side moves.
+       With the artwork on the LEFT these both keep the bottom-RIGHT corner.
+
+       (0,4,0) against the blanket ".ym-sl-fs-stage .ym-sl-fs-nextup { right:22px }"
+       rule's (0,3,0), so it wins without needing !important. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup,
+    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-cover-left .ym-sl-fs-nextup {
+      top: auto;
+      left: 22px;
+      right: auto;
+      bottom: 22px;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta),
+    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
+      --ym-sl-fs-nu-shift: 0px;
+    }
     /* Next-up rows are display-only (click-to-jump abandoned): strip
        any UA chrome so they keep the box the old rows had. margin is deliberately
        NOT reset - the row rule below supplies margin-top: 10px. */
@@ -6898,105 +6818,6 @@
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-hits) .ym-sl-jump {
       right: calc(22px + min(340px, 42vw) + 26px);
     }
-    /* ---- MV pause re-sync ---------------------------------------------------
-       Pick mode: hovering a primary line shows the existing .line::before box in a
-       stronger form plus a floating "Sync from here" label (.line::after is unused
-       on lines, only .word/.letterGroup use ::after for spacing). The label is
-       absolutely positioned, so it is not treated as a flex item of the .line. */
-    .ym-sl-pause-mode .line:not(.bg-line):not(.musical-line)::after {
-      content: "Sync from here";
-      position: absolute;
-      right: -4px;
-      top: -11px;
-      z-index: 3;
-      padding: 1px 6px;
-      border-radius: 6px;
-      background: rgba(0,0,0,.86);
-      color: rgba(255,255,255,.88);
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: .02em;
-      line-height: 1.5;
-      white-space: nowrap;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity .15s ease;
-    }
-    .ym-sl-pause-mode .line:not(.bg-line):not(.musical-line):hover::after { opacity: 1; }
-    .ym-sl-pause-mode .line:not(.bg-line):not(.musical-line):hover::before {
-      opacity: 1;
-      transform: scale(1);
-      border-color: rgba(255,255,255,.55);
-      background: rgba(255,255,255,.10);
-    }
-    .ym-sl-pause-mode .line.bg-line,
-    .ym-sl-pause-mode .line.musical-line { cursor: default; }
-    /* Persistently mark the chosen sync point even outside pick mode. */
-    .line.ym-sl-pause-mark::before {
-      opacity: 1;
-      transform: scale(1);
-      border-color: rgba(255,255,255,.45);
-      background: rgba(255,255,255,.05);
-    }
-    .ym-sl-pause-banner {
-      position: absolute;
-      left: 10px;
-      right: 10px;
-      bottom: 58px;
-      z-index: 26;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
-      border: 1px solid rgba(255,255,255,.2);
-      border-radius: 8px;
-      background: rgba(0,0,0,.9);
-      color: rgba(255,255,255,.92);
-      font-size: 11px;
-      font-weight: 600;
-    }
-    .ym-sl-pause-banner.hidden { display: none; }
-    .ym-sl-pause-banner-text { flex: 1 1 auto; min-width: 0; }
-    .ym-sl-pause-cancel {
-      flex: 0 0 auto;
-      min-height: 24px;
-      padding: 0 10px;
-      border: 1px solid rgba(255,255,255,.2);
-      border-radius: 6px;
-      background: rgba(255,255,255,.08);
-      color: rgba(255,255,255,.9);
-      font: inherit;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    .ym-sl-pause-section { display: flex; flex-direction: column; gap: 6px; }
-    .ym-sl-pause-editor { display: flex; flex-direction: column; gap: 6px; }
-    .ym-sl-pause-editor.hidden { display: none; }
-    .ym-sl-pause-line {
-      font-size: 11px;
-      color: rgba(255,255,255,.62);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .ym-sl-pause-row { display: flex; align-items: center; gap: 8px; }
-    .ym-sl-pause-range { flex: 1 1 auto; min-width: 0; accent-color: #fff; }
-    .ym-sl-pause-number {
-      flex: 0 0 auto;
-      width: 58px;
-      min-height: 26px;
-      padding: 0 6px;
-      border: 1px solid rgba(255,255,255,.16);
-      border-radius: 6px;
-      background: rgba(0,0,0,.35);
-      color: rgba(255,255,255,.9);
-      font: inherit;
-      font-size: 11px;
-    }
-    .ym-sl-pause-value { font-size: 11px; color: rgba(255,255,255,.72); }
-    .ym-sl-pause-clear { flex: 0 0 auto; min-height: 26px; padding: 0 10px; }
-    .ym-sl-pause-pick.hidden { display: none; }
-    .ym-sl-pause-pick:disabled { opacity: .45; cursor: not-allowed; }
     .ym-sl-import-mode {
       flex: 0 0 auto;
       min-height: 30px;
@@ -7438,6 +7259,36 @@
     .ym-sl-translate-chip-action:focus-visible {
       outline: 2px solid rgba(255, 255, 255, .8);
       outline-offset: 2px;
+    }
+    /* Dismiss, so a setup prompt can never become permanent furniture above the
+       lyrics. Quiet by default: it is an escape hatch, not a call to action. */
+    .ym-sl-translate-chip-close {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      margin-left: 2px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .1);
+      color: inherit;
+      font: inherit;
+      line-height: 1;
+      cursor: pointer;
+      transition: background .18s ease;
+    }
+    .ym-sl-translate-chip-close:hover {
+      background: rgba(255, 255, 255, .24);
+    }
+    .ym-sl-translate-chip-close:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .8);
+      outline-offset: 2px;
+    }
+    .ym-sl-translate-chip-x {
+      font-size: 11px;
+      line-height: 1;
     }
     @keyframes ym-sl-mv-sync-timer {
       from { transform: scaleX(1); }
@@ -10056,7 +9907,14 @@
          layout swung the gradient's dark end from the screen edge to 44% - the
          middle of the frame - on the first frame, while the panel was still
          fully visible, and that read as the shadow darting to the centre. */
-      .ym-sl-fs-overlay.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
+      /* Keyed on the SHADE's own side class, NOT on ym-sl-fs-cover-left.
+         The two used to be required together, so swapping back from the left
+         composition dropped this rule on the FIRST frame - the shade jumped to
+         the other half of the screen and faded out there instead of fading out
+         where it stood. setFsShadeSide() already holds the side class until
+         240ms, i.e. until the shade is invisible, so keying on it alone makes
+         the return trip behave exactly like the outbound one. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
         left: 0;
         right: 44%;
         background: linear-gradient(
@@ -12974,11 +12832,6 @@
     });
     deletePermanentButton.addEventListener("click", deletePermanentTTMLForCurrentTrack);
     optionsBottom.append(importMode, importButton, exportActions, deletePermanentButton);
-    /* MV pause re-sync REMOVED entirely: the section,
-       the "Set pause point" picker, its editor, and the pick banner are all gone
-       from the panel. The low-level offset machinery in 12-track-offset-sync is
-       left in place but dormant — nothing calls enterPausePickMode() now, and
-       every pauseUi/pauseBanner consumer is null-safe. */
 
     // (H) Cache section. Spicy Lyrics and Aurora Community results are cached
     // for up to 30 days; this exposes an explicit purge so a stale or wrong
@@ -13999,11 +13852,9 @@
       // almost nothing, and the upscale to fullscreen multiplies the radius:
       // 10px here renders as roughly 70px of blur on a 1080p overlay (turned
       // down from 18px / ~130px at the request — still clearly blurred but
-      // less heavy). Brightness is now user-controlled: the "Music video
-      // backdrop brightness" slider in AURORA BLOOM feeds
-      // currentSettings.backdropBrightness (default 1.15), delivered
-      // cross-add-on via handleHostMessage.
-      fsBgCtx.filter = "blur(10px) saturate(1.4) brightness(" + currentSettings.backdropBrightness + ")";
+      // less heavy). Brightness is fixed at the shipped value; the hidden dev
+      // slider that used to feed it is gone.
+      fsBgCtx.filter = "blur(10px) saturate(1.4) brightness(" + BACKDROP_BRIGHTNESS + ")";
       fsBgCtx.drawImage(v, 0, 0, targetW, targetH);
       fsBgCtx.filter = "none";
     } catch (_) {
@@ -14478,6 +14329,7 @@
     // The column's left/width are CSS-transitioned (no frost re-measure needed).
     fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
+    refreshFullscreenPlayerState();
     placeFsArtUi();
     if (lyricsFlipStart && fsLyricsHost) {
       // Hits positions the column from its measured header height. Make sure
@@ -15115,7 +14967,7 @@
   }
 
   function formatClock(ms) {
-    const total = Math.max(0, Math.floor(Number(ms) / 1000));
+    const total = Math.max(0, Math.round(Number(ms) / 1000));
     const m = Math.floor(total / 60);
     const s = total % 60;
     return m + ":" + String(s).padStart(2, "0");
@@ -15136,6 +14988,10 @@
   let fsSeekUserAt = 0;
   let fsSeekDragging = false;
 
+  function setFsClockText(label, text) {
+    if (label && label.textContent !== text) label.textContent = text;
+  }
+
   function syncFullscreenSeekControl() {
     if (!fsPlayerSeekRange || !window.YTMod || !window.YTMod.player) return;
     const position = Number(window.YTMod.player.getPositionMs());
@@ -15147,10 +15003,10 @@
     if (!driving) {
       fsPlayerSeekRange.value = String(position);
       fsPlayerSeekRange.style.setProperty("--slider-fill", percent + "%");
-      if (fsTimeCurrent) fsTimeCurrent.textContent = formatClock(position);
+      setFsClockText(fsTimeCurrent, formatClock(position));
     }
-    fsPlayerSeekRange.max = String(duration);
-    if (fsTimeTotal) fsTimeTotal.textContent = formatClock(duration);
+    if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
+    setFsClockText(fsTimeTotal, formatClock(duration));
   }
 
   /* ---- fullscreen loading spinner ----------------------------------------
@@ -15325,10 +15181,13 @@
 
   function refreshFullscreenPlayerState() {
     if (!fsPlayerPlayButton) return;
+    refreshFsRatingState();
+    if (fsLayoutMode === "hits") {
+      syncFsHitsLive();
+      return;
+    }
     syncFullscreenSeekControl();
-    if (!fsPlayerPlayButton) return;
     syncFullscreenVolumeControl();
-    if (!fsPlayerPlayButton) return;
     const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
       ? window.YTMod.player.isPaused()
       : null;
@@ -15339,10 +15198,6 @@
       fsSetPlayMorph(fsPlayerPlayButton, playState);
     }
     syncFullscreenModeButtons();
-    refreshFsRatingState();
-    // Mirrors play state and our rating onto the Hits header. Cheap: it only
-    // rewrites a glyph/label when the state actually flips.
-    syncFsHitsLive();
     // NOTE: the edge Like / Dislike buttons are no longer
     // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
     // so there is nothing to chase; re-pinning was itself a source of the
@@ -15396,11 +15251,14 @@
   function syncFullscreenModeButtons() {
     if (fsPlayerShuffleButton) {
       const on = readPlayerToggle("shuffle") === "on";
-      fsPlayerShuffleButton.classList.toggle("active", on);
-      fsPlayerShuffleButton.setAttribute("aria-pressed", on ? "true" : "false");
+      if (fsPlayerShuffleButton.getAttribute("aria-pressed") !== String(on)) {
+        fsPlayerShuffleButton.classList.toggle("active", on);
+        fsPlayerShuffleButton.setAttribute("aria-pressed", String(on));
+      }
     }
     if (!fsPlayerRepeatButton) return;
     const mode = readPlayerToggle("repeat") || "off";
+    if (fsPlayerRepeatButton.dataset.repeatMode === mode) return;
     fsPlayerRepeatButton.classList.toggle("active", mode !== "off");
     fsPlayerRepeatButton.setAttribute("aria-pressed", mode !== "off" ? "true" : "false");
     fsPlayerRepeatButton.dataset.repeatMode = mode;
@@ -16275,7 +16133,7 @@
     if (total) {
       const max = String(total);
       if (fsHits.seek.max !== max) fsHits.seek.max = max;
-      fsHits.seekTotal.textContent = fsHitsClock(total);
+      setFsClockText(fsHits.seekTotal, fsHitsClock(total));
     }
     const driving = fsHits.seekDrag ||
       performance.now() - (fsHits.seekAt || 0) < 1200;
@@ -16283,7 +16141,7 @@
       fsHits.seek.value = String(clamp(position, 0, total || position));
       const percent = total ? clamp(position / total * 100, 0, 100) : 0;
       fsHits.seek.style.setProperty("--slider-fill", percent + "%");
-      fsHits.seekCurrent.textContent = fsHitsClock(position);
+      setFsClockText(fsHits.seekCurrent, fsHitsClock(position));
     }
   }
 
@@ -16319,7 +16177,7 @@
   }
 
   function syncFsHitsLive() {
-    if (!fsHits) return;
+    if (!fsHits || fsLayoutMode !== "hits") return;
     const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
       ? window.YTMod.player.isPaused()
       : null;
@@ -16821,7 +16679,6 @@
     // resized is REMOVED. It fired repeatedly while the pane
     // animated its width, which slid the buttons along with it — one of the
     // clearest "controls move a lot" symptoms. Positions are static now.
-    refreshFullscreenPlayerState();
     fsPlayerStateTimer = window.setInterval(refreshFullscreenPlayerState, 500);
     // Wrapped, not passed by reference: a listener receives the MouseEvent as
     // its first argument, and exitFullscreenMode() reads a truthy `immediate`
@@ -17278,14 +17135,11 @@
     if (!fsKawarpCanvas || !fsOverlay) return;
     const rect = fsOverlay.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    // Kawarp is a multi-pass blur that ends up stretched over the whole overlay,
-    // so a full-resolution backing store buys nothing visible - but it does cost
-    // a full-screen canvas upload to the compositor every single frame, which is
-    // what made fullscreen stutter on 4K music videos. 0.75x keeps the blur
-    // indistinguishable and hands the compositor a much smaller texture.
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5) * 0.75;
-    const width = Math.max(1, Math.round(rect.width * dpr));
-    const height = Math.max(1, Math.round(rect.height * dpr));
+    // Match Bloom's half-resolution warp and output targets. CSS scales the
+    // soft backdrop to the viewport independently of the lyrics and media.
+    const scale = Math.min(window.devicePixelRatio || 1, 1.5) * 0.5;
+    const width = Math.max(1, Math.round(rect.width * scale));
+    const height = Math.max(1, Math.round(rect.height * scale));
     if (fsKawarpCanvas.width === width && fsKawarpCanvas.height === height) return;
     fsKawarpCanvas.width = width;
     fsKawarpCanvas.height = height;
@@ -17309,14 +17163,6 @@
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
   }
 
-  /* ---- Bloom's settings, borrowed for the fullscreen backdrop -------------
-     This is the SAME Kawarp the Aurora Bloom theme runs page-wide, so it has to
-     run with the same numbers. It used to be constructed with the hard-coded
-     FS_KAWARP_OPTIONS (saturation 1.5, no brightness/contrast at all), which
-     made fullscreen read flat and dull next to the page the user had tuned
-. Bloom publishes its live settings on
-     window.__ymAuroraDynamic.getSettings() for exactly this kind of reuse; the
-     hard-coded block stays only as the value before that lands. */
   function bloomSettings() {
     const dyn = window.__ymAuroraDynamic;
     if (!dyn || typeof dyn.getSettings !== "function") return null;
@@ -17327,73 +17173,45 @@
     if (!Number.isFinite(n)) return fallback;
     return Math.min(hi, Math.max(lo, n));
   }
-  function fullscreenKawarpOptions() {
-    const opts = Object.assign({}, FS_KAWARP_OPTIONS);
-    const s = bloomSettings();
-    if (!s) return opts;
-    opts.saturation = clampOption(s.saturation, 0.5, 2.5, opts.saturation);
-    opts.warpIntensity = clampOption(s.warpIntensity, 0.2, 1, opts.warpIntensity);
-    opts.blurPasses = Math.round(clampOption(s.blurPasses, 2, 8, opts.blurPasses));
-    return opts;
+  function fullscreenKawarpOptions(changes) {
+    const defaults = FS_KAWARP_OPTIONS;
+    const s = Object.assign({}, bloomSettings(), changes);
+    const saturation = clampOption(s.saturation, 0.5, 2.5, defaults.saturation);
+    const warp = clampOption(s.warpIntensity, 0.2, 1, defaults.warpIntensity);
+    // Bloom grades the image in Kawarp's output shader, in the same pass
+    // that paints the canvas. A CSS filter adds a viewport-sized composite.
+    return {
+      saturation,
+      outputSaturation: saturation,
+      brightness: clampOption(s.brightness, 0.5, 1.2, defaults.brightness),
+      contrast: clampOption(s.contrast, 0.6, 1.6, defaults.contrast),
+      dithering: clampOption(s.dithering, 0, 0.1, defaults.dithering),
+      warpIntensity: fsKawarpSoftWarp ? Math.min(warp, FS_KAWARP_VIDEO_WARP) : warp,
+      blurPasses: Math.round(clampOption(s.blurPasses, 2, 8, defaults.blurPasses)),
+    };
   }
-  // dynamic.js splits the look in two: the shader gets saturation, warp and
-  // blur passes, and the canvas carries saturate/brightness/contrast as a CSS
-  // filter on top. Without the filter half, fullscreen came out dimmer and
-  // less saturated than the page even at the same slider values.
-  function fullscreenKawarpFilter() {
-    const s = bloomSettings();
-    if (!s) return "";
-    return "saturate(" + clampOption(s.saturation, 0.5, 2.5, 1.2) +
-      ") brightness(" + clampOption(s.brightness, 0.5, 1.2, 0.60) +
-      ") contrast(" + clampOption(s.contrast, 0.6, 1.6, 1) + ")";
-  }
-  function applyFullscreenKawarpLook() {
-    if (fsKawarpCanvas) {
-      const filter = fullscreenKawarpFilter();
-      if (filter) fsKawarpCanvas.style.filter = filter;
-      else fsKawarpCanvas.style.removeProperty("filter");
-    }
+  function applyFullscreenKawarpLook(changes) {
     if (!fsKawarp) return;
-    const opts = fullscreenKawarpOptions();
-    try {
-      fsKawarp.setOptions({
-        saturation: opts.saturation,
-        warpIntensity: fsKawarpSoftWarp
-          ? Math.min(opts.warpIntensity, FS_KAWARP_VIDEO_WARP)
-          : opts.warpIntensity,
-        blurPasses: opts.blurPasses,
-      });
-    } catch (_) {}
+    try { fsKawarp.setOptions(fullscreenKawarpOptions(changes)); } catch (_) {}
   }
 
   /* Cross-add-on bridge for the standalone Animated Artwork add-on. That add-on
      owns the artwork <video> (inside a closed shadow root), so it hands the
      element over by reference and Kawarp samples it exactly like a music video.
      The perf gate lives here: video sampling stays an Ultra-only feature. */
-  window.__ymAuroraKawarp = {
-    adopt(video) {
-      if (!fsActive || !fsKawarp || !fsKawarpActive || !video) return false;
-      if (!videoSamplingAllowed()) return false;
-      if (fsKawarpVideoEl === video) return true;
-      try {
-        const job = fsKawarp.loadVideo(video, {
-          sampleWidth: 72,
-          sampleHeight: 128,
-          smoothing: 120,
-          frameRate: 30,
-        });
-        const done = () => {
-          fsKawarpVideoEl = video;
-          fsKawarpArtUrl = "";
-        };
-        if (job && typeof job.then === "function") job.then(done).catch(() => {});
-        else done();
-        return true;
-      } catch (_) {
-        return false;
-      }
-    },
-  };
+  window.__ymAuroraKawarp = { adopt: syncFullscreenKawarpVideo };
+
+  function loadFullscreenKawarpVideo(video) {
+    fsKawarp.loadVideo(video, {
+      sampleWidth: 72,
+      sampleHeight: 128,
+      smoothing: 120,
+      frameRate: 30,
+    });
+    fsKawarp.setMaxFps(kawarpFpsForBackdrop(true));
+    fsKawarpVideoEl = video;
+    fsKawarpArtUrl = "";
+  }
 
   async function startFullscreenKawarp(artUrl, videoEl) {
     if (!fsOverlay) return false;
@@ -17432,44 +17250,29 @@
       const Kawarp = await getKawarpConstructor();
       if (seq !== fsKawarpSeq || !fsKawarpCanvas || !fsOverlay) return false;
       sizeFullscreenKawarp();
-      fsKawarp = new Kawarp(fsKawarpCanvas, fullscreenKawarpOptions());
-      applyFullscreenKawarpLook();
+      fsKawarp = new Kawarp(fsKawarpCanvas, { ...FS_KAWARP_OPTIONS, ...fullscreenKawarpOptions() });
       if (videoEl) {
         // Music videos: feed the LIVE <video> so the backdrop reacts to the
         // picture instead of a heavily blurred + dimmed copy of it. Kawarp samples a small colour map, so this is far
         // cheaper than the old full-viewport canvas blur.
-        await fsKawarp.loadVideo(videoEl, {
-          sampleWidth: 72,
-          sampleHeight: 128,
-          smoothing: 120,
-          frameRate: 30,
-        });
-        fsKawarpVideoEl = videoEl;
-        fsKawarpArtUrl = "";
+        loadFullscreenKawarpVideo(videoEl);
       } else if (artUrl) {
         await fsKawarp.loadImage(artUrl);
-        fsKawarpArtUrl = artUrl;
-        fsKawarpVideoEl = null;
+        if (seq !== fsKawarpSeq) return false;
+        // Animated artwork may have taken over while its poster was loading.
+        if (!fsKawarpVideoEl) fsKawarpArtUrl = artUrl;
       }
-      if (seq !== fsKawarpSeq) return false;
       fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
       fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl));
       fsKawarp.start();
       fsKawarpCanvas.classList.add("ready");
       return true;
     } catch (error) {
+      if (seq !== fsKawarpSeq) return false;
       // Any failure (module load, WebGL context, image) falls back to the
       // static blurred cover by dropping the canvas and the hiding class.
       alWarn("Kawarp backdrop failed:", error);
-      if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
-      if (fsKawarp) { try { fsKawarp.dispose(); } catch (_) {} }
-      fsKawarp = null;
-      if (fsKawarpCanvas && fsKawarpCanvas.parentElement) {
-        fsKawarpCanvas.parentElement.removeChild(fsKawarpCanvas);
-      }
-      fsKawarpCanvas = null;
-      fsKawarpActive = false;
-      fsKawarpVideoEl = null;
+      stopFullscreenKawarp();
       return false;
     }
   }
@@ -17477,18 +17280,12 @@
   // Swap the backdrop source of an ALREADY running Kawarp (no restart: a second
   // canvas would stack and the older one would paint over the new source).
   function syncFullscreenKawarpVideo(videoEl) {
-    if (!videoSamplingAllowed()) return;
-    if (!fsKawarpActive || !fsKawarp || !videoEl || videoEl === fsKawarpVideoEl) return;
-    fsKawarpVideoEl = videoEl;
-    fsKawarpArtUrl = "";
+    if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
+    if (videoEl === fsKawarpVideoEl) return true;
     try {
-      fsKawarp.loadVideo(videoEl, {
-        sampleWidth: 72,
-        sampleHeight: 128,
-        smoothing: 120,
-        frameRate: 30,
-      });
-    } catch (_) {}
+      loadFullscreenKawarpVideo(videoEl);
+      return true;
+    } catch (_) { return false; }
   }
 
   function syncFullscreenKawarpArt(artUrl) {
@@ -17555,7 +17352,7 @@
       return;
     }
     // No video element: fall back to the artwork-backed backdrop.
-    const wantKawarp = !!currentSettings.preferKawarpAlways || FS_STATIC_VIDEO_RE.test(raw);
+    const wantKawarp = FS_STATIC_VIDEO_RE.test(raw);
     const key = (wantKawarp ? "kawarp|" : "canvas|") + raw;
     if (key === fsStaticVideoKey) return;
     fsStaticVideoKey = key;
@@ -19458,7 +19255,7 @@
      fullscreen does), the render loop is forced on so the lyrics keep syncing,
      and mountPanel() is blocked from reclaiming the node on YTM re-renders. */
   function setExternalHost(host, reveal) {
-    if (!panelEl || fsActive) return false;
+    if (!panelEl || fsActive || host && editorPreviewDraft) return false;
     if (host) {
       if (externalHostActive && panelEl.parentElement === host) return true;
       if (!externalHostActive) {
@@ -19513,6 +19310,8 @@
     }
     window.YTMod.lyrics = window.YTMod.lyrics || {};
     window.YTMod.lyrics.setExternalHost = setExternalHost;
+    window.YTMod.lyrics.beginDraftPreview = beginDraftPreview;
+    window.YTMod.lyrics.endDraftPreview = endDraftPreview;
   }
   exposeExternalHost();
 
@@ -20237,26 +20036,18 @@
   const COMMUNITY_OFFSET_NAME_KEY = "better_lyrics_community_offset_name_v1";
   const COMMUNITY_OFFSET_TOKEN_LIMIT = 100;
 
-  // An offset entry is { video: ms, song: ms, pauseSync: {line, offset}|null }.
-  // Legacy v1 stored a bare number (the music-video offset); migrate those into the
-  // video slot. Entries written before pause sync existed simply have no
-  // pauseSync key, so it defaults to null here rather than dropping the entry.
+  // An offset entry is { video: ms, song: ms }. Legacy v1 stored a bare number
+  // (the music-video offset); migrate those into the video slot. Any old
+  // pause-sync field is ignored.
   function normalizeOffsetEntry(value) {
     if (value && typeof value === "object") {
-      const entry = {
+      return {
         video: Number(value.video) || 0,
         song: Number(value.song) || 0,
-        pauseSync: null,
       };
-      const ps = value.pauseSync;
-      if (ps && typeof ps === "object" &&
-        Number.isFinite(Number(ps.line)) && Number.isFinite(Number(ps.offset))) {
-        entry.pauseSync = { line: Number(ps.line), offset: Number(ps.offset) };
-      }
-      return entry;
     }
-    if (typeof value === "number") return { video: value, song: 0, pauseSync: null };
-    return { video: 0, song: 0, pauseSync: null };
+    if (typeof value === "number") return { video: value, song: 0 };
+    return { video: 0, song: 0 };
   }
 
   function loadVideoOffsets() {
@@ -20331,25 +20122,13 @@
     return activeOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
   }
 
-  /* ---- MV pause re-sync lookups ---------------------------------------------
-     getOffsetForLine  — which offset a line uses (click-to-seek).
-     getOffsetForPosition — which offset applies right now (the clock, every frame).
-
-     The lookup tests LYRIC time, not video time: if applying the sync offset lands
-     us at or past the sync line, we are in the post-pause segment. That is
-     equivalent to comparing positionMs against (pauseSync.line + pauseSync.offset)
-     — the video moment the sync line actually starts — but it stays monotone even
-     when the user dials in a negative offset. */
-  function getOffsetForLine(startTimeMs) {
-    if (pauseSync && Number.isFinite(startTimeMs) && startTimeMs >= pauseSync.line) {
-      return pauseSync.offset;
-    }
+  function getOffsetForLine() {
+    if (editorPreviewDraft) return 0;
     return getActiveOffsetMs();
   }
 
-  function getOffsetForPosition(positionMs) {
-    if (!pauseSync) return getActiveOffsetMs();
-    if (positionMs - pauseSync.offset >= pauseSync.line) return pauseSync.offset;
+  function getOffsetForPosition() {
+    if (editorPreviewDraft) return 0;
     return getActiveOffsetMs();
   }
 
@@ -20467,8 +20246,7 @@
     }
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (save && key) {
-      // Preserve the pause sync point: this assignment replaces the whole entry.
-      videoOffsets[key] = { video: offsetVideoMs, song: offsetSongMs, pauseSync };
+      videoOffsets[key] = { video: offsetVideoMs, song: offsetSongMs };
       const keys = Object.keys(videoOffsets);
       while (keys.length > VIDEO_OFFSET_LIMIT) {
         delete videoOffsets[keys.shift()];
@@ -20486,11 +20264,9 @@
     const entry = key ? (videoOffsets[key] || {}) : {};
     offsetVideoMs = Number(entry.video) || 0;
     offsetSongMs = Number(entry.song) || 0;
-    pauseSync = entry.pauseSync || null;
     recomputeActiveOffsetMode(true);
     editingOffsetMode = activeOffsetMode;
     refreshVideoOffsetControl();
-    refreshPauseSyncControl();
     publishSyncState();
     loadCommunityOffsetForTrack(track);
   }
@@ -20953,150 +20729,9 @@
     }
   }
 
-  /* ===================== MV pause re-sync ===================== */
-
-  const PAUSE_SYNC_MIN = -5000;
-  const PAUSE_SYNC_MAX = 30000;
-  const PAUSE_SYNC_STEP = 100;
-
-  function savePauseSync() {
-    const key = currentTrackKey || getTrackKey(getCurrentTrack());
-    if (!key) return;
-    const existing = videoOffsets[key] || { video: offsetVideoMs, song: offsetSongMs };
-    existing.video = offsetVideoMs;
-    existing.song = offsetSongMs;
-    existing.pauseSync = pauseSync;
-    videoOffsets[key] = existing;
-    const keys = Object.keys(videoOffsets);
-    while (keys.length > VIDEO_OFFSET_LIMIT) delete videoOffsets[keys.shift()];
-    persistVideoOffsets();
-  }
-
-  // The line whose stored startTime matches the sync point, if it is still in the
-  // current render tree.
-  function findPauseSyncLine() {
-    if (!pauseSync) return null;
-    for (let index = 0; index < modelLines.length; index++) {
-      if (modelLines[index].StartTime === pauseSync.line) return modelLines[index];
-    }
-    return null;
-  }
-
-  function describePauseSyncLine() {
-    const line = findPauseSyncLine();
-    if (!line) return "a line from a previous lyrics file";
-    const words = line.Syllables && line.Syllables.Lead;
-    if (!words || !words.length) return "the sync line";
-    let text = "";
-    for (let index = 0; index < words.length && index < 5; index++) {
-      text += words[index].Text || "";
-    }
-    return '"' + (text.trim() || "the sync line") + '"';
-  }
-
-  function markPauseSyncLine() {
-    for (let index = 0; index < modelLines.length; index++) {
-      const line = modelLines[index];
-      const on = !!pauseSync && line.StartTime === pauseSync.line;
-      line.HTMLElement.classList.toggle("ym-sl-pause-mark", on);
-    }
-  }
-
-  function setPauseSyncLine(lineModel) {
-    if (!lineModel || !lineModel.isPrimary) return;
-    // Start at the offset already in effect, so picking a line never changes
-    // playback — the slider then moves from "no visible change" upwards. (Starting
-    // at 0 would snap the post-pause lines back to zero offset, which looks like
-    // the feature broke something.) Re-picking a line keeps what was dialled in.
-    const keep = pauseSync ? pauseSync.offset : getActiveOffsetMs();
-    pauseSync = { line: lineModel.StartTime, offset: keep };
-    exitPausePickMode();
-    savePauseSync();
-    refreshPauseSyncControl();
-    lastActiveLine = -1;
-    publishSyncState();
-  }
-
-  function setPauseSyncOffset(ms, save) {
-    if (!pauseSync) return;
-    const numeric = Number(ms);
-    pauseSync.offset = Number.isFinite(numeric)
-      ? clamp(Math.round(numeric / PAUSE_SYNC_STEP) * PAUSE_SYNC_STEP, PAUSE_SYNC_MIN, PAUSE_SYNC_MAX)
-      : 0;
-    if (save) savePauseSync();
-    refreshPauseSyncControl();
-    // Force the active line to re-resolve against the new offset.
-    lastActiveLine = -1;
-    publishSyncState();
-  }
-
-  function clearPauseSync() {
-    pauseSync = null;
-    exitPausePickMode();
-    savePauseSync();
-    refreshPauseSyncControl();
-    lastActiveLine = -1;
-    publishSyncState();
-  }
-
   function isPlaybackPaused() {
     return !!(window.YTMod && window.YTMod.player &&
       typeof window.YTMod.player.isPaused === "function" && window.YTMod.player.isPaused());
-  }
-
-  function enterPausePickMode() {
-    if (!isPlaybackPaused()) return;
-    pausePickMode = true;
-    if (linesRoot && linesRoot.parentElement) {
-      linesRoot.parentElement.classList.add("ym-sl-pause-mode");
-    }
-    if (pauseBanner && pauseBannerText) {
-      const pos = window.YTMod && window.YTMod.player ? window.YTMod.player.getPositionMs() : null;
-      pauseBannerText.textContent = Number.isFinite(pos)
-        ? "Click the line that starts after the pause (paused at " + formatClock(pos) + ")"
-        : "Click the line that starts after the pause";
-      pauseBanner.classList.remove("hidden");
-    }
-  }
-
-  function exitPausePickMode() {
-    pausePickMode = false;
-    if (linesRoot && linesRoot.parentElement) {
-      linesRoot.parentElement.classList.remove("ym-sl-pause-mode");
-    }
-    if (pauseBanner) pauseBanner.classList.add("hidden");
-  }
-
-  function formatClock(ms) {
-    const total = Math.max(0, Math.round(ms / 1000));
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return m + ":" + String(s).padStart(2, "0");
-  }
-
-  function refreshPauseSyncControl() {
-    const ui = pauseUi;
-    if (!ui || !ui.root) return;
-    const has = !!pauseSync;
-    if (ui.pick) {
-      ui.pick.classList.toggle("hidden", has);
-      const paused = isPlaybackPaused();
-      ui.pick.disabled = !paused;
-      ui.pick.title = paused
-        ? "Pause the video, then pick the line that plays after the pause"
-        : "Pause the video first";
-    }
-    if (ui.editor) ui.editor.classList.toggle("hidden", !has);
-    if (!has) {
-      markPauseSyncLine();
-      return;
-    }
-    const ms = pauseSync.offset;
-    if (ui.line) ui.line.textContent = "Sync from " + describePauseSyncLine();
-    if (ui.range && document.activeElement !== ui.range) ui.range.value = String(ms);
-    if (ui.number && document.activeElement !== ui.number) ui.number.value = (ms / 1000).toFixed(1);
-    if (ui.value) ui.value.textContent = formatOffset(ms);
-    markPauseSyncLine();
   }
 
   function getPermanentTTML(trackKey) {
@@ -21297,6 +20932,9 @@
   // both the empty state and the loading skeleton, and it is the single place
   // that invalidates a skeleton paint still queued on rAF/`setTimeout`.
   function resetLyricsPanelState() {
+    // A new track / empty state must not leave the previous song's real Spicy
+    // iframe (or its hidden stock renderer) on screen.
+    spicyLiveHide();
     lyricsSkeletonToken++;
     braccatoClearForLoad();
     // New content is on its way: the no-lyrics notice (and the Spicy scroller it
@@ -22102,11 +21740,7 @@
      call stopScrollGlide(). */
 
   function scrollActiveLineIntoView(element, force) {
-    // pausePickMode suspends auto-scroll the same way manual scrolling does, but it
-    // must NOT set manualScrollActive: that flag is auto-cleared by animate() as soon
-    // as the active line is back in view, which would drop the user out of pick mode
-    // the moment they scrolled near the playhead.
-    if (!lineScrollEl || !element || ((manualScrollActive || pausePickMode) && !force)) return;
+    if (!lineScrollEl || !element || (manualScrollActive && !force)) return;
     // The old implementation cancelled its rAF here. The spring has no timer to
     // cancel: retargeting IS the cancellation, and it keeps the velocity.
     const lineRect = element.getBoundingClientRect();
@@ -22159,9 +21793,8 @@
      line" — so they share one mechanism. Instant, because in none of these cases
      did the user move the playhead: the layout moved around it. */
   function recentreActiveLineNow() {
-    // Never fight a user who is browsing lyrics by hand. pausePickMode is exempt
-    // for the same reason scrollActiveLineIntoView exempts it from force.
-    if (manualScrollActive || pausePickMode) return;
+    // Never fight a user who is browsing lyrics by hand.
+    if (manualScrollActive) return;
     if (!lineScrollEl || staticLyricsActive) return;
     const index = lastActiveLine >= 0 ? lastActiveLine : lastScrollTargetLine;
     if (index < 0 || !lineElements[index]) return;
@@ -22200,7 +21833,7 @@
       clearTimeout(manualScrollReturnTimer);
       manualScrollReturnTimer = 0;
     }
-    if (!lineScrollEl || staticLyricsActive || pausePickMode) return;
+    if (!lineScrollEl || staticLyricsActive) return;
     const index = findLineIndexAt(lyricPositionMs);
     const element = index >= 0 ? lineElements[index] : lineElements[0];
     if (!element) return;
@@ -22630,7 +22263,10 @@
       showLyricsMessage(NO_LYRICS_MESSAGE);
       return false;
     }
-    const content = toSyllableContent(parsed);
+    return applySyllableContent(toSyllableContent(parsed));
+  }
+
+  function applySyllableContent(content) {
     // Pick the renderer BEFORE the lines are built: the spline set and the word
     // markup are chosen at build time, so the owner has to be settled first.
     // amllApplyTrackRenderer also starts the engine when THIS track is the first
@@ -24651,6 +24287,33 @@
     }
   }
 
+  // Prefetch only in the last ten seconds: resolving the next track walks
+  // Community, Spicy, Unison and LRCLIB, and doing that at the top of a
+  // three-minute song spends the work minutes before it can be used. Ten
+  // seconds is enough for the answer to land before the change, and a miss is
+  // harmless because the normal loader still runs on the new track.
+  const PREFETCH_LEAD_MS = 10000;
+  let prefetchScheduledForTrackKey = "";
+
+  function maybePrefetchNextTrackLyrics() {
+    if (!currentTrackKey || adBreakIsPlaying()) return;
+    if (prefetchScheduledForTrackKey === currentTrackKey) return;
+    const track = getCurrentTrack();
+    if (!track || getTrackKey(track) !== currentTrackKey) return;
+    const durationMs = Number(track.durationMs);
+    if (!Number.isFinite(durationMs) || durationMs <= 0) return;
+    const player = window.YTMod && window.YTMod.player;
+    const positionMs = player && typeof player.getPositionMs === "function"
+      ? player.getPositionMs()
+      : null;
+    if (!Number.isFinite(positionMs)) return;
+    if (durationMs - positionMs > PREFETCH_LEAD_MS) return;
+    // One attempt per song: a miss would otherwise retry every 500ms for the
+    // remainder of the track and hammer the sources.
+    prefetchScheduledForTrackKey = currentTrackKey;
+    prefetchNextTrackLyrics();
+  }
+
   /* ===================== manual lyric search ===================== */
   // In-place LRCLIB search. Opens a popover, queries the search endpoint, and
   // applies the chosen match through the same loader the auto-sync uses, so a
@@ -24933,12 +24596,10 @@
     }
     ++trackRequestSeq;
     // The pick replaces whatever this track was showing before, including a
-    // permanent upload, so the File tab must stop offering to delete that file
-    // and the dormant pause-sync point must not survive into new line times.
+    // permanent upload, so the File tab must stop offering to delete that file.
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
     currentLyricsFromSavedTTML = false;
-    pauseSync = null;
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -24960,6 +24621,11 @@
     const track = getCurrentTrack();
     const key = getTrackKey(track);
     if (!key) return;
+    if (editorPreviewDraft) {
+      if (!track.videoId || track.videoId === editorPreviewDraft.videoId) return;
+      endDraftPreview(editorPreviewDraft.videoId, false);
+      currentTrackKey = "";
+    }
 
     // A new track cannot report a view for the previous track's community sync.
     if (lastObservedTrackKey && lastObservedTrackKey !== key) {
@@ -25023,18 +24689,15 @@
     // until one of the sources answers.
     adBreakNoteLookup(key);
     // Warm the next track's cover so an MV -> audio skip is instant. Lyrics are
-    // prefetched once THIS track has finished loading (below), matching Better
-    // Lyrics and keeping the two lookups from competing.
+    // prefetched only in this track's last ten seconds (housekeeping), so the
+    // lookups never compete with the song that is playing.
     prefetchNextTrackArt();
     loadVideoOffsetForTrack(track);
     refreshTrack();
     if (manualLyricsTrackKey && manualLyricsTrackKey !== key) {
       manualLyricsTrackKey = "";
     }
-    if (manualLyricsTrackKey === key) {
-      prefetchNextTrackLyrics();
-      return;
-    }
+    if (manualLyricsTrackKey === key) return;
 
     if (activeTrackAbort) {
       activeTrackAbort.abort();
@@ -25061,7 +24724,6 @@
         // it (and nothing else claims it once the TRACK changes).
         currentLyricsFromSavedTTML = true;
         refreshFileTabState();
-        prefetchNextTrackLyrics();
         return;
       }
       try {
@@ -25074,14 +24736,13 @@
 
     manualLyricsIsPermanent = false;
     refreshFileTabState();
+    // The next track is prefetched on the housekeeping clock once this one is
+    // ten seconds from the end, not here: see maybePrefetchNextTrackLyrics().
     const lyricsRequest = fetchLRCLyrics(track, key);
-    // Better Lyrics waits for the current lyrics before preloading the next
-    // song. Doing the same here avoids spending bandwidth on the next track
-    // while this one is still resolving.
-    if (lyricsRequest && typeof lyricsRequest.finally === "function") {
-      lyricsRequest.finally(() => {
-        if (key === currentTrackKey) prefetchNextTrackLyrics();
-      }).catch(() => {});
+    // The old .finally chain also swallowed a rejection; keep that behavior now
+    // that nothing needs to run after this request.
+    if (lyricsRequest && typeof lyricsRequest.catch === "function") {
+      lyricsRequest.catch(() => {});
     }
   }
 
@@ -25134,16 +24795,6 @@
     return model;
   }
 
-  // Does the whole-word join apply to this line? `joinSyllables` is the master
-  // switch; `joinBgSyllables` lets the user keep per-syllable karaoke on the
-  // background-vocal lines while the lead lines stay joined.
-  // Defaults to ON, which is the historical behaviour — bg lines joined too.
-  function joinApplies(background) {
-    if (!currentSettings.joinSyllables) return false;
-    if (background && currentSettings.joinBgSyllables === false) return false;
-    return true;
-  }
-
   function makeWord(word, isLast, lineTimed, noKaraoke, background) {
     // An unsynced line (no real per-word timing) must not spawn syllable/letter
     // karaoke springs — that is what tanks FPS on partially-synced TTML imports
@@ -25170,15 +24821,10 @@
       !word.DisableLetterAnimation &&
       !word.disableLetterAnimation &&
       isLetterCapable(word.Text, duration);
-    // Join syllables: paint every word as ONE whole-word fill
-    // instead of a per-letter karaoke group, so a word lights up whole with no
-    // syllable stepping, matching the Spicy Lyrics whole-word toggle. The
-    // plain-.word path keeps its own scale/glow/gradient springs, so it still
-    // animates, just as a single unit.
     // Simple lyrics (Apple Music / AMLL style): a long word must NOT split into a
-    // per-letter "wavy" karaoke group either — AMLL fills the whole word with one
-    // clean gradient sweep. Force the plain-.word path so long words match AMLL.
-    if (joinApplies(background) || amllSimpleLookActive()) letterCapable = false;
+    // per-letter "wavy" karaoke group — AMLL fills the whole word with one clean
+    // gradient sweep. Force the plain-.word path so long words match AMLL.
+    if (amllSimpleLookActive()) letterCapable = false;
     const element = letterCapable
       ? makeLetterGroup(word)
       : h("span", { class: "word", text: word.Text });
@@ -25225,39 +24871,7 @@
   }
 
   function appendWords(lineElement, lineModel, words, background, noKaraoke) {
-    // Join syllables: a logical word is a run of syllable tokens
-    // glued by IsPartOfWord. Left alone each token fills in sequence, so a word
-    // reads as separate syllables. When the setting is on, collapse every run into
-    // ONE word spanning the whole run (merged text + merged time window) so it
-    // fills as a single unit. OFF by default, so the per-syllable karaoke and the
-    // .word-group wrapping are unchanged unless the user opts in.
-    let renderWords = words;
-    if (joinApplies(background) && Array.isArray(words) && words.length) {
-      const joined = [];
-      for (const word of words) {
-        const open = joined[joined.length - 1];
-        if (open && open.__joining) {
-          // Extend the open word: append this token's text and let it run to the
-          // token's end. Keep the run open only while this token still glues
-          // forward (a joined word never carries a trailing PartOfWord class).
-          open.Text = (open.Text || "") + (word.Text || "");
-          open.EndTime = word.EndTime;
-          open.__joining = !!word.IsPartOfWord;
-        } else {
-          joined.push({
-            Text: word.Text,
-            StartTime: word.StartTime,
-            EndTime: word.EndTime,
-            IsPartOfWord: false,
-            DisableLetterAnimation: word.DisableLetterAnimation,
-            disableLetterAnimation: word.disableLetterAnimation,
-            __joining: !!word.IsPartOfWord,
-          });
-        }
-      }
-      joined.forEach((w) => { delete w.__joining; });
-      renderWords = joined;
-    }
+    const renderWords = words;
     let currentWordGroup = null;
     renderWords.forEach((word, wordIndex) => {
       const wordModel = makeWord(word, wordIndex === renderWords.length - 1, lineModel.LineTimed, noKaraoke, background);
@@ -25809,6 +25423,7 @@
   }
 
   function publishLyricLines(content) {
+    if (editorPreviewDraft) return;
     if (!window.YTMod || !window.YTMod.bus) return;
     publishRendererKit(); // before the lines, so a consumer has the springs ready
     let track = null;
@@ -25913,6 +25528,7 @@
   }
 
   function publishActiveLine(index) {
+    if (editorPreviewDraft) return;
     if (!window.YTMod || !window.YTMod.bus) return;
     window.YTMod.bus.emit("lyrics:active", { trackKey: currentTrackKey || null, index });
   }
@@ -25925,15 +25541,11 @@
      every change and retained by the bus, so a PiP opened mid-track replays it. */
   function publishSyncState() {
     if (!window.YTMod || !window.YTMod.bus) return;
-    window.YTMod.bus.emit("lyrics:sync", {
-      offsetMs: getActiveOffsetMs(),
-      pauseSync: pauseSync ? { line: pauseSync.line, offset: pauseSync.offset } : null,
-    });
+    window.YTMod.bus.emit("lyrics:sync", { offsetMs: getActiveOffsetMs() });
     // Observability: confirm the sync topic is firing and what it carries, without
     // dumping the console. Inspect <html data-ym-lyric-sync="...">.
     try {
-      document.documentElement.dataset.ymLyricSync =
-        (pauseSync ? "pause+" : "") + formatOffset(getActiveOffsetMs());
+      document.documentElement.dataset.ymLyricSync = formatOffset(getActiveOffsetMs());
     } catch (e) {}
   }
 
@@ -26050,11 +25662,6 @@
       appendWords(lineElement, lineModel, lead.Syllables, false, noKaraoke);
       appendTranslation(lineElement, index, -1);
       lineElement.addEventListener("click", () => {
-        // While picking a pause sync point a click selects, it does not seek.
-        if (pausePickMode) {
-          setPauseSyncLine(lineModel);
-          return;
-        }
         if (window.YTMod && window.YTMod.player) {
           window.YTMod.player.seek(Math.max(0, lineModel.StartTime + getOffsetForLine(lineModel.StartTime)));
         }
@@ -26088,9 +25695,6 @@
         appendWords(backgroundElement, backgroundModel, background.Syllables, true, noKaraoke);
         appendTranslation(backgroundElement, index, backgroundIndex);
         backgroundElement.addEventListener("click", () => {
-          // Background vocals are never valid sync points, so ignore clicks in
-          // pick mode rather than silently picking the wrong line.
-          if (pausePickMode) return;
           if (window.YTMod && window.YTMod.player) {
             // Same rule as the lead line above: the media has to run `offset` ms
             // past the lyric's own timestamp before that line is the one playing.
@@ -26127,9 +25731,6 @@
     // of waiting for the user to move the slider.
     renderCommunityOffsetUI();
 
-    // Re-apply the pause sync marker: the line elements were just rebuilt, so any
-    // class on the old nodes is gone.
-    markPauseSyncLine();
     lineScrollEl.classList.remove("offline");
     // The rows were just replaced, so any hover-revealed stack belongs to the
     // previous song. The class is otherwise cleared on pointerleave.
@@ -26153,29 +25754,13 @@
     } else {
       recentreActiveLine();
     }
+    // Only takes over when rendererOwner settled on Spicy; otherwise this hides
+    // any frame left from the previous track and leaves the active renderer be.
+    spicyLiveMount(content);
   }
 
   function loadLyrics(xml) {
-    // A freshly imported file invalidates any pause sync point: it was measured
-    // against the previous TTML's line times, so keeping it would silently
-    // mis-sync. Drop it (the call).
-    pauseSync = null;
-    pausePickMode = false;
     return loadTTML(xml, "imported");
-  }
-
-  // Only touches the paused/disabled state of the pick button. Kept separate from
-  // refreshPauseSyncControl() because this runs on the 500ms housekeeping tick and
-  // must not re-walk every line.
-  function refreshPausePickButtonState() {
-    const ui = pauseUi;
-    if (!ui || !ui.pick) return;
-    const paused = isPlaybackPaused();
-    if (ui.pick.disabled === !paused) return;
-    ui.pick.disabled = !paused;
-    ui.pick.title = paused
-      ? "Pick the line that plays after the pause"
-      : "Pause the video first";
   }
 
   function escapeDownloadName(value) {
@@ -26717,7 +26302,6 @@
   }
 
   function applyAdaptiveSpacing(activeIndex, force) {
-    if (!currentSettings.adaptiveSpacing) return;
     // Apple Music style lyrics skips the shrink pass entirely: its words rest at
     // a static 0.95 scale, and this pass's inward pull read as "some rows are
     // shifted to the right" on wrapped word-by-word lines. The
@@ -27049,7 +26633,8 @@
     if (
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
-      !braccatoOwnsTrack()
+      !braccatoOwnsTrack() &&
+      !spicyLiveIsActive()
     ) {
       restartPlayheadScroll(lyricPositionMs);
     }
@@ -27064,7 +26649,7 @@
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
     }
-    if (!braccatoOwnsTrack()) applyLyricCulling(activeIndex);
+    if (!braccatoOwnsTrack() && !spicyLiveIsActive()) applyLyricCulling(activeIndex);
     // Better Lyrics owns its whole timeline, scroll and word animation. The
     // built-in model above is kept in step only for Aurora's shared surfaces
     // (fullscreen dimming, active-line bus, jump-to-current), so stop here and
@@ -27079,6 +26664,13 @@
     // The shared surfaces above—active-line publication and fullscreen dimming—
     // are already up to date by this point.
     if (typeof rendererOwner !== "undefined" && rendererOwner === "amll") return;
+    // The real Spicy renderer consumes this same playhead in its own iframe. The
+    // shared active-line and fullscreen state above are already up to date, and
+    // the stock line DOM stays parked instead of doing parallel work.
+    if (spicyLiveIsActive()) {
+      spicyLiveSync(lyricPositionMs);
+      return;
+    }
     // Evaluated once per frame, not inside the line loop: the depth pass below
     // writes different values in Low mode, and a mode switch has to repaint the
     // whole stack now rather than at the next line boundary.
@@ -27174,8 +26766,7 @@
         // this loop measures against the offset-adjusted clock
         // (lyricPositionMs = positionMs - offset), so using the raw position
         // here made the dots bounce out and vanish at a time that ignored the
-        // sync offset - early or late by exactly the offset, while the pause
-        // itself was still running.
+        // sync offset - early or late by exactly the offset.
         const nearEnd = lyricPositionMs > line.EndTime - PRE_HIDDEN_DOT_LINE_MS;
         const playing = lineState === "Active" && !nearEnd;
         line.HTMLElement.classList.toggle("playing", playing);
@@ -27307,59 +26898,8 @@
 
   function tick() {
     raf = requestAnimationFrame(tick);
-    tickBody();
-  }
-
-  // Fullscreen runs on a fixed grid derived from the display, not on every
-  // vsync. On a 170 Hz panel every frame's work lands on a different vsync
-  // boundary, so updates alternate between 2- and 3-vsync frames and the
-  // average stays ~55 fps while the rhythm visibly judders. The grid is the
-  // largest exact divisor of the refresh that is still <= 90 Hz (170 -> 85,
-  // 144 -> 72, 120 -> 60, 60 -> 60): a rate that divides the refresh evenly is
-  // the point, because then every update lands on the same slot and there is no
-  // cadence change left to see. The docked panel keeps the uncapped loop.
-  const FS_TARGET_MAX_HZ = 90;
-  let fsRefreshHz = 0;
-  let fsRefreshSamples = 0;
-  let fsLastRafAt = 0;
-  let fsGridMs = 0;
-  let fsNextFrameAt = 0;
-
-  function fsCadenceAllowsFrame(now) {
-    if (fsLastRafAt) {
-      const delta = now - fsLastRafAt;
-      if (delta > 2 && delta < 40) {
-        const hz = 1000 / delta;
-        fsRefreshHz = fsRefreshHz ? fsRefreshHz * 0.85 + hz * 0.15 : hz;
-        fsRefreshSamples++;
-      }
-    }
-    fsLastRafAt = now;
-    // Measure first, cap second: until the panel is known the loop runs free.
-    if (!fsGridMs && fsRefreshSamples >= 12) {
-      const divisor = Math.max(1, Math.ceil(fsRefreshHz / FS_TARGET_MAX_HZ));
-      fsGridMs = 1000 / (fsRefreshHz / divisor);
-    }
-    if (!fsGridMs) return true;
-    if (now < fsNextFrameAt) return false;
-    fsNextFrameAt += fsGridMs;
-    // Fell a whole grid behind (tab switch, GC pause): resync instead of
-    // firing a burst of catch-up frames.
-    if (fsNextFrameAt < now) fsNextFrameAt = now + fsGridMs;
-    return true;
-  }
-
-  function tickBody() {
-    // Before any early return, so an in-flight glide always lands.
+    // Keep the scroll and karaoke on the same delivered frame in both views.
     stepScrollGlide();
-    if (fsActive) {
-      if (!fsCadenceAllowsFrame(performance.now())) return;
-    } else {
-      fsNextFrameAt = 0;
-      fsGridMs = 0;
-      fsLastRafAt = 0;
-      fsRefreshSamples = 0;
-    }
     if (!window.YTMod || !window.YTMod.player) return;
     const position = window.YTMod.player.getPositionMs();
     // Remember when the position was READ, not when it reached the engine.
@@ -27451,6 +26991,7 @@
   }
 
   function recordCommunitySyncView() {
+    if (editorPreviewDraft) return;
     if (!currentCommunityUploadId || currentCommunityUploadTest) return;
     if (!currentTrackKey) return;
     const player = window.YTMod && window.YTMod.player;
@@ -27485,11 +27026,11 @@
       window.YTMod.player.refreshMedia();
     }
     refreshVideoOffsetControl();
-    refreshPausePickButtonState();
     syncMvSyncNotice();
     adBreakSync();
     recordCommunitySyncView();
     syncTrackLyrics();
+    maybePrefetchNextTrackLyrics();
   }
   function startHousekeeping() {
     if (!housekeepingTimer) {
@@ -27519,58 +27060,19 @@
   // to every ytmod-ext message.
   let messageListenerAttached = false;
 
-  // Re-run the resolver for whatever track is playing right now. syncTrackLyrics()
-  // early-returns when the key is unchanged, so we clear currentTrackKey first to
-  // force it past that guard. Used when the lyrics SOURCE ORDER changes: the cached
-  // result came from the old priority, so we want a fresh resolve under the new one
-  function reresolveCurrentTrackLyrics() {
-    const track = getCurrentTrack();
-    if (!track) return;
-    const key = getTrackKey(track);
-    if (!key) return;
-    currentTrackKey = "";
-    try { syncTrackLyrics(true); } catch (e) {
-      alWarn("re-resolve after source-order change failed:", e);
-    }
-  }
-
   function handleHostMessage(event) {
     const data = event.data;
     if (!data) return;
-    // Aurora Bloom (ytmod-dynamic) owns a couple of settings that actually
-    // drive things drawn HERE — the MV blurred-backdrop brightness slider and
-    // the "prefer Kawarp for music videos" toggle. So accept Bloom's settings
-    // payload too and pull out just those keys; everything else in it belongs
-    // to the page-wide Kawarp, not to us. applySettings() re-clamps for free.
+    // The fullscreen lyrics view runs its OWN Kawarp (it suspends the page
+    // one), so a look change made in Aurora Bloom while fullscreen is up has to
+    // reach that instance too.
     if (data.type === "ytmod-settings" && data.id === "ytmod-dynamic") {
-      const s = data.settings || {};
-      // The fullscreen lyrics view runs its OWN Kawarp (it suspends the page
-      // one), so a slider moved while fullscreen is up has to reach that
-      // instance too — otherwise the backdrop keeps the values it started with.
-      if (fsKawarpActive) applyFullscreenKawarpLook();
-      const patch = {};
-      if (s.backdropBrightness != null) patch.backdropBrightness = s.backdropBrightness;
-      if (s.preferKawarpAlways != null) patch.preferKawarpAlways = s.preferKawarpAlways;
-      if (Object.keys(patch).length) {
-        applySettings(patch);
-        // The Kawarp-vs-canvas choice can change live, so re-decide the
-        // backdrop now instead of waiting for the 2s refresh tick.
-        if (patch.preferKawarpAlways != null) applyStaticVideoBackdrop();
-      }
+      if (fsKawarpActive) applyFullscreenKawarpLook(data.settings || {});
       return;
     }
     if (data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") {
-      // A source-order change means the cached lyrics came from the OLD priority,
-      // so re-resolve the current track once under the new order. The panel only
-      // posts settings on close (see content.js pendingOrderPost), so this fires
-      // at most once per edit session, never on every drag nudge.
-      const prevOrder = Array.isArray(currentSettings.sourceOrder)
-        ? currentSettings.sourceOrder.join(",") : "";
       applySettings(data.settings);
-      const nextOrder = Array.isArray(currentSettings.sourceOrder)
-        ? currentSettings.sourceOrder.join(",") : "";
-      if (nextOrder !== prevOrder) reresolveCurrentTrackLyrics();
       return;
     }
     if (data.type !== "ytmod-ext") return;
@@ -27676,6 +27178,7 @@
   }
 
   function teardown() {
+    if (editorPreviewDraft) endDraftPreview(editorPreviewDraft.videoId, false);
     // Immediate: teardown is removing this script's UI, so a 220ms fade could
     // leave the overlay behind if the context goes away first.
     exitFullscreenMode(true);
@@ -27766,11 +27269,7 @@
     try { delete document.documentElement.dataset.ymAdPlaying; } catch (e) {}
     panelHost = null;
     tabBar = null;
-    pauseSync = null;
-    pausePickMode = false;
-    pauseUi = null;
-    pauseBanner = null;
-    pauseBannerText = null;
+    spicyLiveHide();
     panelEl = null;
     tabEl = null;
     tabMountParent = null;
@@ -30577,6 +30076,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
     autoTranslateRefreshAmll();
     try { braccatoRefreshTranslations(); } catch (e) {}
+    try {
+      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+    } catch (e) {}
     atSetDebug(atWorkingSource + ":live");
   }
 
@@ -30584,6 +30086,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
      Only shown when the browser wants a click (language pack download) or when
      there is genuinely nothing to try. It sits where the old source chip does,
      above the lyrics, and never blocks a line. */
+  // The chip carries its own X. A setup prompt is a suggestion, not a blocker,
+  // so once the user closes it we stay quiet for this track instead of popping
+  // it back on the next sync pass; autoTranslateShutdown re-arms it.
+  let atChipDismissed = false;
+
   function atChipEl() {
     if (!panelEl) return null;
     if (atChip && atChip.isConnected) return atChip;
@@ -30629,9 +30136,24 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       });
       chip.appendChild(button);
     }
+    const close = h("button", {
+      class: "ym-sl-translate-chip-close",
+      type: "button",
+      "aria-label": "Dismiss",
+      title: "Dismiss",
+    });
+    close.appendChild(h("span", { class: "ym-sl-translate-chip-x", text: "\u2715", "aria-hidden": "true" }));
+    close.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      atChipDismissed = true;
+      atHideChip();
+    });
+    chip.appendChild(close);
   }
 
   function atShowSetup(source) {
+    if (atChipDismissed) return;
     const label = source
       ? "Translate " + atLanguageName(source) + " lyrics?"
       : "Add English translation";
@@ -30683,7 +30205,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     atWorkingSource = "";
     atProgressSources = new Set();
     atErrorNote = "";
+    atChipDismissed = false;
     atHideChip();
+    try {
+      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+    } catch (e) {}
     atSetDebug("");
     for (const promise of atTranslatorBySource.values()) {
       Promise.resolve(promise).then((translator) => {
@@ -30708,8 +30234,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
    * The third renderer. Braccato is the MIT-licensed engine extracted from the
    * Better Lyrics extension (see extensions/braccato-LICENSE.txt). It is loaded
    * as a sibling ES module and driven from Aurora's own clock, NOT from the
-   * YouTube <video>: Aurora already owns seeking, offsets, pause sync and
-   * fullscreen, so the engine must not install a second clock or scroll owner.
+   * YouTube <video>: Aurora already owns seeking, offsets and fullscreen, so the
+   * engine must not install a second clock or scroll owner.
    *
    * The engine renders light DOM into its own `.blyrics-container`. That lives
    * inside the existing `.LyricsContent` scrollport, so the panel's mask,
@@ -30969,11 +30495,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       seek(timeS) {
         try {
           const atMs = Number(timeS) * 1000;
-          if (pausePickMode) {
-            const index = findLineIndexAt(atMs);
-            if (index >= 0 && modelLines[index]) setPauseSyncLine(modelLines[index]);
-            return;
-          }
           const player = window.YTMod && window.YTMod.player;
           if (!player || typeof player.seek !== "function") return;
           const targetMs = Math.max(0, atMs + getOffsetForLine(atMs));
@@ -31063,7 +30584,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // slow frame is extrapolated over its real age instead of looking fresh.
       eventCreationTime: Number.isFinite(sampledAtMs) ? sampledAtMs : Date.now(),
       smoothScroll: currentSettings.smoothScrolling !== false,
-      // The position handed in is already shifted by Aurora's offset/pause sync.
+      // The position handed in is already shifted by Aurora's offset.
       globalLyricOffset: 0,
       lyricOffset: 0,
       // Cancel the bundle's built-in lead so all three renderers use the same
@@ -31430,6 +30951,448 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     braccatoRemoveCss();
     if (panelEl) panelEl.classList.remove("BraccatoRenderer");
   }
+  let editorPreviewDraft = null;
+
+  function beginDraftPreview(videoId, xml) {
+    const track = getCurrentTrack();
+    if (!panelEl || fsActive || editorPreviewDraft || !track || track.videoId !== videoId ||
+        typeof xml !== "string" || xml.length > 2000000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) return false;
+    const parsed = parseTTML(xml);
+    if (!parsed.length) return false;
+    if (externalHostActive) setExternalHost(null, true);
+    mountTab();
+    if (!tabEl?.isConnected || !document.getElementById("tab-renderer")?.contains(panelEl)) return false;
+
+    const trackKey = getTrackKey(track);
+    editorPreviewDraft = {
+      videoId, trackKey,
+      original: currentTrackKey === trackKey && !lyricsSkeletonShown &&
+        (modelLines.length || braccatoOwnsTrack()) ? lastRendererContent : null,
+      wasTTML: currentLyricsIsTTML,
+      wasStatic: staticLyricsActive,
+      warning: currentWordSyncQualityWarning,
+    };
+    activeTrackAbort?.abort();
+    activeTrackAbort = null;
+    ++trackRequestSeq;
+    currentLyricsIsTTML = true;
+    staticLyricsActive = false;
+    currentWordSyncQualityWarning = false;
+    panelEl.classList.add("ym-sl-editor-draft");
+    try {
+      applyParsedLyrics(parsed);
+      if (!lyricsTabSelected()) tabEl.click();
+      setPanel(true);
+      return true;
+    } catch (error) {
+      endDraftPreview(videoId);
+      throw error;
+    }
+  }
+
+  function endDraftPreview(videoId, restore = true) {
+    const draft = editorPreviewDraft;
+    if (!draft || draft.videoId !== videoId) return;
+    editorPreviewDraft = null;
+    panelEl?.classList.remove("ym-sl-editor-draft");
+    currentLyricsIsTTML = draft.wasTTML;
+    staticLyricsActive = draft.wasStatic;
+    currentWordSyncQualityWarning = draft.warning;
+    if (!restore) return;
+
+    const track = getCurrentTrack();
+    if (track?.videoId === videoId && getTrackKey(track) === draft.trackKey && draft.original) {
+      applySyllableContent(draft.original);
+    } else {
+      currentTrackKey = "";
+      syncTrackLyrics();
+    }
+  }
+
+  /* ===================== real Spicy renderer (experiment) ===================== */
+  // Spicy 6.5.10 itself runs in an extension iframe. Keeping it out of the page
+  // document means its CSS cannot fight YouTube Music's or Aurora's, and the
+  // stock renderer can stay visible until the frame confirms it accepted the
+  // lines. The frame receives Aurora's already offset-adjusted playhead, so
+  // seeking and the per-track offset keep working.
+
+  let spicyLiveFrame = null;
+  let spicyLiveHost = null;
+  let spicyLiveActive = false;
+  let spicyLiveLoaded = false;
+  let spicyLivePositionMs = 0;
+  let spicyLiveLastPostAt = 0;
+  let spicyLiveTimer = 0;
+  let spicyLiveToken = 0;
+  let spicyLiveStyleAdded = false;
+  let spicyLiveTranslationTimer = 0;
+
+  // SCRIPT_URL is resolved at the top of this bundle from document.currentScript.
+  // The page world has no chrome.runtime, so this sibling URL is the only way to
+  // address the extension's iframe page.
+  const spicyLiveExtensionUrl = SCRIPT_URL
+    ? new URL("../spicy-poc/index.html?embed=1", SCRIPT_URL).href
+    : "";
+
+  function spicyLiveEnsureStyle() {
+    if (spicyLiveStyleAdded) return;
+    if (document.getElementById("ym-sl-spicy-live-style")) {
+      spicyLiveStyleAdded = true;
+      return;
+    }
+    const style = document.createElement("style");
+    style.id = "ym-sl-spicy-live-style";
+    style.textContent = [
+      // The frame is a sibling of the scroller, so the scroller can be removed
+      // from paint without taking the frame's positioning context with it.
+      "#ym-sl-panel.ym-sl-spicy-live .LyricsContainer { position: relative; }",
+      "#ym-sl-panel.ym-sl-spicy-live .LyricsContent { display: none !important; }",
+      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-jump { display: none !important; }",
+      // Transparent so the stock renderer shows through while the frame loads;
+      // it stops taking pointer events until it is the active surface.
+      "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; pointer-events: none; }",
+      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-spicy-live-frame { pointer-events: auto; }",
+    ].join("\n");
+    (document.head || document.documentElement).appendChild(style);
+    spicyLiveStyleAdded = true;
+  }
+
+  // Aurora keeps words apart with HasSpaceBefore; Spicy's parser expects the gap
+  // inside the previous syllable's Text. Without this every English lyric reads
+  // as one smashed-together word. IsPartOfWord still wins for languages that do
+  // not put spaces between words.
+  function spicyLiveSpicySyllables(words) {
+    const list = Array.isArray(words) ? words : [];
+    return list.map((word, index) => {
+      const next = list[index + 1];
+      const text = String(word && word.Text != null ? word.Text : "").replace(/^\s+|\s+$/g, "");
+      const gap = !!(next && next.HasSpaceBefore === true && next.IsPartOfWord !== true);
+      return {
+        Text: text + (gap ? " " : ""),
+        StartTime: Number(word && word.StartTime) || 0,
+        EndTime: Number(word && word.EndTime) || 0,
+        IsPartOfWord: !!(word && word.IsPartOfWord),
+      };
+    }).filter((word) => word.Text.length > 0);
+  }
+
+  function spicyLiveSpicyLine(line) {
+    if (!line || typeof line !== "object") return line;
+    const copy = Object.assign({}, line);
+    if (line.Lead && Array.isArray(line.Lead.Syllables)) {
+      copy.Lead = Object.assign({}, line.Lead, {
+        Syllables: spicyLiveSpicySyllables(line.Lead.Syllables),
+      });
+    }
+    if (Array.isArray(line.Background)) {
+      copy.Background = line.Background.map((bg) => Object.assign({}, bg, {
+        Syllables: spicyLiveSpicySyllables(bg && bg.Syllables),
+      }));
+    }
+    return copy;
+  }
+
+  function spicyLiveAssetUrl(file) {
+    if (!file || !SCRIPT_URL) return "";
+    try { return new URL(file, SCRIPT_URL).href; } catch (e) { return ""; }
+  }
+
+  function spicyLivePerson(person) {
+    if (!person) return null;
+    const name = person.username || person.creditLabel || "";
+    if (!name) return null;
+    return {
+      id: person.id || "",
+      name,
+      url: person.url || "",
+      avatar: person.avatar || "",
+    };
+  }
+
+  // The iframe cannot share Aurora's DOM or stylesheet, so the footer is rebuilt
+  // there from this plain data. Icons/banners point back at the extension origin.
+  function spicyLiveCredits(content) {
+    const provider = currentProvider || "";
+    return {
+      writers: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
+      artist: typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist : "",
+      provider,
+      providerUrl: PROVIDER_URLS[provider] || "",
+      providerIcon: spicyLiveAssetUrl(PROVIDER_ICON_FILES[provider]),
+      providerBanner: provider === "Spicy Lyrics"
+        ? spicyLiveAssetUrl("spicy-lyrics-banner.png")
+        : "",
+      submitted: formatCreditDate(currentUploader && currentUploader.createdAt),
+      uploader: spicyLivePerson(currentUploader),
+      maker: spicyLivePerson(currentMaker),
+      alignRight: contentEndsOnDuet(content),
+    };
+  }
+
+  function spicyLiveTranslationSnapshot() {
+    const out = {};
+    if (typeof atPlan === "undefined" || !atPlan || typeof atPlan.forEach !== "function") return out;
+    atPlan.forEach((entry, key) => {
+      if (entry && typeof entry.translation === "string" && entry.translation) {
+        out[key] = entry.translation;
+      }
+    });
+    return out;
+  }
+
+  // Translations land one line at a time. Batch the postMessages so a long song
+  // does not send hundreds of nearly identical maps.
+  function spicyLiveTranslationsChanged() {
+    if (spicyLiveTranslationTimer) return;
+    spicyLiveTranslationTimer = window.setTimeout(() => {
+      spicyLiveTranslationTimer = 0;
+      const frame = spicyLiveFrame;
+      if (!frame || !spicyLiveLoaded) return;
+      try {
+        frame.contentWindow.postMessage({
+          type: "aurora-spicy:translations",
+          translations: spicyLiveTranslationSnapshot(),
+        }, "*");
+      } catch (e) {}
+    }, 40);
+  }
+
+  function spicyLiveLyrics(content) {
+    let start = 0;
+    for (let i = 0; i < content.length; i++) {
+      const lead = content[i] && content[i].Lead;
+      if (lead && Number.isFinite(Number(lead.StartTime))) {
+        start = Number(lead.StartTime);
+        break;
+      }
+    }
+    // Line-timed tracks must go through Spicy's LINE renderer. Feeding a whole
+    // line through the syllable renderer turns it into one giant "word": it
+    // cannot wrap, and Spicy letter-animates it (the wavy, clipped line bug).
+    if (!amllContentHasWordTiming(content)) {
+      const lines = [];
+      for (let index = 0; index < content.length; index++) {
+        const line = content[index];
+        const lead = line && line.Lead;
+        const syllables = lead && Array.isArray(lead.Syllables) ? lead.Syllables : [];
+        const text = spicyLiveSpicySyllables(syllables).map((word) => word.Text).join("");
+        if (!text.trim()) continue;
+        lines.push({
+          Text: text,
+          StartTime: Number(lead && lead.StartTime) || 0,
+          EndTime: Number(lead && lead.EndTime) || 0,
+          OppositeAligned: !!(line && line.OppositeAligned),
+          __ymIndex: index,
+        });
+      }
+      return {
+        Type: "Line",
+        StartTime: start,
+        source: "aurora",
+        Content: lines,
+      };
+    }
+    return {
+      Type: "Syllable",
+      StartTime: start,
+      source: "aurora",
+      Content: content.map((line, index) => {
+        const copy = spicyLiveSpicyLine(line);
+        if (copy && typeof copy === "object") {
+          copy.__ymIndex = index;
+          if (Array.isArray(copy.Background)) {
+            copy.Background = copy.Background.map((bg, bgIndex) =>
+              Object.assign({}, bg, { __ymBgIndex: bgIndex }));
+          }
+        }
+        return copy;
+      }),
+    };
+  }
+
+  function spicyLiveClear() {
+    spicyLiveToken++;
+    if (spicyLiveTimer) {
+      clearTimeout(spicyLiveTimer);
+      spicyLiveTimer = 0;
+    }
+    const frame = spicyLiveFrame;
+    spicyLiveFrame = null;
+    spicyLiveLoaded = false;
+    spicyLiveActive = false;
+    spicyLiveLastPostAt = 0;
+    if (spicyLiveTranslationTimer) {
+      clearTimeout(spicyLiveTranslationTimer);
+      spicyLiveTranslationTimer = 0;
+    }
+    if (frame) {
+      try { frame.remove(); } catch (e) {}
+    }
+    if (spicyLiveHost) {
+      spicyLiveHost.classList.remove("ym-sl-spicy-live-host");
+      spicyLiveHost = null;
+    }
+    if (panelEl) panelEl.classList.remove("ym-sl-spicy-live");
+  }
+
+  function spicyLiveHide() {
+    spicyLiveClear();
+  }
+
+  function spicyLiveIsActive() {
+    return spicyLiveActive && !!spicyLiveFrame;
+  }
+
+  function spicyLiveIframeSettings() {
+    return {
+      smoothScrolling: currentSettings.smoothScrolling !== false,
+      scrollLeadEnabled: currentSettings.scrollLeadEnabled === true,
+      scrollLeadMs: Number(currentSettings.scrollLeadMs) || 0,
+      fadePreviousLines: currentSettings.fadePreviousLines !== false,
+      size: Number(currentSettings.size) || DEFAULT_SETTINGS.size,
+    };
+  }
+
+  function spicyLiveSyncSettings() {
+    const frame = spicyLiveFrame;
+    if (!frame || !spicyLiveLoaded) return;
+    try {
+      frame.contentWindow.postMessage(Object.assign({
+        type: "aurora-spicy:settings",
+      }, spicyLiveIframeSettings()), "*");
+    } catch (e) {}
+  }
+
+  function spicyLiveSync(positionMs, force) {
+    const ms = Number(positionMs);
+    if (Number.isFinite(ms)) spicyLivePositionMs = Math.max(0, ms);
+    if (!spicyLiveLoaded || !spicyLiveFrame) return;
+    const now = performance.now();
+    if (!force && now - spicyLiveLastPostAt < 16) return;
+    spicyLiveLastPostAt = now;
+    try {
+      spicyLiveFrame.contentWindow.postMessage(Object.assign({
+        type: "aurora-spicy:time",
+        positionMs: spicyLivePositionMs,
+      }, spicyLiveIframeSettings()), "*");
+    } catch (e) {}
+  }
+
+  function spicyLiveMount(content) {
+    const owner = typeof rendererOwner !== "undefined" ? rendererOwner : "spicy";
+    if (owner !== "spicy" || staticLyricsActive || !lineScrollEl || !Array.isArray(content) || !content.length) {
+      spicyLiveHide();
+      return;
+    }
+    const host = lineScrollEl.parentElement;
+    let hasTimedLine = false;
+    for (let i = 0; i < content.length; i++) {
+      const lead = content[i] && content[i].Lead;
+      if (
+        lead &&
+        Array.isArray(lead.Syllables) &&
+        lead.Syllables.length &&
+        Number.isFinite(Number(lead.StartTime))
+      ) {
+        hasTimedLine = true;
+        break;
+      }
+    }
+    if (!host || !hasTimedLine) {
+      spicyLiveHide();
+      return;
+    }
+    if (!spicyLiveExtensionUrl) {
+      spicyLiveHide();
+      return;
+    }
+
+    // A rebuilt track must not inherit the previous frame's lines. The stock
+    // renderer is visible during the brief reload, so there is no blank panel.
+    spicyLiveClear();
+    spicyLiveEnsureStyle();
+
+    const token = ++spicyLiveToken;
+    const frame = document.createElement("iframe");
+    frame.className = "ym-sl-spicy-live-frame";
+    frame.title = "Spicy Lyrics renderer";
+    frame.setAttribute("aria-hidden", "true");
+    const payload = spicyLiveLyrics(content);
+
+    spicyLiveFrame = frame;
+    spicyLiveHost = host;
+    spicyLivePositionMs = lastLyricPositionMs >= 0 ? lastLyricPositionMs : 0;
+    host.classList.add("ym-sl-spicy-live-host");
+    host.appendChild(frame);
+
+    const fail = (reason) => {
+      if (token !== spicyLiveToken || spicyLiveFrame !== frame) return;
+      if (reason) alWarn("Spicy renderer:", reason);
+      spicyLiveClear();
+    };
+
+    frame.addEventListener("load", () => {
+      if (token !== spicyLiveToken || spicyLiveFrame !== frame) return;
+      try {
+        frame.contentWindow.postMessage(Object.assign({
+          type: "aurora-spicy:load",
+          lyrics: payload,
+          credits: spicyLiveCredits(content),
+          translations: spicyLiveTranslationSnapshot(),
+        }, spicyLiveIframeSettings()), "*");
+        frame.contentWindow.postMessage(Object.assign({
+          type: "aurora-spicy:time",
+          positionMs: spicyLivePositionMs,
+        }, spicyLiveIframeSettings()), "*");
+      } catch (error) {
+        fail("Could not send lyrics to the iframe.");
+      }
+    });
+    frame.addEventListener("error", () => fail("iframe failed to load."));
+    spicyLiveTimer = setTimeout(() => fail("iframe did not become ready."), 5000);
+    frame.src = spicyLiveExtensionUrl;
+  }
+
+  // The iframe only becomes the active surface after it has applied the lines.
+  // Until then the ordinary Spicy port keeps drawing underneath, which makes a
+  // blocked iframe (CSP, missing web-accessible resource) a no-op fallback
+  // rather than an empty lyrics panel.
+  window.addEventListener("message", (event) => {
+    const frame = spicyLiveFrame;
+    if (!frame || event.source !== frame.contentWindow) return;
+    const data = event.data;
+    if (!data || typeof data !== "object") return;
+    if (data.type === "aurora-spicy:ready") {
+      if (spicyLiveLoaded) return;
+      if (spicyLiveTimer) {
+        clearTimeout(spicyLiveTimer);
+        spicyLiveTimer = 0;
+      }
+      spicyLiveLoaded = true;
+      spicyLiveActive = true;
+      if (panelEl) panelEl.classList.add("ym-sl-spicy-live");
+      setJumpButtonVisible(false);
+      // A translation may have landed between the load post and this ready
+      // message; send the current map once the frame can receive it.
+      spicyLiveTranslationsChanged();
+      spicyLiveSync(spicyLivePositionMs, true);
+    } else if (data.type === "aurora-spicy:seek") {
+      const ms = Number(data.positionMs);
+      if (!Number.isFinite(ms)) return;
+      const player = window.YTMod && window.YTMod.player;
+      if (!player || typeof player.seek !== "function") return;
+      const start = Math.max(0, ms);
+      const offset = typeof getOffsetForLine === "function" ? getOffsetForLine(start) : 0;
+      player.seek(Math.max(0, start + offset));
+      // The frame is fed lyric time, not player time; the offset stays in the
+      // host, exactly as it does for the rest of the panel.
+      spicyLivePositionMs = start;
+      spicyLiveSync(start, true);
+    } else if (data.type === "aurora-spicy:error") {
+      alWarn("Spicy renderer:", data.message || "could not apply lyrics.");
+      spicyLiveClear();
+    }
+  });
   /* ===================== boot =====================
      The first-run onboarding tour used to live above this line: a modal card, a
      pulsing highlight on the waffle icon, a localStorage completion flag and a

@@ -109,7 +109,7 @@ The services contacted are:
 | `api.spicylyrics.org` | Synced (TTML) lyrics |
 | `unison.boidu.dev` | Synced lyrics |
 | `lrclib.net` | Synced lyrics |
-| `aurora-community-api.mitsyonsp.workers.dev` | Aurora Community TTML, offsets, profiles, uploads and view counts |
+| `api.aurora-lyrics.com` | Aurora Community TTML, offsets, profiles, uploads and view counts |
 | `discord.com` | Optional Discord sign-in for maker profiles |
 | `cdn.discordapp.com` | Community uploader and maker avatars |
 | `raw.githubusercontent.com` | Update check (release notes only) |

@@ -1,0 +1,1078 @@
+@import "./css/tokens.css";
+@import "./css/default.css";
+@import "./css/Lyrics/main.css";
+@import "./css/Lyrics/Mixed.css";
+
+:root {
+	color-scheme: dark;
+	--poc-bg: #0e0d13;
+	--poc-ink: #f5f2ff;
+	--poc-muted: rgba(245, 242, 255, 0.55);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+	background: var(--poc-bg);
+	color: var(--poc-ink);
+	font-family: Inter, "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+	overflow: hidden;
+}
+
+#SpicyLyricsPage {
+	position: fixed;
+	inset: 0;
+	background:
+		radial-gradient(circle at 20% 10%, rgba(121, 86, 255, 0.22), transparent 45%),
+		radial-gradient(circle at 80% 80%, rgba(255, 86, 178, 0.16), transparent 45%),
+		var(--poc-bg);
+}
+
+#SpicyLyricsPage .ContentBox,
+#SpicyLyricsPage .LyricsContainer {
+	height: 100%;
+	width: 100%;
+}
+
+#SpicyLyricsPage .LyricsContainer .LyricsContent {
+	height: 100%;
+	width: min(100%, 880px);
+	margin-inline: auto;
+	padding-inline: clamp(16px, 5vw, 56px);
+	/* Named query container for the credit rail's compact layout. The host
+	   panel names its size container the same way. */
+	container-name: ym-sl-credit-rail;
+}
+
+#SpicyLyricsPage .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer {
+	margin-top: 20cqh;
+	margin-bottom: 0;
+}
+
+.VirtualLyricsContainer {
+	height: auto !important;
+	/* Upstream sets container-type:size because TanStack Virtual writes the
+	   list height in JS. The PoC list is normal flow, and size containment
+	   collapses its auto height to 0, which put the credits/tail at the top
+	   and removed the bottom scroll runway. .LyricsContent is already the
+	   size container that cqw/cqh resolves against. */
+	container-type: inline-size !important;
+}
+
+/* The virtualizer normally positions lines absolutely. The PoC appends them
+   into normal flow instead, so no top/left overrides are needed. */
+.VirtualLyricsContainer > .line {
+	position: relative;
+}
+
+/* Spicy's stock CSS removes the word fill when a line turns Sung/NotSung and
+   paints the glyph with a solid text-shadow instead. That duplicate reads as
+   extra weight right after a line ends. Aurora fixed this by keeping the same
+   clipped gradient in every state and only dimming it. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .word,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .letter {
+	-webkit-text-fill-color: transparent;
+	background-clip: text;
+	background-image: linear-gradient(
+		var(--gradient-degrees),
+		rgba(255, 255, 255, var(--gradient-alpha)) var(--gradient-position),
+		rgba(255, 255, 255, var(--gradient-alpha-end))
+			calc(var(--gradient-position) + 20% + var(--gradient-offset))
+	);
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung .word,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung .letter {
+	--gradient-alpha: 0.32;
+	--gradient-alpha-end: 0.32;
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung {
+	text-shadow: 0 0 var(--BlurAmount)
+		rgba(255, 255, 255, calc(0.32 * var(--Vocal-Sung-opacity)));
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung .word,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung .letter {
+	text-shadow: inherit;
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.NotSung,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.NotSung .word,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.NotSung .letter {
+	--gradient-alpha: 0.4;
+	--gradient-alpha-end: 0.4;
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.NotSung {
+	text-shadow: 0 0 var(--BlurAmount)
+		rgba(255, 255, 255, calc(0.4 * var(--Vocal-NotSung-opacity)));
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.NotSung .word,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.NotSung .letter {
+	text-shadow: inherit;
+}
+
+.poc-hud {
+	position: fixed;
+	top: 16px;
+	left: 16px;
+	z-index: 1000;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 12px;
+	background: rgba(20, 18, 28, 0.82);
+	backdrop-filter: blur(16px);
+	font-size: 12px;
+	letter-spacing: 0.01em;
+	color: var(--poc-muted);
+	box-shadow: 0 12px 30px -18px #000;
+}
+
+.poc-hud strong {
+	color: var(--poc-ink);
+	font-size: 15px;
+	font-variant-numeric: tabular-nums;
+}
+
+.poc-hud .label {
+	color: var(--poc-muted);
+}
+
+.poc-hud .divider {
+	width: 1px;
+	height: 18px;
+	background: rgba(255, 255, 255, 0.12);
+}
+
+.poc-controls {
+	position: fixed;
+	right: 16px;
+	bottom: 16px;
+	left: 16px;
+	z-index: 1000;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 14px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 14px;
+	background: rgba(20, 18, 28, 0.82);
+	backdrop-filter: blur(16px);
+	font-size: 12px;
+	color: var(--poc-muted);
+	box-shadow: 0 12px 30px -18px #000;
+}
+
+.poc-controls button {
+	appearance: none;
+	min-width: 64px;
+	height: 32px;
+	padding: 0 14px;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.1);
+	color: var(--poc-ink);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.poc-controls button:hover {
+	background: rgba(255, 255, 255, 0.16);
+}
+
+.poc-controls input[type="range"] {
+	flex: 1;
+	accent-color: #a78bfa;
+}
+
+.poc-controls label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+.poc-controls input[type="checkbox"] {
+	accent-color: #a78bfa;
+}
+
+.poc-note {
+	position: fixed;
+	top: 16px;
+	right: 16px;
+	z-index: 1000;
+	max-width: 320px;
+	padding: 10px 14px;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 12px;
+	background: rgba(20, 18, 28, 0.72);
+	backdrop-filter: blur(16px);
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--poc-muted);
+}
+
+.poc-active {
+	position: fixed;
+	top: 68px;
+	left: 16px;
+	z-index: 1000;
+	max-width: min(520px, calc(100vw - 32px));
+	font-size: 11px;
+	color: rgba(245, 242, 255, 0.42);
+}
+
+/* Embedded inside Aurora's YouTube Music panel. The panel owns the background,
+   playback controls and settings; only the renderer and a tiny FPS readout stay. */
+html.poc-embed {
+	background: transparent !important;
+	/* A dark color-scheme makes Chrome paint the iframe canvas #121212 even when
+	   the root is transparent. Normal lets the panel behind show through. */
+	color-scheme: normal;
+}
+
+body.poc-embed {
+	background: transparent !important;
+}
+
+body.poc-embed #SpicyLyricsPage,
+body.poc-embed #SpicyLyricsPage .ContentBox,
+body.poc-embed #SpicyLyricsPage .LyricsContainer {
+	background: transparent !important;
+}
+
+body.poc-embed .poc-note,
+body.poc-embed .poc-controls,
+body.poc-embed .poc-active {
+	display: none !important;
+}
+
+/* Diagnostics stay in the standalone harness; the panel gets the renderer only. */
+body.poc-embed .poc-hud {
+	display: none !important;
+}
+
+/* Jump back to the playing line. The host's own jump pill is hidden while the
+   Spicy frame owns the scroll, so this one is deliberately the same affordance. */
+.poc-jump {
+	position: fixed;
+	right: 18px;
+	bottom: 18px;
+	z-index: 1200;
+	min-height: 32px;
+	padding: 0 12px;
+	border: 1px solid rgba(255, 255, 255, 0.2);
+	border-radius: 8px;
+	background: rgba(0, 0, 0, 0.88);
+	color: rgba(255, 255, 255, 0.9);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	opacity: 1;
+	transform: translateY(0);
+	transition: opacity 0.18s ease, background 0.15s ease, transform 0.18s ease;
+}
+
+.poc-jump:hover { background: rgba(0, 0, 0, 0.98); }
+.poc-jump:active { transform: scale(0.97); }
+.poc-jump.hidden {
+	opacity: 0;
+	pointer-events: none;
+	transform: translateY(6px);
+}
+
+/* The upstream virtualizer appends half a viewport of spacer. The PoC list is
+   normal flow, so the caret follows the credits and gives the last sung line
+   enough runway to reach the centre of the view. */
+.ym-spicy-tail {
+	flex: 0 0 auto;
+	width: 100%;
+	height: 50cqh;
+	pointer-events: none;
+}
+
+/* English gloss under a foreign line, matching the stock Aurora renderer. */
+#SpicyLyricsPage.SpicyRenderer .line .translation {
+	flex-basis: 100%;
+	width: 100%;
+	order: 100;
+	font-size: 0.5em !important;
+	line-height: 1.3;
+	font-weight: 500 !important;
+	letter-spacing: 0.01em;
+	text-transform: none;
+	direction: ltr;
+	unicode-bidi: isolate;
+	margin-top: 0.16em;
+	color: rgba(255, 255, 255, 0.58);
+	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+	pointer-events: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .line .translation:empty {
+	display: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .line.Active .translation {
+	color: rgba(255, 255, 255, 0.7);
+}
+
+/* Credits rail, rebuilt inside the frame from the host's attribution data. */
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 10px 24px;
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 18px 22px 16px;
+	margin: 48px 0 22px;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 14px;
+	background:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.015) 58%),
+		rgba(34, 34, 40, 0.55);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+	-webkit-backdrop-filter: blur(14px) saturate(1.2);
+	backdrop-filter: blur(14px) saturate(1.2);
+	pointer-events: none;
+	user-select: none;
+	text-align: left;
+	font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
+		"Segoe UI", Roboto, sans-serif !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-box {
+	position: relative;
+	z-index: 1;
+}
+
+/* The supplied Spicy banner is the card surface, cropped to fit. */
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits.ym-sl-credits--spicy:not(.ym-sl-credits--aurora) {
+	border: 0;
+	background:
+		linear-gradient(180deg, rgba(24, 18, 40, 0.34), rgba(24, 18, 40, 0.46)),
+		var(--ym-sl-spicy-banner-image, none) center / cover no-repeat;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits.align-right {
+	text-align: right;
+	justify-content: flex-end;
+	margin-left: auto;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-box {
+	display: flex;
+	flex-direction: column;
+	flex: 0 1 auto;
+	gap: 5px;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	box-sizing: border-box;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers {
+	flex: 1 0 100%;
+	padding-bottom: 12px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-provider {
+	align-self: center;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-people {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 18px;
+	max-width: 100%;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-credits-label,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-provider-label,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-uploader-label {
+	margin: 0;
+	font-size: 11px !important;
+	font-weight: 500 !important;
+	letter-spacing: 0.005em;
+	line-height: 1.25;
+	color: rgba(255, 255, 255, 0.55);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-credits-names {
+	font-size: 14px !important;
+	font-weight: 500 !important;
+	letter-spacing: -0.005em;
+	line-height: 1.35;
+	color: #fff;
+	overflow-wrap: anywhere;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-credit-writers .ym-sl-credits-names {
+	font-size: 18px !important;
+	line-height: 1.3;
+	letter-spacing: -0.015em;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-arrow {
+	display: block;
+	width: 9px;
+	height: 9px;
+	flex: none;
+	margin-left: 1px;
+	color: #ff5a63;
+	opacity: 0.9;
+	transition: transform 0.18s ease;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-link:hover .ym-sl-uploader-arrow {
+	transform: translate(1px, -1px);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	min-width: 0;
+	font-size: 14px !important;
+	color: rgba(255, 255, 255, 0.67);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-provider-name {
+	color: #fff;
+	font-weight: 500 !important;
+	text-decoration: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer a.ym-sl-provider-name {
+	pointer-events: auto;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+#SpicyLyricsPage.SpicyRenderer a.ym-sl-provider-name:hover {
+	text-decoration: underline;
+}
+
+.ym-sl-provider-icon {
+	display: block;
+	width: 17px;
+	height: 17px;
+	flex: none;
+	object-fit: contain;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-provider-date {
+	font-size: 10.5px !important;
+	font-weight: 500 !important;
+	color: rgba(255, 255, 255, 0.42);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	min-width: 0;
+	font-size: 14px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-uploader-link {
+	pointer-events: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-width: 0;
+	padding: 2px 9px 2px 3px;
+	border: 1px solid rgba(255, 255, 255, 0.09);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.07);
+	color: #fff;
+	font-weight: 500 !important;
+	text-decoration: none;
+	position: relative;
+	isolation: isolate;
+	transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-uploader-link:hover {
+	background: rgba(255, 255, 255, 0.13);
+	border-color: rgba(255, 255, 255, 0.16);
+	color: #fff;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-uploader-link.no-link {
+	pointer-events: none;
+	background: rgba(255, 255, 255, 0.05);
+	border-color: transparent;
+	cursor: default;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-avatar {
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	object-fit: cover;
+	flex: none;
+	background: rgba(255, 255, 255, 0.12);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits .ym-sl-uploader-name {
+	font-weight: 500 !important;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+
+/* Spicy mirrors the Unison hierarchy: people on the left, the provider pinned
+   to the top-right, and the writers as the quiet bottom footnote. */
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-people {
+	order: 1;
+	align-self: flex-start;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-provider {
+	position: absolute;
+	top: 18px;
+	right: 22px;
+	left: auto;
+	z-index: 2;
+	text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-writers {
+	order: 3;
+	flex: 1 0 100%;
+	gap: 3px;
+	padding: 0;
+	border: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-provider {
+	left: 22px;
+	right: auto;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-people {
+	order: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider {
+	font-size: 17px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-label,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+	font-size: 12.5px !important;
+	color: rgba(255, 255, 255, 0.62);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-name {
+	font-size: 17px !important;
+	font-weight: 600 !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-icon {
+	width: 20px;
+	height: 20px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader {
+	position: relative;
+	display: grid;
+	grid-template-columns: 64px minmax(0, max-content);
+	grid-template-rows: 1fr 1fr;
+	column-gap: 10px;
+	row-gap: 2px;
+	align-items: center;
+	width: max-content;
+	max-width: 100%;
+	min-height: 64px;
+	font-size: 17px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link {
+	display: contents;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name {
+	grid-column: 2;
+	grid-row: 1;
+	align-self: end;
+	max-width: 180px;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 18px !important;
+	font-weight: 600 !important;
+	line-height: 1.1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-avatar {
+	grid-column: 1;
+	grid-row: 1 / span 2;
+	box-sizing: border-box;
+	width: 64px;
+	height: 64px;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	transition: filter 0.18s ease;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+	grid-column: 2;
+	grid-row: 2;
+	align-self: start;
+	position: static;
+	margin: 0;
+	font-size: 12.5px !important;
+	color: rgba(255, 255, 255, 0.52);
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+	transform: translateY(2px);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 50%;
+	width: 64px;
+	height: 64px;
+	border-radius: 50%;
+	background:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 17 17 7M9 7h8v8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat,
+		rgba(6, 10, 14, 0.42);
+	opacity: 0;
+	transform: translateY(-50%);
+	transition: opacity 0.18s ease;
+	pointer-events: none;
+	z-index: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader::after {
+	left: auto;
+	right: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader:has(.ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover)::after {
+	opacity: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover {
+	filter: brightness(0.72);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-arrow {
+	display: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-name {
+	cursor: pointer;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader {
+	grid-template-columns: minmax(0, max-content) 64px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-avatar {
+	grid-column: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-name,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-label {
+	grid-column: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people {
+	text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-writers .ym-sl-credits-label {
+	font-size: 10px !important;
+	color: rgba(255, 255, 255, 0.48);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-writers .ym-sl-credits-names {
+	font-size: 12.5px !important;
+	line-height: 1.4;
+	color: rgba(255, 255, 255, 0.62);
+}
+
+/* Compact rail: the host switches from the pinned 64px portrait composition to
+   a 40px grid when the lyric pane is narrow. */
+@container ym-sl-credit-rail (max-width: 600px) {
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits {
+		gap: 8px 14px;
+		padding: 12px 14px;
+		margin: 32px 0 16px;
+		border-radius: 12px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-box {
+		gap: 3px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-writers {
+		order: 3;
+		flex: 1 0 100%;
+		padding: 8px 0 0;
+		border-bottom: 0;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-people {
+		order: 1;
+		align-self: flex-start;
+		gap: 6px 12px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-provider {
+		position: static;
+		top: auto;
+		right: auto;
+		left: auto;
+		order: 2;
+		margin-right: 0;
+		margin-left: auto;
+		align-self: flex-start;
+		text-align: left;
+		transform: none;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-provider {
+		position: static;
+		top: auto;
+		right: auto;
+		left: auto;
+		order: 2;
+		margin-right: 0;
+		margin-left: auto;
+		align-self: flex-start;
+		text-align: left;
+		transform: none;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-people {
+		order: 1;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider {
+		gap: 4px;
+		font-size: 13px !important;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-label,
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+		font-size: 10px !important;
+		color: rgba(255, 255, 255, 0.58);
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-name {
+		font-size: 14px !important;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-icon {
+		width: 15px;
+		height: 15px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader {
+		grid-template-columns: 40px minmax(0, max-content);
+		column-gap: 8px;
+		row-gap: 1px;
+		min-height: 40px;
+		font-size: 13px !important;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader {
+		grid-template-columns: minmax(0, max-content) 40px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-avatar {
+		width: 40px;
+		height: 40px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name {
+		max-width: 150px;
+		font-size: 14px !important;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name,
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+		transform: translateY(1px);
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader::after {
+		width: 40px;
+		height: 40px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits-label,
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-label,
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-label {
+		font-size: 10px !important;
+		line-height: 1.2;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits-names {
+		font-size: 12.5px !important;
+		line-height: 1.3;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers .ym-sl-credits-names {
+		font-size: 14px !important;
+		line-height: 1.3;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-provider {
+		gap: 4px;
+		font-size: 12px !important;
+		flex-wrap: wrap;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-icon {
+		width: 14px;
+		height: 14px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-name {
+		font-size: 13px !important;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-date {
+		font-size: 9.5px !important;
+		line-height: 1.2;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader {
+		gap: 4px;
+		font-size: 12px !important;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-link {
+		gap: 4px;
+		padding: 1px 7px 1px 2px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-avatar {
+		width: 16px;
+		height: 16px;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits > .ym-sl-provider-date {
+		order: 3;
+		flex: 1 0 100%;
+		margin-top: 2px;
+	}
+
+	/* The host's final narrow layout: people across the top, writers and
+	   provider sharing the bottom row, so the provider never drops into a
+	   stray middle-right row. */
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			"people people"
+			"writers provider";
+		align-items: end;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-people {
+		grid-area: people;
+		align-self: start;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-writers {
+		grid-area: writers;
+		align-self: end;
+		padding: 0;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-provider {
+		grid-area: provider;
+		position: static;
+		top: auto;
+		right: auto;
+		left: auto;
+		align-self: end;
+		justify-self: end;
+		margin: 0;
+		transform: none;
+	}
+
+	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-provider-date {
+		grid-column: 1;
+		grid-row: 2;
+		position: static;
+		right: auto;
+		bottom: auto;
+		justify-self: start;
+		align-self: end;
+		text-align: left;
+	}
+}
+
+
+/* The source virtualizer zeroes row margins; the PoC's normal-flow list needs
+   a little of that space back so the panel does not read as one solid block. */
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line {
+	margin-block: 0.36em !important;
+}
+
+/* Depth blur is written per row from entry.ts, matching Aurora's 1px-per-line
+   falloff (capped at 5px). The transition keeps a line from popping when the
+   active row advances. */
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line {
+	transition: opacity 0.2s cubic-bezier(0.61, 1, 0.88, 1), filter 0.25s ease !important;
+}
+
+/* Background rows are clipped-gradient text like every other row. Fading the
+   whole row with group opacity can blank those glyphs for a frame when their
+   state flips; paint the dim state into the gradient instead and keep the row
+   itself opaque. The effective brightness is unchanged. */
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line {
+	opacity: 1 !important;
+	transition: filter 0.25s ease !important;
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung .word,
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung .letter {
+	--gradient-alpha: calc(0.4 * var(--Vocal-NotSung-opacity));
+	--gradient-alpha-end: calc(0.4 * var(--Vocal-NotSung-opacity));
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.Sung .word,
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.Sung .letter {
+	--gradient-alpha: calc(0.32 * var(--Vocal-Sung-opacity));
+	--gradient-alpha-end: calc(0.32 * var(--Vocal-Sung-opacity));
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
+	text-shadow: 0 0 var(--BlurAmount)
+		rgba(255, 255, 255, calc(0.4 * var(--Vocal-NotSung-opacity) * var(--Vocal-NotSung-opacity)));
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.Sung {
+	text-shadow: 0 0 var(--BlurAmount)
+		rgba(255, 255, 255, calc(0.32 * var(--Vocal-Sung-opacity) * var(--Vocal-Sung-opacity)));
+}
+
+/* The interlude dots are a real row in the normal-flow list: Spicy collapses
+   it to height 0 while inactive and restores `height: auto` when it becomes
+   active, which makes every lyric below jump by the row height. Animate a
+   max-height clamp from 0 to 1em instead; the dot row's natural height is
+   ~0.87em, so this opens and closes the space without hard-coding pixels.
+   Tie the close to `pre-hidden` as well, so the lyrics move up while the dots
+   are shrinking instead of waiting for the Active class to disappear.
+   Painting stays unclipped: the max-height animates layout, but the dots and
+   their glow must be able to paint past that temporary box. */
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.musical-line {
+	height: auto !important;
+	max-height: 0;
+	line-height: var(--lyrics-line-height) !important;
+	overflow: visible !important;
+	/* Wait out the dots' 0.4s zoom-out before closing the row: the lyric below
+	   must not start rising while the dots are still on screen. Opening is
+	   handled by the active rule below with no delay. */
+	transition:
+		max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1) 0.4s,
+		transform 0.14s,
+		opacity 0.14s !important;
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.musical-line.Active:not(.pre-hidden) {
+	max-height: 1em !important;
+	height: auto !important;
+	line-height: var(--lyrics-line-height) !important;
+	overflow: visible !important;
+	transition:
+		max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+		transform 0.14s,
+		opacity 0.14s !important;
+}
+
+/* Aurora's "Fade away previous lines" setting, applied inside the live Spicy
+   iframe. A finished row fades and shrinks toward its own text edge, then the
+   delayed visibility change takes it out of paint/compositing. Anchoring the
+   scale left/right stops the full-width row from shrinking toward its centre,
+   which read as the line sliding sideways. The line is still measured by the
+   scroll code while hidden. */
+body.poc-embed.poc-fade-previous-lines
+	#SpicyLyricsPage.SpicyRenderer
+	.LyricsContainer
+	.LyricsContent
+	.line.Sung:not(.static, .musical-line) {
+	opacity: 0 !important;
+	scale: 0.95;
+	transform-origin: left center !important;
+	filter: none !important;
+	visibility: hidden !important;
+	transition:
+		opacity 0.4s linear,
+		scale 0.4s ease-in-out,
+		visibility 0s linear 0.4s !important;
+}
+
+/* Right-aligned and RTL rows shrink toward their right edge instead. */
+body.poc-embed.poc-fade-previous-lines
+	#SpicyLyricsPage.SpicyRenderer
+	.LyricsContainer
+	.LyricsContent
+	.line.Sung:is(.OppositeAligned, .rtl):not(.static, .musical-line) {
+	transform-origin: right center !important;
+}
+
+body.poc-embed.poc-fade-previous-lines
+	#SpicyLyricsPage.SpicyRenderer
+	.LyricsContainer
+	.LyricsContent
+	.line.Sung:not(.static, .musical-line)
+	:is(.word, .letter) {
+	transition: none !important;
+}
+
+/* Keep the invisible row's hitbox available, matching Aurora's stock renderer. */
+body.poc-embed.poc-fade-previous-lines
+	#SpicyLyricsPage.SpicyRenderer
+	.LyricsContainer
+	.LyricsContent
+	.line.Sung:not(.static, .musical-line)::before {
+	visibility: visible !important;
+	pointer-events: auto;
+}

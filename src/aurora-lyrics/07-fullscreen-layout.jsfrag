@@ -345,11 +345,9 @@
       // almost nothing, and the upscale to fullscreen multiplies the radius:
       // 10px here renders as roughly 70px of blur on a 1080p overlay (turned
       // down from 18px / ~130px at the request — still clearly blurred but
-      // less heavy). Brightness is now user-controlled: the "Music video
-      // backdrop brightness" slider in AURORA BLOOM feeds
-      // currentSettings.backdropBrightness (default 1.15), delivered
-      // cross-add-on via handleHostMessage.
-      fsBgCtx.filter = "blur(10px) saturate(1.4) brightness(" + currentSettings.backdropBrightness + ")";
+      // less heavy). Brightness is fixed at the shipped value; the hidden dev
+      // slider that used to feed it is gone.
+      fsBgCtx.filter = "blur(10px) saturate(1.4) brightness(" + BACKDROP_BRIGHTNESS + ")";
       fsBgCtx.drawImage(v, 0, 0, targetW, targetH);
       fsBgCtx.filter = "none";
     } catch (_) {
@@ -824,6 +822,7 @@
     // The column's left/width are CSS-transitioned (no frost re-measure needed).
     fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
+    refreshFullscreenPlayerState();
     placeFsArtUi();
     if (lyricsFlipStart && fsLyricsHost) {
       // Hits positions the column from its measured header height. Make sure
@@ -1461,7 +1460,7 @@
   }
 
   function formatClock(ms) {
-    const total = Math.max(0, Math.floor(Number(ms) / 1000));
+    const total = Math.max(0, Math.round(Number(ms) / 1000));
     const m = Math.floor(total / 60);
     const s = total % 60;
     return m + ":" + String(s).padStart(2, "0");
@@ -1482,6 +1481,10 @@
   let fsSeekUserAt = 0;
   let fsSeekDragging = false;
 
+  function setFsClockText(label, text) {
+    if (label && label.textContent !== text) label.textContent = text;
+  }
+
   function syncFullscreenSeekControl() {
     if (!fsPlayerSeekRange || !window.YTMod || !window.YTMod.player) return;
     const position = Number(window.YTMod.player.getPositionMs());
@@ -1493,10 +1496,10 @@
     if (!driving) {
       fsPlayerSeekRange.value = String(position);
       fsPlayerSeekRange.style.setProperty("--slider-fill", percent + "%");
-      if (fsTimeCurrent) fsTimeCurrent.textContent = formatClock(position);
+      setFsClockText(fsTimeCurrent, formatClock(position));
     }
-    fsPlayerSeekRange.max = String(duration);
-    if (fsTimeTotal) fsTimeTotal.textContent = formatClock(duration);
+    if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
+    setFsClockText(fsTimeTotal, formatClock(duration));
   }
 
   /* ---- fullscreen loading spinner ----------------------------------------

@@ -90,6 +90,7 @@
   }
 
   function publishLyricLines(content) {
+    if (editorPreviewDraft) return;
     if (!window.YTMod || !window.YTMod.bus) return;
     publishRendererKit(); // before the lines, so a consumer has the springs ready
     let track = null;
@@ -194,6 +195,7 @@
   }
 
   function publishActiveLine(index) {
+    if (editorPreviewDraft) return;
     if (!window.YTMod || !window.YTMod.bus) return;
     window.YTMod.bus.emit("lyrics:active", { trackKey: currentTrackKey || null, index });
   }
@@ -206,15 +208,11 @@
      every change and retained by the bus, so a PiP opened mid-track replays it. */
   function publishSyncState() {
     if (!window.YTMod || !window.YTMod.bus) return;
-    window.YTMod.bus.emit("lyrics:sync", {
-      offsetMs: getActiveOffsetMs(),
-      pauseSync: pauseSync ? { line: pauseSync.line, offset: pauseSync.offset } : null,
-    });
+    window.YTMod.bus.emit("lyrics:sync", { offsetMs: getActiveOffsetMs() });
     // Observability: confirm the sync topic is firing and what it carries, without
     // dumping the console. Inspect <html data-ym-lyric-sync="...">.
     try {
-      document.documentElement.dataset.ymLyricSync =
-        (pauseSync ? "pause+" : "") + formatOffset(getActiveOffsetMs());
+      document.documentElement.dataset.ymLyricSync = formatOffset(getActiveOffsetMs());
     } catch (e) {}
   }
 
@@ -331,11 +329,6 @@
       appendWords(lineElement, lineModel, lead.Syllables, false, noKaraoke);
       appendTranslation(lineElement, index, -1);
       lineElement.addEventListener("click", () => {
-        // While picking a pause sync point a click selects, it does not seek.
-        if (pausePickMode) {
-          setPauseSyncLine(lineModel);
-          return;
-        }
         if (window.YTMod && window.YTMod.player) {
           window.YTMod.player.seek(Math.max(0, lineModel.StartTime + getOffsetForLine(lineModel.StartTime)));
         }
@@ -369,9 +362,6 @@
         appendWords(backgroundElement, backgroundModel, background.Syllables, true, noKaraoke);
         appendTranslation(backgroundElement, index, backgroundIndex);
         backgroundElement.addEventListener("click", () => {
-          // Background vocals are never valid sync points, so ignore clicks in
-          // pick mode rather than silently picking the wrong line.
-          if (pausePickMode) return;
           if (window.YTMod && window.YTMod.player) {
             // Same rule as the lead line above: the media has to run `offset` ms
             // past the lyric's own timestamp before that line is the one playing.
@@ -408,9 +398,6 @@
     // of waiting for the user to move the slider.
     renderCommunityOffsetUI();
 
-    // Re-apply the pause sync marker: the line elements were just rebuilt, so any
-    // class on the old nodes is gone.
-    markPauseSyncLine();
     lineScrollEl.classList.remove("offline");
     // The rows were just replaced, so any hover-revealed stack belongs to the
     // previous song. The class is otherwise cleared on pointerleave.
@@ -434,29 +421,13 @@
     } else {
       recentreActiveLine();
     }
+    // Only takes over when rendererOwner settled on Spicy; otherwise this hides
+    // any frame left from the previous track and leaves the active renderer be.
+    spicyLiveMount(content);
   }
 
   function loadLyrics(xml) {
-    // A freshly imported file invalidates any pause sync point: it was measured
-    // against the previous TTML's line times, so keeping it would silently
-    // mis-sync. Drop it (the call).
-    pauseSync = null;
-    pausePickMode = false;
     return loadTTML(xml, "imported");
-  }
-
-  // Only touches the paused/disabled state of the pick button. Kept separate from
-  // refreshPauseSyncControl() because this runs on the 500ms housekeeping tick and
-  // must not re-walk every line.
-  function refreshPausePickButtonState() {
-    const ui = pauseUi;
-    if (!ui || !ui.pick) return;
-    const paused = isPlaybackPaused();
-    if (ui.pick.disabled === !paused) return;
-    ui.pick.disabled = !paused;
-    ui.pick.title = paused
-      ? "Pick the line that plays after the pause"
-      : "Pause the video first";
   }
 
   function escapeDownloadName(value) {

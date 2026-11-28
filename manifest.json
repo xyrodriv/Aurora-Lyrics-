@@ -1,14 +1,17 @@
 {
   "manifest_version": 3,
   "name": "Aurora Lyrics (For YouTube Music)",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Aurora Lyrics brings word by word lyrics, add-ons, and themes to YouTube Music.",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
     "https://music.youtube.com/*",
+    "https://api.aurora-lyrics.com/*",
     "https://aurora-community-api.mitsyonsp.workers.dev/*",
+    "https://aurora-lyrics.com/*",
+    "https://www.aurora-lyrics.com/*",
     "https://lrclib.net/*",
     "https://unison.boidu.dev/*"
   ],
@@ -36,7 +39,6 @@
       "js": [
         "src/content/addons-catalog.js",
         "src/content/content.js",
-        "src/content/announcements.js",
         "src/content/maker-identity.js"
       ],
       "css": [
@@ -47,6 +49,8 @@
     },
     {
       "matches": [
+        "https://aurora-lyrics.com/*",
+        "https://www.aurora-lyrics.com/*",
         "https://aurora-lyrics.mitsyonsp.workers.dev/*"
       ],
       "js": [
@@ -60,6 +64,10 @@
       "resources": [
         "src/content/public-api.js",
         "src/extensions/*",
+        "src/spicy-poc/index.html",
+        "src/spicy-poc/spicy-poc.js",
+        "src/spicy-poc/spicy-poc.css",
+        "src/spicy-poc/fonts/*",
         "changelog.json",
         "assets/*"
       ],

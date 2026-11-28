@@ -1,0 +1,1233 @@
+/* Provider credit rails copied from the host stylesheet (05-styles.jsfrag).
+   The iframe needs the same provider skins and compact geometry as the
+   built-in Spicy renderer. Font declarations are marked important because
+   Spicy's global .LyricsContent rule forces weight 700 otherwise. */
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits {
+display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
+      gap: 10px 24px;
+      padding: 18px 22px 16px;
+      margin: 48px 0 22px;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 14px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.015) 58%),
+        rgba(34,34,40,.55);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.10);
+      -webkit-backdrop-filter: blur(14px) saturate(1.2);
+      backdrop-filter: blur(14px) saturate(1.2);
+      pointer-events: none;
+      user-select: none;
+      text-align: left;
+      /* Credits are chrome, not lyrics: use the add-ons panel face even though
+         the footer sits inside .LyricsContent (which carries the custom lyric
+         font). Covers Written by / Provided by / Uploaded by / Made by. */
+      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, sans-serif;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-box {
+display: flex;
+      flex-direction: column;
+      flex: 0 1 auto;
+      gap: 5px;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      box-sizing: border-box;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers {
+flex: 1 0 100%;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255,255,255,.09);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers:last-child {
+padding-bottom: 0;
+      border-bottom: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-provider {
+/* The provider row is shorter than the people pill. Centre it on the
+         metadata line so "Provided by" sits level with "Submitted by". */
+      align-self: center;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-people {
+flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 18px;
+      max-width: 100%;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits-label,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-provider-label,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-label {
+margin: 0;
+      font-size: 11px !important;
+      font-weight: 500 !important;
+      letter-spacing: .005em !important;
+      line-height: 1.25 !important;
+      color: rgba(255,255,255,.55);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-arrow {
+display: block;
+      width: 9px;
+      height: 9px;
+      flex: none;
+      margin-left: 1px;
+      color: #ff5a63;
+      opacity: .9;
+      transition: transform .18s ease;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-link:hover .ym-sl-uploader-arrow {
+transform: translate(1px, -1px);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits-names {
+font-size: 14px !important;
+      font-weight: 500 !important;
+      letter-spacing: -.005em !important;
+      line-height: 1.35 !important;
+      color: #fff;
+      overflow-wrap: anywhere;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers .ym-sl-credits-names {
+font-size: 18px !important;
+      line-height: 1.3 !important;
+      letter-spacing: -.015em !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader {
+display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      min-width: 0;
+      font-size: 14px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-link {
+pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      min-width: 0;
+      padding: 2px 9px 2px 3px;
+      border: 1px solid rgba(255,255,255,.09);
+      border-radius: 999px;
+      background: rgba(255,255,255,.07);
+      color: #fff;
+      text-decoration: none;
+      position: relative;
+      isolation: isolate;
+      transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-link:hover {
+background: rgba(255,255,255,.13);
+      border-color: rgba(255,255,255,.16);
+      color: #fff;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-link.no-link {
+pointer-events: none;
+      background: rgba(255,255,255,.05);
+      border-color: transparent;
+      cursor: default;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-avatar {
+width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex: none;
+      background: rgba(255,255,255,.12);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-name {
+font-weight: 500 !important;
+      line-height: 1.2 !important;
+      overflow-wrap: anywhere;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits.align-right {
+text-align: right;
+      justify-content: flex-end;
+      margin-left: auto;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider {
+display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      min-width: 0;
+      font-size: 14px !important;
+      color: rgba(255,255,255,.67);
+      /* Same add-ons face as the rail: the custom lyric font is for the lyrics
+         themselves, not attribution. */
+      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, sans-serif;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-name {
+color: #fff;
+      font-weight: 500 !important;
+}
+
+.ym-sl-provider-icon {
+display: block;
+      width: 17px;
+      height: 17px;
+      flex: none;
+      object-fit: contain;
+}
+
+.ym-sl-provider-icon[src*="provider-aurora"] {
+border-radius: 5px;
+}
+
+#SpicyLyricsPage.SpicyRenderer a.ym-sl-provider-name {
+text-decoration: none;
+      cursor: pointer;
+}
+
+#SpicyLyricsPage.SpicyRenderer a.ym-sl-provider-name:hover {
+text-decoration: underline;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-warn {
+display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      width: fit-content;
+      padding: 5px 12px 5px 10px;
+      border-radius: 999px;
+      background: rgba(229, 72, 77, .14);
+      border: 1px solid rgba(229, 72, 77, .42);
+      color: rgba(255, 255, 255, .9);
+      font-size: 12px !important;
+      letter-spacing: .01em !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-warn-icon {
+width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+      display: block;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-warn .ym-sl-provider-label {
+color: rgba(255, 255, 255, .72);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-warn .ym-sl-provider-name {
+color: #ffffff;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-block {
+display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 7px;
+      margin-top: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-block .ym-sl-provider-warn {
+margin-top: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-note {
+font-size: 11.5px !important;
+      line-height: 1.4 !important;
+      color: rgba(255, 255, 255, .42);
+      max-width: 42ch;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison {
+position: relative;
+      overflow: hidden;
+      background: #8a1420;
+      border: 0;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-box {
+position: relative;
+      z-index: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-brand {
+position: absolute;
+      left: -36px;
+      top: 50%;
+      width: 190px;
+      height: 190px;
+      flex: none;
+      object-fit: contain;
+      transform: translateY(-50%);
+      opacity: .24;
+      filter: blur(20px) saturate(1.1);
+      -webkit-mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
+      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+      border-radius: 50%;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-brand {
+left: auto;
+      right: -36px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy {
+position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .012) 58%),
+        rgba(46, 27, 72, .28);
+      border-color: rgba(157, 126, 209, .34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10);
+      -webkit-backdrop-filter: blur(22px) saturate(1.25);
+      backdrop-filter: blur(22px) saturate(1.25);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-box {
+position: relative;
+      z-index: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-brand {
+position: absolute;
+      left: -36px;
+      top: 50%;
+      width: 190px;
+      height: 190px;
+      flex: none;
+      object-fit: contain;
+      transform: translateY(-50%);
+      opacity: .24;
+      filter: blur(20px) saturate(1.1);
+      -webkit-mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
+      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+      border-radius: 50%;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-brand {
+left: auto;
+      right: -36px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy:not(.ym-sl-credits--aurora) {
+border: 0;
+      background:
+        linear-gradient(180deg, rgba(24, 18, 40, .34), rgba(24, 18, 40, .46)),
+        var(--ym-sl-spicy-banner-image, none) center / cover no-repeat;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--aurora {
+border-color: transparent;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .012) 58%),
+        rgba(58, 18, 24, .30);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--aurora::before {
+content: "";
+      position: absolute;
+      inset: 0;
+      box-sizing: border-box;
+      padding: 1px;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #e11d2e 0%, #3b070b 48%, #050505 100%);
+      -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+      -webkit-mask-size: 100% 100%;
+      -webkit-mask-clip: content-box, border-box;
+      -webkit-mask-composite: xor;
+      mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+      mask-size: 100% 100%;
+      mask-clip: content-box, border-box;
+      mask-composite: exclude;
+      pointer-events: none;
+      z-index: 3;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--aurora.align-right::before {
+background: linear-gradient(270deg, #e11d2e 0%, #3b070b 48%, #050505 100%);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--aurora .ym-sl-credit-provider .ym-sl-provider-icon {
+border-radius: 5px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple {
+position: relative;
+      overflow: hidden;
+      color: #fff;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .035) 58%),
+        rgba(20, 22, 26, .28);
+      border-color: rgba(255, 255, 255, .28);
+      /* No outer shadow: the lyrics player clips at its side gutter, which
+         turned both the white halo and the dark drop shadow into a straight
+         cutoff. Keep only the inset top highlight on the rounded border. */
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+      -webkit-backdrop-filter: blur(22px) saturate(1.1);
+      backdrop-filter: blur(22px) saturate(1.1);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-box {
+position: relative;
+      z-index: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-brand {
+position: absolute;
+      left: -38px;
+      top: 50%;
+      width: 220px;
+      height: 220px;
+      flex: none;
+      object-fit: contain;
+      transform: translateY(-50%);
+      opacity: .13;
+      filter: blur(22px) saturate(1) brightness(1.15);
+      -webkit-mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
+      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+      border-radius: 26%;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-provider {
+order: 1;
+      align-self: flex-start;
+      margin-right: auto;
+      text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-writers {
+order: 2;
+      flex: 1 0 100%;
+      gap: 3px;
+      padding: 0;
+      border: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider {
+flex-wrap: nowrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 17px !important;
+      white-space: nowrap;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-icon {
+order: 1;
+      width: 72px;
+      height: 72px;
+      margin-right: 10px;
+      border-radius: 18px;
+      flex: none;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, .14);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-label {
+order: 2;
+      font-size: 13px !important;
+      color: rgba(255, 255, 255, .62);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-name {
+order: 3;
+      font-size: 20px !important;
+      font-weight: 600 !important;
+      color: #fff;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-label,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-label {
+font-size: 10px !important;
+      color: rgba(255, 255, 255, .48);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-names,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-names {
+font-size: 12.5px !important;
+      line-height: 1.4 !important;
+      color: rgba(255, 255, 255, .68);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers a {
+color: inherit;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-artist {
+order: 2;
+      flex: 1 0 100%;
+      gap: 3px;
+      padding: 0 0 8px;
+      border: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple.align-right {
+text-align: left;
+      justify-content: flex-start;
+      margin-left: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--lrclib {
+border: 0;
+      padding: 14px 20px 13px;
+      background: transparent;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-icon {
+display: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-name {
+font-size: 17px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-label {
+font-size: 12px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-people {
+order: 1;
+      align-self: flex-start;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-provider {
+position: absolute;
+      top: 18px;
+      right: 22px;
+      left: auto;
+      z-index: 2;
+      text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-writers {
+order: 3;
+      flex: 1 0 100%;
+      gap: 3px;
+      padding: 0;
+      border: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right > .ym-sl-credit-provider {
+left: 22px;
+      right: auto;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right > .ym-sl-credit-people {
+order: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider {
+font-size: 17px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider-label,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-label {
+font-size: 12.5px !important;
+      color: rgba(255, 255, 255, .62);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider-name {
+font-size: 17px !important;
+      font-weight: 600 !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider-icon {
+width: 20px;
+      height: 20px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader {
+position: relative;
+      display: grid;
+      grid-template-columns: 64px minmax(0, max-content);
+      grid-template-rows: 1fr 1fr;
+      column-gap: 10px;
+      row-gap: 2px;
+      align-items: center;
+      width: max-content;
+      max-width: 100%;
+      min-height: 64px;
+      font-size: 17px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link {
+display: contents;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-name {
+grid-column: 2;
+      grid-row: 1;
+      align-self: end;
+      max-width: 180px;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 18px !important;
+      font-weight: 600 !important;
+      line-height: 1.1 !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-avatar {
+grid-column: 1;
+      grid-row: 1 / span 2;
+      box-sizing: border-box;
+      width: 64px;
+      height: 64px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      transition: filter .18s ease;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-label {
+grid-column: 2;
+      grid-row: 2;
+      align-self: start;
+      position: static;
+      margin: 0;
+      font-size: 12.5px !important;
+      color: rgba(255, 255, 255, .52);
+      white-space: nowrap;
+      pointer-events: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-name,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-label {
+transform: translateY(2px);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
+content: attr(data-level);
+      position: absolute;
+      left: 22px;
+      top: -8px;
+      bottom: auto;
+      width: 19px;
+      height: 19px;
+      box-sizing: border-box;
+      display: grid;
+      place-items: center;
+      border: 2px solid rgba(27, 15, 18, .9);
+      border-radius: 50%;
+      background: #f20c32;
+      color: #fff;
+      font: 700 9px/1 "Satoshi", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      pointer-events: none;
+      z-index: 3;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-provider-date {
+margin: 0;
+      font-size: 10.5px !important;
+      line-height: 1.2 !important;
+      letter-spacing: .01em !important;
+      color: rgba(255, 255, 255, .38);
+      white-space: nowrap;
+      text-align: left;
+      pointer-events: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-credit-provider {
+top: 50%;
+      transform: translateY(-50%);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-provider-date {
+position: absolute;
+      right: 22px;
+      bottom: 16px;
+      z-index: 2;
+      text-align: right;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers.align-right > .ym-sl-provider-date {
+left: 22px;
+      right: auto;
+      text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader::after {
+content: "";
+      position: absolute;
+      left: 0;
+      top: 50%;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 17 17 7M9 7h8v8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat,
+        rgba(6, 10, 14, .42);
+      opacity: 0;
+      transform: translateY(-50%);
+      transition: opacity .18s ease;
+      pointer-events: none;
+      z-index: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader::after {
+left: auto;
+      right: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
+left: auto;
+      right: 22px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader:has(.ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover)::after {
+opacity: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover {
+filter: brightness(.72);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-arrow {
+display: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-name {
+cursor: pointer;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader {
+grid-template-columns: minmax(0, max-content) 64px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader-avatar {
+grid-column: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader-name,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader-label {
+grid-column: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar {
+grid-template-columns: minmax(0, max-content);
+      min-height: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar .ym-sl-uploader-name,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar .ym-sl-uploader-label {
+grid-column: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar[data-level]::before,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar::after {
+display: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people {
+text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-writers .ym-sl-credits-label {
+font-size: 10px !important;
+      color: rgba(255, 255, 255, .48);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-writers .ym-sl-credits-names {
+font-size: 12.5px !important;
+      line-height: 1.4 !important;
+      color: rgba(255, 255, 255, .62);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-people {
+order: 1;
+      align-self: flex-start;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-provider {
+position: absolute;
+      top: 18px;
+      right: 22px;
+      left: auto;
+      z-index: 2;
+      text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-writers {
+order: 3;
+      flex: 1 0 100%;
+      gap: 3px;
+      padding: 0;
+      border: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-provider {
+left: 22px;
+      right: auto;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-people {
+order: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider {
+font-size: 17px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-label,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+font-size: 12.5px !important;
+      color: rgba(255, 255, 255, .62);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-name {
+font-size: 17px !important;
+      font-weight: 600 !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-icon {
+width: 20px;
+      height: 20px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader {
+position: relative;
+      display: grid;
+      grid-template-columns: 64px minmax(0, max-content);
+      grid-template-rows: 1fr 1fr;
+      column-gap: 10px;
+      row-gap: 2px;
+      align-items: center;
+      width: max-content;
+      max-width: 100%;
+      min-height: 64px;
+      font-size: 17px !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link {
+display: contents;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name {
+grid-column: 2;
+      grid-row: 1;
+      align-self: end;
+      max-width: 180px;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 18px !important;
+      font-weight: 600 !important;
+      line-height: 1.1 !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-avatar {
+grid-column: 1;
+      grid-row: 1 / span 2;
+      box-sizing: border-box;
+      width: 64px;
+      height: 64px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      transition: filter .18s ease;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+grid-column: 2;
+      grid-row: 2;
+      align-self: start;
+      position: static;
+      margin: 0;
+      font-size: 12.5px !important;
+      color: rgba(255, 255, 255, .52);
+      white-space: nowrap;
+      pointer-events: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
+transform: translateY(2px);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader::after {
+content: "";
+      position: absolute;
+      left: 0;
+      top: 50%;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 17 17 7M9 7h8v8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat,
+        rgba(6, 10, 14, .42);
+      opacity: 0;
+      transform: translateY(-50%);
+      transition: opacity .18s ease;
+      pointer-events: none;
+      z-index: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader::after {
+left: auto;
+      right: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader:has(.ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover)::after {
+opacity: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover {
+filter: brightness(.72);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-arrow {
+display: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-name {
+cursor: pointer;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader {
+grid-template-columns: minmax(0, max-content) 64px;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-avatar {
+grid-column: 2;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-name,
+    #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-label {
+grid-column: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people {
+text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-writers .ym-sl-credits-label {
+font-size: 10px !important;
+      color: rgba(255, 255, 255, .48);
+}
+
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-writers .ym-sl-credits-names {
+font-size: 12.5px !important;
+      line-height: 1.4 !important;
+      color: rgba(255, 255, 255, .62);
+}
+
+@container ym-sl-credit-rail (max-width: 600px) {
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits {
+gap: 8px 14px;
+        padding: 12px 14px;
+        margin: 32px 0 16px;
+        border-radius: 12px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-box {
+gap: 3px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers {
+order: 3;
+        flex: 1 0 100%;
+        padding: 8px 0 0;
+        border-bottom: 0;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-provider {
+order: 2;
+        align-self: flex-start;
+        margin-left: auto;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-people {
+order: 1;
+        align-self: flex-start;
+        gap: 6px 12px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits-label,
+      #SpicyLyricsPage.SpicyRenderer .ym-sl-provider-label,
+      #SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-label {
+font-size: 10px !important;
+        line-height: 1.2 !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits-names {
+font-size: 12.5px !important;
+        line-height: 1.3 !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credit-writers .ym-sl-credits-names {
+font-size: 14px !important;
+        line-height: 1.3 !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider {
+gap: 4px;
+        font-size: 12px !important;
+        flex-wrap: wrap;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-icon {
+width: 14px;
+        height: 14px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-name {
+font-size: 13px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-provider-date {
+font-size: 9.5px !important;
+        line-height: 1.2 !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader {
+gap: 4px;
+        font-size: 12px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-link {
+gap: 4px;
+        padding: 1px 7px 1px 2px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-uploader-avatar {
+width: 16px;
+        height: 16px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-provider {
+position: static;
+        top: auto;
+        right: auto;
+        left: auto;
+        order: 2;
+        margin-right: 0;
+        margin-left: auto;
+        align-self: flex-start;
+        text-align: left;
+        transform: none;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-provider {
+position: static;
+        top: auto;
+        right: auto;
+        left: auto;
+        order: 2;
+        margin-right: 0;
+        margin-left: auto;
+        align-self: flex-start;
+        text-align: left;
+        transform: none;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-credit-provider {
+position: static;
+        top: auto;
+        transform: none;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-people {
+order: 1;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider {
+gap: 4px;
+        font-size: 13px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider-label,
+      #SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-label {
+font-size: 10px !important;
+        color: rgba(255, 255, 255, .58);
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider-name {
+font-size: 14px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider-icon {
+width: 15px;
+        height: 15px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader {
+grid-template-columns: 40px minmax(0, max-content);
+        column-gap: 8px;
+        row-gap: 1px;
+        min-height: 40px;
+        font-size: 13px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-people .ym-sl-uploader {
+grid-template-columns: minmax(0, max-content) 40px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar,
+      #SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar {
+grid-template-columns: minmax(0, max-content);
+        min-height: 0;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-avatar {
+width: 40px;
+        height: 40px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-name {
+max-width: 150px;
+        font-size: 14px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-label {
+font-size: 10px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-name,
+      #SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-label {
+transform: translateY(1px);
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader::after {
+width: 40px;
+        height: 40px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
+left: 14px;
+        top: -6px;
+        width: 16px;
+        height: 16px;
+        font-size: 8px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
+left: auto;
+        right: 14px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-provider-date {
+font-size: 9.5px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).ym-sl-credits--no-writers > .ym-sl-provider-date {
+right: 14px;
+        bottom: 10px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).ym-sl-credits--no-writers.align-right > .ym-sl-provider-date {
+left: 14px;
+        right: auto;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits > .ym-sl-provider-date {
+order: 3;
+        flex: 1 0 100%;
+        margin-top: 2px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-provider {
+order: 1;
+        margin-right: auto;
+        margin-left: 0;
+        align-self: flex-start;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-writers {
+order: 3;
+        flex: 1 0 100%;
+        padding: 8px 0 0;
+        border: 0;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-artist {
+order: 3;
+        flex: 1 0 100%;
+        padding: 8px 0 0;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider {
+gap: 3px;
+        font-size: 13px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-icon {
+width: 44px;
+        height: 44px;
+        margin-right: 7px;
+        border-radius: 11px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-label {
+font-size: 10px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-name {
+font-size: 15px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-label,
+      #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-label {
+font-size: 9.5px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-names,
+      #SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-names {
+font-size: 12px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--lrclib {
+padding: 10px 12px;
+        border: 0;
+        background: transparent;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-name {
+font-size: 13px !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-label {
+font-size: 10px !important;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-brand {
+width: 150px;
+        height: 150px;
+        left: -28px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-brand {
+left: auto;
+        right: -28px;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-brand {
+width: 150px;
+        height: 150px;
+        left: -28px;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) {
+display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+          "people people"
+          "writers provider";
+        align-items: end;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-people {
+grid-area: people;
+        align-self: start;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-writers {
+grid-area: writers;
+        align-self: end;
+        padding: 0;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-provider {
+grid-area: provider;
+        position: static;
+        top: auto;
+        right: auto;
+        left: auto;
+        align-self: end;
+        justify-self: end;
+        margin: 0;
+        transform: none;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-artist {
+grid-column: 1 / -1;
+}
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-provider-date {
+grid-column: 1;
+        grid-row: 2;
+        position: static;
+        right: auto;
+        bottom: auto;
+        justify-self: start;
+        align-self: end;
+        text-align: left;
+}
+}

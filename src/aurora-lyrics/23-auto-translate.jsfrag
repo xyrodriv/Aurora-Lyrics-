@@ -613,6 +613,9 @@
     }
     autoTranslateRefreshAmll();
     try { braccatoRefreshTranslations(); } catch (e) {}
+    try {
+      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+    } catch (e) {}
     atSetDebug(atWorkingSource + ":live");
   }
 
@@ -620,6 +623,11 @@
      Only shown when the browser wants a click (language pack download) or when
      there is genuinely nothing to try. It sits where the old source chip does,
      above the lyrics, and never blocks a line. */
+  // The chip carries its own X. A setup prompt is a suggestion, not a blocker,
+  // so once the user closes it we stay quiet for this track instead of popping
+  // it back on the next sync pass; autoTranslateShutdown re-arms it.
+  let atChipDismissed = false;
+
   function atChipEl() {
     if (!panelEl) return null;
     if (atChip && atChip.isConnected) return atChip;
@@ -665,9 +673,24 @@
       });
       chip.appendChild(button);
     }
+    const close = h("button", {
+      class: "ym-sl-translate-chip-close",
+      type: "button",
+      "aria-label": "Dismiss",
+      title: "Dismiss",
+    });
+    close.appendChild(h("span", { class: "ym-sl-translate-chip-x", text: "\u2715", "aria-hidden": "true" }));
+    close.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      atChipDismissed = true;
+      atHideChip();
+    });
+    chip.appendChild(close);
   }
 
   function atShowSetup(source) {
+    if (atChipDismissed) return;
     const label = source
       ? "Translate " + atLanguageName(source) + " lyrics?"
       : "Add English translation";
@@ -719,7 +742,11 @@
     atWorkingSource = "";
     atProgressSources = new Set();
     atErrorNote = "";
+    atChipDismissed = false;
     atHideChip();
+    try {
+      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+    } catch (e) {}
     atSetDebug("");
     for (const promise of atTranslatorBySource.values()) {
       Promise.resolve(promise).then((translator) => {

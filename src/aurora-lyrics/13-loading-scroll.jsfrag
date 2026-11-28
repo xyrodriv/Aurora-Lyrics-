@@ -496,11 +496,7 @@
      call stopScrollGlide(). */
 
   function scrollActiveLineIntoView(element, force) {
-    // pausePickMode suspends auto-scroll the same way manual scrolling does, but it
-    // must NOT set manualScrollActive: that flag is auto-cleared by animate() as soon
-    // as the active line is back in view, which would drop the user out of pick mode
-    // the moment they scrolled near the playhead.
-    if (!lineScrollEl || !element || ((manualScrollActive || pausePickMode) && !force)) return;
+    if (!lineScrollEl || !element || (manualScrollActive && !force)) return;
     // The old implementation cancelled its rAF here. The spring has no timer to
     // cancel: retargeting IS the cancellation, and it keeps the velocity.
     const lineRect = element.getBoundingClientRect();
@@ -553,9 +549,8 @@
      line" — so they share one mechanism. Instant, because in none of these cases
      did the user move the playhead: the layout moved around it. */
   function recentreActiveLineNow() {
-    // Never fight a user who is browsing lyrics by hand. pausePickMode is exempt
-    // for the same reason scrollActiveLineIntoView exempts it from force.
-    if (manualScrollActive || pausePickMode) return;
+    // Never fight a user who is browsing lyrics by hand.
+    if (manualScrollActive) return;
     if (!lineScrollEl || staticLyricsActive) return;
     const index = lastActiveLine >= 0 ? lastActiveLine : lastScrollTargetLine;
     if (index < 0 || !lineElements[index]) return;
@@ -594,7 +589,7 @@
       clearTimeout(manualScrollReturnTimer);
       manualScrollReturnTimer = 0;
     }
-    if (!lineScrollEl || staticLyricsActive || pausePickMode) return;
+    if (!lineScrollEl || staticLyricsActive) return;
     const index = findLineIndexAt(lyricPositionMs);
     const element = index >= 0 ? lineElements[index] : lineElements[0];
     if (!element) return;
@@ -1024,7 +1019,10 @@
       showLyricsMessage(NO_LYRICS_MESSAGE);
       return false;
     }
-    const content = toSyllableContent(parsed);
+    return applySyllableContent(toSyllableContent(parsed));
+  }
+
+  function applySyllableContent(content) {
     // Pick the renderer BEFORE the lines are built: the spline set and the word
     // markup are chosen at build time, so the owner has to be settled first.
     // amllApplyTrackRenderer also starts the engine when THIS track is the first

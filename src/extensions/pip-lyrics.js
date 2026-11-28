@@ -330,10 +330,7 @@
   // getOffsetForPosition() exactly, so the PiP tracks the synced tab instead of
   // running on raw playback (which would be early/late by the offset).
   function offsetForPosition(positionMs) {
-    if (!syncState || !syncState.pauseSync) return syncState ? syncState.offsetMs : 0;
-    const ps = syncState.pauseSync;
-    if (positionMs - ps.offset >= ps.line) return ps.offset;
-    return syncState.offsetMs;
+    return syncState ? syncState.offsetMs : 0;
   }
 
   function lyricPositionMs(positionMs) {
@@ -344,10 +341,6 @@
   // Same click-to-seek rule as the main panel: line timestamps are lyric-clock
   // times, so put the active offset back when converting them to player time.
   function offsetForLine(startMs) {
-    if (syncState && syncState.pauseSync && Number.isFinite(startMs) &&
-        startMs >= syncState.pauseSync.line) {
-      return Number(syncState.pauseSync.offset) || 0;
-    }
     return syncState ? Number(syncState.offsetMs) || 0 : 0;
   }
 
@@ -1123,9 +1116,9 @@
   let unsubscribeKit = null;
   let unsubscribeSync = null;
   let unsubscribeSettings = null;
-  // Resolved sync state from the host (lyrics:sync): the base offset and any
-  // MV-pause re-sync segment. Mirrors the panel's getOffsetForPosition() so the
-  // PiP lyric clock matches the synced tab instead of running on raw playback.
+  // Resolved sync state from the host (lyrics:sync): the base track offset.
+  // Mirrors the panel's getOffsetForPosition() so the PiP lyric clock matches the
+  // synced tab instead of running on raw playback.
   let syncState = null;
   // ---- renderer ---------------------------------------------------------
   // "spicy" = the built-in renderer drawn from the panel's own stylesheet and
@@ -1625,7 +1618,7 @@
   // sees these nodes. It does dispatch a `line-click` LyricLineMouseEvent on the
   // player object though, which is the supported hook. `line.startTime` is a lyric
   // timestamp; seekToLyricTime() adds the active offset back when seeking, so a
-  // manual or pause-sync offset lands on the same line it draws as active.
+  // manual offset lands on the same line it draws as active.
   function bindAmllSeek(engine) {
     if (!engine || typeof engine.addEventListener !== "function") return;
     // DomLyricPlayer extends EventTarget and dispatches the event on ITSELF
@@ -2337,7 +2330,7 @@
     const bgIntervals = [];
     buildWordsInto(div, words, records, false, !!line.lineTimed);
     // Match the main panel's click-to-seek behavior. Use the lyric-clock start,
-    // then restore the active/pause-sync offset inside seekToLyricTime().
+    // then restore the active offset inside seekToLyricTime().
     div.addEventListener("click", () => seekToLyricTime(line.startMs));
 
     // Background vocals: the panel emits one .line.bg-line per background run,
@@ -3680,8 +3673,8 @@
         // rebuild them to pick up the real animation.
         if (wasMissing && lines.length && pipWin && !pipWin.closed) buildLinesBox();
       }, { replay: true });
-      // The sync offset (manual + MV-pause re-sync). replay:true so a PiP opened
-      // mid-track inherits the offset currently in effect on the synced tab.
+      // The manual sync offset. replay:true so a PiP opened mid-track inherits
+      // the offset currently in effect on the synced tab.
       unsubscribeSync = window.YTMod.bus.on("lyrics:sync", (payload) => {
         syncState = payload || null;
       }, { replay: true });

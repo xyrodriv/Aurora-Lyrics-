@@ -2793,6 +2793,67 @@
       transform: translateY(10px);
       pointer-events: none;
     }
+    /* Cover-art side layout (the plain one, no stage/background art): the queue
+       belongs in the TOP-left. Bottom-right there sits straight on top of the
+       lyric column, which is the busiest part of the screen and the one place
+       the eye is actually reading. Top-left is the dead corner above the
+       artwork. Stage and background compositions keep their bottom-right
+       corner - their bottom edge is empty because the dock owns the left. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup {
+      top: 22px;
+      left: 22px;
+      right: auto;
+      bottom: auto;
+    }
+    /* Anchored by its TOP edge now, so the extra rows have to unfurl downward
+       and the scale has to grow out of the top-left corner rather than the
+       bottom one it was written for. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup-row ~ .ym-sl-fs-nextup-row {
+      transform-origin: top left;
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup {
+      transform: translateY(-10px);
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup.ym-sl-fs-nextup-in {
+      transform: translateY(0);
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background).ym-sl-fs-idle .ym-sl-fs-nextup {
+      transform: translateY(-10px);
+    }
+    /* The resting row's content is pushed to the panel's RIGHT edge (see
+       syncFsNextUpShift), which is correct for a bottom-right corner and wrong
+       for a top-left one: the track ended up floating out in the middle of the
+       screen instead of hugging the edge the panel is anchored to. The shift is
+       an inline variable on the panel, so it is overridden on the CHILDREN that
+       read it - inheritance loses to any declaration on the element itself.
+       syncFsNextUpShift keeps publishing its number; this just ignores it. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
+      --ym-sl-fs-nu-shift: 0px;
+    }
+    /* Artwork on the RIGHT, in the two compositions that put a big cover behind
+       or beside the words: STAGE (the side layout with the artwork blown up -
+       it is a variant of side, NOT of background mode, which is why keying this
+       on ym-sl-fs-mode-background alone left the queue in its default corner)
+       and background mode proper. The words take the LEFT half in both, so the
+       artwork covers the right and the free corner is the BOTTOM-left: the
+       queue mirrors to that corner. It stays bottom-anchored, so the entry and
+       freeze transforms from the base rule still apply unchanged - only the
+       horizontal side moves.
+       With the artwork on the LEFT these both keep the bottom-RIGHT corner.
+
+       (0,4,0) against the blanket ".ym-sl-fs-stage .ym-sl-fs-nextup { right:22px }"
+       rule's (0,3,0), so it wins without needing !important. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup,
+    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-cover-left .ym-sl-fs-nextup {
+      top: auto;
+      left: 22px;
+      right: auto;
+      bottom: 22px;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta),
+    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
+      --ym-sl-fs-nu-shift: 0px;
+    }
     /* Next-up rows are display-only (click-to-jump abandoned): strip
        any UA chrome so they keep the box the old rows had. margin is deliberately
        NOT reset - the row rule below supplies margin-top: 10px. */
@@ -4515,105 +4576,6 @@
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-hits) .ym-sl-jump {
       right: calc(22px + min(340px, 42vw) + 26px);
     }
-    /* ---- MV pause re-sync ---------------------------------------------------
-       Pick mode: hovering a primary line shows the existing .line::before box in a
-       stronger form plus a floating "Sync from here" label (.line::after is unused
-       on lines, only .word/.letterGroup use ::after for spacing). The label is
-       absolutely positioned, so it is not treated as a flex item of the .line. */
-    .ym-sl-pause-mode .line:not(.bg-line):not(.musical-line)::after {
-      content: "Sync from here";
-      position: absolute;
-      right: -4px;
-      top: -11px;
-      z-index: 3;
-      padding: 1px 6px;
-      border-radius: 6px;
-      background: rgba(0,0,0,.86);
-      color: rgba(255,255,255,.88);
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: .02em;
-      line-height: 1.5;
-      white-space: nowrap;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity .15s ease;
-    }
-    .ym-sl-pause-mode .line:not(.bg-line):not(.musical-line):hover::after { opacity: 1; }
-    .ym-sl-pause-mode .line:not(.bg-line):not(.musical-line):hover::before {
-      opacity: 1;
-      transform: scale(1);
-      border-color: rgba(255,255,255,.55);
-      background: rgba(255,255,255,.10);
-    }
-    .ym-sl-pause-mode .line.bg-line,
-    .ym-sl-pause-mode .line.musical-line { cursor: default; }
-    /* Persistently mark the chosen sync point even outside pick mode. */
-    .line.ym-sl-pause-mark::before {
-      opacity: 1;
-      transform: scale(1);
-      border-color: rgba(255,255,255,.45);
-      background: rgba(255,255,255,.05);
-    }
-    .ym-sl-pause-banner {
-      position: absolute;
-      left: 10px;
-      right: 10px;
-      bottom: 58px;
-      z-index: 26;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
-      border: 1px solid rgba(255,255,255,.2);
-      border-radius: 8px;
-      background: rgba(0,0,0,.9);
-      color: rgba(255,255,255,.92);
-      font-size: 11px;
-      font-weight: 600;
-    }
-    .ym-sl-pause-banner.hidden { display: none; }
-    .ym-sl-pause-banner-text { flex: 1 1 auto; min-width: 0; }
-    .ym-sl-pause-cancel {
-      flex: 0 0 auto;
-      min-height: 24px;
-      padding: 0 10px;
-      border: 1px solid rgba(255,255,255,.2);
-      border-radius: 6px;
-      background: rgba(255,255,255,.08);
-      color: rgba(255,255,255,.9);
-      font: inherit;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    .ym-sl-pause-section { display: flex; flex-direction: column; gap: 6px; }
-    .ym-sl-pause-editor { display: flex; flex-direction: column; gap: 6px; }
-    .ym-sl-pause-editor.hidden { display: none; }
-    .ym-sl-pause-line {
-      font-size: 11px;
-      color: rgba(255,255,255,.62);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .ym-sl-pause-row { display: flex; align-items: center; gap: 8px; }
-    .ym-sl-pause-range { flex: 1 1 auto; min-width: 0; accent-color: #fff; }
-    .ym-sl-pause-number {
-      flex: 0 0 auto;
-      width: 58px;
-      min-height: 26px;
-      padding: 0 6px;
-      border: 1px solid rgba(255,255,255,.16);
-      border-radius: 6px;
-      background: rgba(0,0,0,.35);
-      color: rgba(255,255,255,.9);
-      font: inherit;
-      font-size: 11px;
-    }
-    .ym-sl-pause-value { font-size: 11px; color: rgba(255,255,255,.72); }
-    .ym-sl-pause-clear { flex: 0 0 auto; min-height: 26px; padding: 0 10px; }
-    .ym-sl-pause-pick.hidden { display: none; }
-    .ym-sl-pause-pick:disabled { opacity: .45; cursor: not-allowed; }
     .ym-sl-import-mode {
       flex: 0 0 auto;
       min-height: 30px;
@@ -5055,6 +5017,36 @@
     .ym-sl-translate-chip-action:focus-visible {
       outline: 2px solid rgba(255, 255, 255, .8);
       outline-offset: 2px;
+    }
+    /* Dismiss, so a setup prompt can never become permanent furniture above the
+       lyrics. Quiet by default: it is an escape hatch, not a call to action. */
+    .ym-sl-translate-chip-close {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      margin-left: 2px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .1);
+      color: inherit;
+      font: inherit;
+      line-height: 1;
+      cursor: pointer;
+      transition: background .18s ease;
+    }
+    .ym-sl-translate-chip-close:hover {
+      background: rgba(255, 255, 255, .24);
+    }
+    .ym-sl-translate-chip-close:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .8);
+      outline-offset: 2px;
+    }
+    .ym-sl-translate-chip-x {
+      font-size: 11px;
+      line-height: 1;
     }
     @keyframes ym-sl-mv-sync-timer {
       from { transform: scaleX(1); }
@@ -7673,7 +7665,14 @@
          layout swung the gradient's dark end from the screen edge to 44% - the
          middle of the frame - on the first frame, while the panel was still
          fully visible, and that read as the shadow darting to the centre. */
-      .ym-sl-fs-overlay.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
+      /* Keyed on the SHADE's own side class, NOT on ym-sl-fs-cover-left.
+         The two used to be required together, so swapping back from the left
+         composition dropped this rule on the FIRST frame - the shade jumped to
+         the other half of the screen and faded out there instead of fading out
+         where it stood. setFsShadeSide() already holds the side class until
+         240ms, i.e. until the shade is invisible, so keying on it alone makes
+         the return trip behave exactly like the outbound one. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
         left: 0;
         right: 44%;
         background: linear-gradient(

@@ -47,16 +47,6 @@
     return model;
   }
 
-  // Does the whole-word join apply to this line? `joinSyllables` is the master
-  // switch; `joinBgSyllables` lets the user keep per-syllable karaoke on the
-  // background-vocal lines while the lead lines stay joined.
-  // Defaults to ON, which is the historical behaviour — bg lines joined too.
-  function joinApplies(background) {
-    if (!currentSettings.joinSyllables) return false;
-    if (background && currentSettings.joinBgSyllables === false) return false;
-    return true;
-  }
-
   function makeWord(word, isLast, lineTimed, noKaraoke, background) {
     // An unsynced line (no real per-word timing) must not spawn syllable/letter
     // karaoke springs — that is what tanks FPS on partially-synced TTML imports
@@ -83,15 +73,10 @@
       !word.DisableLetterAnimation &&
       !word.disableLetterAnimation &&
       isLetterCapable(word.Text, duration);
-    // Join syllables: paint every word as ONE whole-word fill
-    // instead of a per-letter karaoke group, so a word lights up whole with no
-    // syllable stepping, matching the Spicy Lyrics whole-word toggle. The
-    // plain-.word path keeps its own scale/glow/gradient springs, so it still
-    // animates, just as a single unit.
     // Simple lyrics (Apple Music / AMLL style): a long word must NOT split into a
-    // per-letter "wavy" karaoke group either — AMLL fills the whole word with one
-    // clean gradient sweep. Force the plain-.word path so long words match AMLL.
-    if (joinApplies(background) || amllSimpleLookActive()) letterCapable = false;
+    // per-letter "wavy" karaoke group — AMLL fills the whole word with one clean
+    // gradient sweep. Force the plain-.word path so long words match AMLL.
+    if (amllSimpleLookActive()) letterCapable = false;
     const element = letterCapable
       ? makeLetterGroup(word)
       : h("span", { class: "word", text: word.Text });
@@ -138,39 +123,7 @@
   }
 
   function appendWords(lineElement, lineModel, words, background, noKaraoke) {
-    // Join syllables: a logical word is a run of syllable tokens
-    // glued by IsPartOfWord. Left alone each token fills in sequence, so a word
-    // reads as separate syllables. When the setting is on, collapse every run into
-    // ONE word spanning the whole run (merged text + merged time window) so it
-    // fills as a single unit. OFF by default, so the per-syllable karaoke and the
-    // .word-group wrapping are unchanged unless the user opts in.
-    let renderWords = words;
-    if (joinApplies(background) && Array.isArray(words) && words.length) {
-      const joined = [];
-      for (const word of words) {
-        const open = joined[joined.length - 1];
-        if (open && open.__joining) {
-          // Extend the open word: append this token's text and let it run to the
-          // token's end. Keep the run open only while this token still glues
-          // forward (a joined word never carries a trailing PartOfWord class).
-          open.Text = (open.Text || "") + (word.Text || "");
-          open.EndTime = word.EndTime;
-          open.__joining = !!word.IsPartOfWord;
-        } else {
-          joined.push({
-            Text: word.Text,
-            StartTime: word.StartTime,
-            EndTime: word.EndTime,
-            IsPartOfWord: false,
-            DisableLetterAnimation: word.DisableLetterAnimation,
-            disableLetterAnimation: word.disableLetterAnimation,
-            __joining: !!word.IsPartOfWord,
-          });
-        }
-      }
-      joined.forEach((w) => { delete w.__joining; });
-      renderWords = joined;
-    }
+    const renderWords = words;
     let currentWordGroup = null;
     renderWords.forEach((word, wordIndex) => {
       const wordModel = makeWord(word, wordIndex === renderWords.length - 1, lineModel.LineTimed, noKaraoke, background);

@@ -935,7 +935,7 @@
      fullscreen does), the render loop is forced on so the lyrics keep syncing,
      and mountPanel() is blocked from reclaiming the node on YTM re-renders. */
   function setExternalHost(host, reveal) {
-    if (!panelEl || fsActive) return false;
+    if (!panelEl || fsActive || host && editorPreviewDraft) return false;
     if (host) {
       if (externalHostActive && panelEl.parentElement === host) return true;
       if (!externalHostActive) {
@@ -990,6 +990,8 @@
     }
     window.YTMod.lyrics = window.YTMod.lyrics || {};
     window.YTMod.lyrics.setExternalHost = setExternalHost;
+    window.YTMod.lyrics.beginDraftPreview = beginDraftPreview;
+    window.YTMod.lyrics.endDraftPreview = endDraftPreview;
   }
   exposeExternalHost();
 

@@ -1,5 +1,5 @@
 /*
- * Aurora Lyrics — content script (injected into music.youtube.com) v0.5.11
+ * Aurora Lyrics — content script (injected into music.youtube.com) v1.7.0
  *
  * Our own injector. The Aurora Lyrics API, the registry, and the marketplace UI
  * are unchanged in spirit from v0.3.0; only the entry point and storage
@@ -350,15 +350,6 @@
       const chosen = value == null ? "" : String(value);
       return allowed.indexOf(chosen) !== -1 ? chosen : String(setting.default);
     }
-    if (setting.type === "order") {
-      // Ordered list of ids. Without this branch it would fall through to
-      // settingNumber and become NaN, wiping the default order.
-      const allowed = (setting.options || []).map((option) => option.id);
-      const given = Array.isArray(value) ? value.map(String) : [];
-      const out = given.filter((id) => allowed.indexOf(id) !== -1);
-      for (const id of allowed) if (out.indexOf(id) === -1) out.push(id);
-      return out;
-    }
     if (setting.type === "file") {
       // ⭐ Boolean, NOT a number. Without this branch a file setting fell through
       // to settingNumber(), which turns `false` into 0 and then clamps against
@@ -401,7 +392,6 @@
     // next open: the panel then claims "default font" while the lyrics still use
     // the custom face, and Default can no longer clear it.
     if (saved.customFont != null) out.customFont = saved.customFont;
-    if (saved.customFontScale != null) out.customFontScale = saved.customFontScale;
     return out;
   };
   const saveExtensionSettings = (id, values) => {
@@ -737,26 +727,6 @@
     return Number(value).toFixed(2);
   }
 
-  /* Which settings this user is allowed to see. A setting carrying `dev: true`
-     is a tuning surface with no user-facing meaning, so it is never shown. */
-  function visibleSettings(ext) {
-    const all = (ext && ext.settings) || [];
-    const out = [];
-    for (let i = 0; i < all.length; i++) {
-      const setting = all[i];
-      if (setting.type === "header") {
-        let hasVisibleChild = false;
-        for (let j = i + 1; j < all.length && all[j].type !== "header"; j++) {
-          if (!all[j].dev) { hasVisibleChild = true; break; }
-        }
-        if (hasVisibleChild) out.push(setting);
-        continue;
-      }
-      if (!setting.dev) out.push(setting);
-    }
-    return out;
-  }
-
   function mkInfoList(label, items, kind) {
     const row = h("div", { class: "ym-mk-info-row ym-mk-info-" + kind });
     row.appendChild(h("span", { class: "ym-mk-info-label", text: label }));
@@ -766,168 +736,15 @@
     return row;
   }
 
-  /* Draggable priority list (setting type "order).
-     Motion follows the panel's own language rather than a generic drag feel:
-     rows stagger in with a rise + blur when the settings first paint, and every
-     reorder is a FLIP — each displaced row glides to its new slot with a short
-     blur, which is the same blur the add-on switch uses.
-     Arrow buttons mirror the drag so the list is usable without a pointer. */
-  const orderRepaints = new Map(); // setting key -> repaint(), for Reset
-  // Deferred apply for the "order" setting. Set whenever the user reorders the
-  // lyrics sources; consumed (and cleared) by finishCloseDetail() so the current
-  // track only re-resolves ONCE — after the panel closes — instead of on every
-  // drag/arrow nudge.
-  let pendingOrderPost = null;
-
-  function buildOrderControl(setting, getValues, onChange) {
-    const options = Array.isArray(setting.options) ? setting.options : [];
-    const byId = new Map(options.map((option) => [option.id, option]));
-
-    const currentOrder = () => {
-      // getValues() rather than a captured object: the caller REASSIGNS `values`
-      // on every change and on Reset, so a snapshot would go stale.
-      const all = getValues() || {};
-      const saved = Array.isArray(all[setting.key]) ? all[setting.key] : [];
-      const ids = saved.filter((id) => byId.has(id));
-      // Anything missing from the saved value is appended, so a partial or
-      // corrupted entry can never hide a source from the user.
-      for (const option of options) if (ids.indexOf(option.id) === -1) ids.push(option.id);
-      return ids;
-    };
-
-    const list = h("div", {
-      class: "ym-order-list",
-      role: "listbox",
-      "aria-label": setting.label,
-    });
-    let dragEl = null;
-
-    // FLIP: measure, mutate the DOM, then animate each moved row from its old
-    // position to the new one.
-    const flip = (mutate) => {
-      const before = new Map();
-      Array.from(list.children).forEach((el) => before.set(el, el.getBoundingClientRect()));
-      mutate();
-      Array.from(list.children).forEach((el) => {
-        const prev = before.get(el);
-        if (!prev || !el.animate) return;
-        const next = el.getBoundingClientRect();
-        const dy = prev.top - next.top;
-        if (!dy) return;
-        el.animate(
-          [
-            { transform: "translateY(" + dy + "px)", filter: "blur(3px)" },
-            { transform: "none", filter: "blur(0px)" },
-          ],
-          { duration: 300, easing: "cubic-bezier(.22,1,.36,1)" }
-        );
-      });
-    };
-
-    const commit = () => {
-      onChange(Array.from(list.children).map((el) => el.dataset.id));
-    };
-
-    function move(row, dir) {
-      const sibling = dir < 0 ? row.previousElementSibling : row.nextElementSibling;
-      if (!sibling) return;
-      flip(() => list.insertBefore(row, dir < 0 ? sibling : sibling.nextSibling));
-      commit();
-    }
-
-    function paint(animateIn) {
-      list.replaceChildren();
-      const ids = currentOrder();
-      ids.forEach((id, index) => {
-        const meta = byId.get(id) || { label: id, hint: "" };
-        const row = h("div", {
-          class: "ym-order-row",
-          role: "option",
-          draggable: "true",
-          "data-id": id,
-        });
-        const up = h("button", {
-          class: "ym-order-move", type: "button", "aria-label": "Move up", title: "Move up", text: "\u2191",
-        });
-        const down = h("button", {
-          class: "ym-order-move", type: "button", "aria-label": "Move down", title: "Move down", text: "\u2193",
-        });
-        up.addEventListener("click", (ev) => { ev.preventDefault(); move(row, -1); });
-        down.addEventListener("click", (ev) => { ev.preventDefault(); move(row, 1); });
-        if (index === 0) up.disabled = true;
-        if (index === ids.length - 1) down.disabled = true;
-
-        row.append(
-          h("span", { class: "ym-order-handle", "aria-hidden": "true", text: "\u28FF" }),
-          h("span", { class: "ym-order-num", text: String(index + 1) }),
-          h("div", { class: "ym-order-body" },
-            h("div", { class: "ym-order-name", text: meta.label || id }),
-            meta.hint ? h("div", { class: "ym-order-hint", text: meta.hint }) : null
-          ),
-          up,
-          down
-        );
-
-        row.addEventListener("dragstart", (ev) => {
-          dragEl = row;
-          row.classList.add("dragging");
-          if (ev.dataTransfer) {
-            ev.dataTransfer.effectAllowed = "move";
-            try { ev.dataTransfer.setData("text/plain", id); } catch (_) {}
-          }
-        });
-        row.addEventListener("dragend", () => {
-          row.classList.remove("dragging");
-          dragEl = null;
-          commit();
-        });
-        row.addEventListener("dragover", (ev) => {
-          ev.preventDefault();
-          if (!dragEl || dragEl === row) return;
-          const rect = row.getBoundingClientRect();
-          const after = ev.clientY > rect.top + rect.height / 2;
-          // Skip the no-op case, otherwise the row twitches when the pointer is
-          // still inside the slot it already occupies.
-          if (after && row.nextElementSibling === dragEl) return;
-          if (!after && row.previousElementSibling === dragEl) return;
-          flip(() => list.insertBefore(dragEl, after ? row.nextSibling : row));
-        });
-
-        list.appendChild(row);
-      });
-
-      if (animateIn) {
-        Array.from(list.children).forEach((el, i) => {
-          if (!el.animate) return;
-          el.animate(
-            [
-              { opacity: 0, transform: "translateY(12px)", filter: "blur(5px)" },
-              { opacity: 1, transform: "none", filter: "blur(0px)" },
-            ],
-            { duration: 440, delay: 70 + i * 55, easing: "cubic-bezier(.34,1.4,.5,1)", fill: "backwards" }
-          );
-        });
-      }
-    }
-
-    paint(true);
-    // Reset to defaults rebuilds the list without the entrance stagger.
-    orderRepaints.set(setting.key, () => paint(false));
-    return h("div", { class: "ym-detail-setting-row ym-detail-setting-row-order" },
-      h("div", { class: "ym-detail-setting-label", text: setting.label }),
-      list
-    );
-  }
-
   /* ---- Aurora Lyrics: custom lyrics font --------------------
      Upload a font and preview how it reads in BOTH render modes before applying:
        - line-synced : one whole-line fill (line-timed lyrics)
        - word-synced : per-word fill (Syllable / word karaoke)
      Both previews run off the same demo TTML on the same clock, so what you see is
      what you get. Apply persists `customFont` (a data:/https: src, validated again
-     on the extension side) + `customFontScale` (a size-adjust %) via the usual
-     ext-settings channel. The extension registers the @font-face and points every
-     lyric font-family at `--ym-sl-lyric-font`. */
+     on the extension side) via the usual ext-settings channel. The extension
+     registers the @font-face and points every lyric font-family at
+     `--ym-sl-lyric-font`. */
   const CUSTOM_FONT_MIME = {
     ttf: "font/ttf", otf: "font/otf", woff: "font/woff", woff2: "font/woff2",
   };
@@ -1164,85 +981,12 @@
     };
     reader.readAsArrayBuffer(file);
   });
-  // A custom range control: the native <input type=range> looks different on
-  // every platform and clashes with the panel, so this is a track + fill + thumb
-  // with pointer capture and full keyboard support (arrows, Home/End).
-  function buildCfontSlider({ min, max, step, value, onInput }) {
-    const wrap = h("div", {
-      class: "ym-cfont-slider",
-      tabindex: "0",
-      role: "slider",
-      "aria-valuemin": String(min),
-      "aria-valuemax": String(max),
-      "aria-valuenow": String(value),
-      "aria-label": "Custom font size",
-    });
-    const track = h("div", { class: "ym-cfont-slider-track" });
-    const fill = h("div", { class: "ym-cfont-slider-fill" });
-    const thumb = h("div", { class: "ym-cfont-slider-thumb" });
-    track.append(fill);
-    wrap.append(track, thumb);
-    let val = value;
-    const paint = () => {
-      const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
-      fill.style.width = pct + "%";
-      thumb.style.left = pct + "%";
-      wrap.setAttribute("aria-valuenow", String(val));
-    };
-    const set = (raw, fire) => {
-      const snapped = Math.round(raw / step) * step;
-      const next = Math.max(min, Math.min(max, snapped));
-      if (next !== val) {
-        val = next;
-        paint();
-        if (fire) onInput(val);
-      } else {
-        paint();
-      }
-    };
-    const fromClientX = (clientX) => {
-      const rect = track.getBoundingClientRect();
-      if (!rect.width) return val;
-      return min + ((clientX - rect.left) / rect.width) * (max - min);
-    };
-    let dragging = false;
-    wrap.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      dragging = true;
-      wrap.classList.add("is-dragging");
-      try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      set(fromClientX(e.clientX), true);
-    });
-    wrap.addEventListener("pointermove", (e) => {
-      if (dragging) set(fromClientX(e.clientX), true);
-    });
-    const endDrag = () => { dragging = false; wrap.classList.remove("is-dragging"); };
-    wrap.addEventListener("pointerup", endDrag);
-    wrap.addEventListener("pointercancel", endDrag);
-    wrap.addEventListener("lostpointercapture", endDrag);
-    wrap.addEventListener("keydown", (e) => {
-      const delta = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key];
-      if (delta != null) { e.preventDefault(); set(val + delta, true); }
-      else if (e.key === "Home") { e.preventDefault(); set(min, true); }
-      else if (e.key === "End") { e.preventDefault(); set(max, true); }
-    });
-    paint();
-    return { el: wrap, set: (v) => set(v, false), get: () => val };
-  }
-
   function buildCustomFontSection(ext, values, commit) {
     let appliedFont = typeof values.customFont === "string" ? values.customFont : "";
     let pendingFont = null;
     // Which side of the Default/Custom switch the user picked. It can be Custom
     // with no face staged yet (the upload controls should still be visible).
     let customMode = !!appliedFont;
-    const initialScale = Number(values.customFontScale);
-    // 200% is the intended starting point for a freshly uploaded face.
-    let scale = Number.isFinite(initialScale) && initialScale > 0 ? initialScale : 2;
-    // The first cut shipped 100% as the default. A stored 1.0 with NO font in
-    // use is almost certainly that old default rather than a deliberate choice,
-    // so let the new 200% win until a face is actually applied.
-    if (!appliedFont && scale === 1) scale = 2;
     let raf = 0;
     let t0 = 0;
     let lastNow = 0;
@@ -1261,7 +1005,7 @@
     ));
     block.append(h("p", {
       class: "ym-cfont-desc",
-      text: "Upload a .ttf, .otf, .woff or .woff2. Both panes render with the real lyrics engine \u2014 line-synced on the left, word-synced on the right \u2014 before you apply it. The size slider only zooms this preview; the lyrics keep your Lyrics size setting.",
+      text: "Upload a .ttf, .otf, .woff or .woff2. Both panes render with the real lyrics engine \u2014 line-synced on the left, word-synced on the right \u2014 before you apply it.",
     }));
     // Default vs custom is a real SETTING, not just a Remove button: choosing
     // Default drops the custom face and keeps the size for later.
@@ -1275,25 +1019,8 @@
 
     const controls = h("div", { class: "ym-cfont-controls" });
     const uploadBtn = h("button", { class: "ym-cfont-btn ym-cfont-upload", type: "button", text: appliedFont ? "Replace font" : "Upload font" });
-    const scaleVal = h("span", { class: "ym-cfont-scale-val", text: Math.round(scale * 100) + "%" });
-    const slider = buildCfontSlider({
-      min: 50, max: 200, step: 5, value: Math.round(scale * 100),
-      onInput: (v) => {
-        scale = v / 100;
-        scaleVal.textContent = v + "%";
-        previewWrap.style.setProperty("--ym-cfont-scale", String(scale));
-        // An already-APPLIED font updates live (same as the other sliders); a
-        // preview-only change stays local until Apply.
-        if (appliedFont && !pendingFont) commit({ customFontScale: scale });
-      },
-    });
-    const scaleWrap = h("div", { class: "ym-cfont-scale" },
-      h("span", { class: "ym-cfont-scale-label", text: "Preview size" }),
-      slider.el,
-      scaleVal
-    );
     const fileInput = h("input", { type: "file", accept: ".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2", class: "ym-cfont-file" });
-    controls.append(uploadBtn, scaleWrap, fileInput);
+    controls.append(uploadBtn, fileInput);
     const statusEl = h("div", { class: "ym-cfont-status" + (appliedFont ? " is-on" : "") });
     const paintStatus = () => {
       const isCustom = customMode || !!appliedFont || !!pendingFont;
@@ -1317,7 +1044,6 @@
       // Default mode hides the upload/size card entirely; it belongs to Custom.
       controls.classList.toggle("is-default", !isCustom);
       uploadBtn.textContent = appliedFont ? "Replace font" : "Upload font";
-      scaleWrap.classList.remove("is-dim");
     };
 
     const previewWrap = h("div", { class: "ym-cfont-preview hidden" });
@@ -1441,7 +1167,6 @@
       // font previews through --ym-sl-lyric-font — exactly what the lyrics use.
       if (family) previewWrap.style.setProperty("--ym-cfont-family", '"' + family + '"');
       else previewWrap.style.removeProperty("--ym-cfont-family");
-      previewWrap.style.setProperty("--ym-cfont-scale", String(scale));
       previewWrap.classList.remove("hidden");
       startLoop();
     };
@@ -1492,7 +1217,7 @@
       appliedFont = pendingFont;
       pendingFont = null;
       customMode = true;
-      commit({ customFont: appliedFont, customFontScale: scale });
+      commit({ customFont: appliedFont });
       paintStatus();
       showApplied();
       toast("Custom font applied");
@@ -1543,9 +1268,6 @@
       appliedFont = "";
       pendingFont = null;
       dropPreviewFace();
-      scale = 2;
-      slider.set(200);
-      scaleVal.textContent = "200%";
       previewWrap.classList.add("hidden");
       previewActions.classList.add("hidden");
       stopLoop();
@@ -1605,7 +1327,7 @@
      Discord bot token stays on the server — it is never in the extension.
      Nothing identifying is sent: add-on, version, what broke, and the words
      typed in the box. */
-  const REPORTS_URL = "https://aurora-community-api.mitsyonsp.workers.dev/v1/reports";
+  const REPORTS_URL = "https://api.aurora-lyrics.com/v1/reports";
   const REPORT_ERROR_TEXT = "Couldn't send. Check your connection and try again.";
   function reportRequestId() {
     try {
@@ -2240,7 +1962,7 @@
   }
 
   async function buildSettingsSection(ext) {
-    const list = visibleSettings(ext);
+    const list = (ext.settings || []).slice();
     if (!list.length) return null;
     let values = await getExtensionSettings(ext);
     const section = h("section", { class: "ym-detail-settings" });
@@ -2410,19 +2132,6 @@
         }));
         continue;
       }
-      if (setting.type === "order") {
-        // Reordering does NOT push to the extension immediately. Posting on every
-        // drag/arrow step would make the resolver re-run and refetch lyrics for the
-        // current track each time. We persist the choice now (so a reload keeps it)
-        // and stash it in pendingOrderPost; finishCloseDetail() flushes it once,
-        // after the panel is closed.
-        ensureGroup().appendChild(buildOrderControl(setting, () => values, (next) => {
-          values = Object.assign({}, values, { [setting.key]: next });
-          saveExtensionSettings(ext.id, values);
-          pendingOrderPost = { id: ext.id, values };
-        }));
-        continue;
-      }
       const isText = setting.type === "text";
       const isToggle = setting.type === "toggle";
       const isSelect = setting.type === "select";
@@ -2535,7 +2244,7 @@
     reset.addEventListener("click", () => {
       // The font lives outside the catalog, so getExtensionDefaults() has no key
       // for it. Clear it explicitly or "reset" would leave a stale face applied.
-      values = Object.assign(getExtensionDefaults(ext), { customFont: "", customFontScale: 2 });
+      values = Object.assign(getExtensionDefaults(ext), { customFont: "" });
       if (fontCtl) fontCtl.reset();
       controls.forEach(({ input, valueEl, setting, syncRangeFill, syncVisible, syncDisabled }) => {
         if (setting.type === "toggle") input.checked = Boolean(values[setting.key]);
@@ -2548,14 +2257,8 @@
         if (syncVisible) syncVisible();
         if (syncDisabled) syncDisabled();
       });
-      // Order lists are not in `controls` (they have no input element), so they
-      // rebuild themselves from the restored values.
-      orderRepaints.forEach((repaint) => repaint());
       postExtensionSettings(ext.id, values);
       saveExtensionSettings(ext.id, values);
-      // Reset is a single deliberate apply, so it does not need deferral — clear
-      // any stale pending post so closeDetail() does not re-fire it.
-      pendingOrderPost = null;
       toast("Settings reset");
     });
     section.appendChild(reset);
@@ -3196,13 +2899,17 @@
   const mkTint = (hex, alpha) => hex + alpha;
   // The provider marks the lyrics panel can credit, shown together on the
   // Aurora Lyrics detail page in the add-ons panel.
+  // Ordered by OWNERSHIP of the render: Aurora's own community marks come first,
+  // then the Spicy engine, then the two external sources it falls back to. Apple
+  // Music is deliberately absent - it is not a source, it is a LOOK, and it is
+  // drawn tucked behind Spicy Lyrics by mkProviderStrip().
   const MK_PROVIDERS = [
-    ["Apple Music", "provider-apple-music.png"],
-    ["Unison", "provider-unison.svg"],
-    ["Spicy Lyrics", "provider-spicy-lyrics.png"],
     ["Aurora Community", "provider-aurora.png"],
+    ["Spicy Lyrics", "provider-spicy-lyrics.png"],
+    ["Unison", "provider-unison.svg"],
     ["LRCLIB", "provider-lrclib.png"],
   ];
+  const AURORA_SITE_URL = "https://aurora-lyrics.com";
   const MK_PLUS = "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z";
   const MK_CAT_ORDER = { Themes: 0, Extensions: 1, Snippets: 2 };
 
@@ -3677,26 +3384,46 @@
   }
 
 
+  function mkProviderMark(label, file, extraClass) {
+    let src = "";
+    try { src = chrome.runtime.getURL("src/extensions/" + file); } catch (_) { return null; }
+    const mark = h("img", {
+      class: "ym-mk-provider-mark" + (extraClass ? " " + extraClass : ""),
+      src,
+      alt: label,
+      title: label,
+      width: "22",
+      height: "22",
+      loading: "lazy",
+      decoding: "async",
+    });
+    mark.addEventListener("error", () => { try { mark.remove(); } catch (e) {} });
+    return mark;
+  }
+
   function mkProviderStrip() {
     const row = h("div", { class: "ym-mk-providers" });
     row.appendChild(h("span", { class: "ym-mk-providers-label", text: "Lyrics from" }));
     const marks = h("div", { class: "ym-mk-provider-marks" });
-    MK_PROVIDERS.forEach(([label, file]) => {
-      let src = "";
-      try { src = chrome.runtime.getURL("src/extensions/" + file); } catch (_) { return; }
-      const mark = h("img", {
-        class: "ym-mk-provider-mark",
-        src,
-        alt: label,
-        title: label,
-        width: "22",
-        height: "22",
-        loading: "lazy",
-        decoding: "async",
-      });
-      mark.addEventListener("error", () => { try { mark.remove(); } catch (e) {} });
+    for (const [label, file] of MK_PROVIDERS) {
+      const mark = mkProviderMark(label, file);
+      if (!mark) continue;
+      if (label === "Spicy Lyrics") {
+        // Apple Music hides BEHIND the Spicy mark and slides out to its right on
+        // hover. Spicy is the engine that actually draws the words; Apple Music
+        // is the look it can imitate, so the pair reads as one unit instead of
+        // as two competing sources. The stack owns the animation (see
+        // .ym-mk-provider-stack in styles.css): it widens, and the Apple mark
+        // travels out to fill the new space, so nothing after it jumps.
+        const stack = h("div", { class: "ym-mk-provider-stack" });
+        const apple = mkProviderMark("Apple Music", "provider-apple-music.png", "ym-mk-provider-behind");
+        if (apple) stack.appendChild(apple);
+        stack.appendChild(mark);
+        marks.appendChild(stack);
+        continue;
+      }
       marks.appendChild(mark);
-    });
+    }
     row.appendChild(marks);
     return row;
   }
@@ -4494,6 +4221,9 @@
   // The class only hands the seek knob over to the progress painter below; the
   // animation itself is the rAF loop that runs while the switch is on.
   const YT_SMOOTHPROGRESS_CLASS = "ym-yt-smooth-progress";
+  // The 2026 mini-player bar is the only surface that fills play/pause with a
+  // tonal circle; this class takes that surface away while the switch is off.
+  const YT_FLATPLAY_CLASS = "ym-yt-flat-play";
   const YT_SCALE_MIN = 0.85;
   const YT_SCALE_MAX = 1.2;
   // The Apple Music look is the shipped default, so every switch it owns is ON
@@ -4530,6 +4260,9 @@
     // The custom set ships on: it is the look the Apple Music card is for
 
     customIcons: true,
+    // Off: the circle is the one filled transport button on the new bar, and
+    // the theme reads cleaner with the play control matching its neighbours.
+    playCircle: false,
     dock: true,
     glassChrome: false,
     noDividers: true,
@@ -4629,6 +4362,7 @@
     root.classList.toggle(YT_CUSTOMICONS_CLASS, customIcons);
     if (customIcons) ytStartPlayerIcons();
     else ytStopPlayerIcons();
+    root.classList.toggle(YT_FLATPLAY_CLASS, ytPrefs.playCircle !== true);
     root.classList.toggle(YT_DOCK_CLASS, ytPrefs.dock === true);
     root.classList.toggle(YT_GLASSCHROME_CLASS, ytPrefs.glassChrome === true);
     root.classList.toggle(YT_NODIVIDERS_CLASS, ytPrefs.noDividers === true);
@@ -5231,6 +4965,15 @@
       applyYtPrefs();
       saveYtPrefs();
     }));
+    // Only the 2026 bar fills play/pause with a circle; the old bar has no such
+    // surface, so the switch is only offered where it can change something.
+    if (document.querySelector("ytmusic-miniplayer")) {
+      sec.appendChild(appleToggleRow("ytPlayCircle", "Circle behind play/pause", ytPrefs.playCircle, (on) => {
+        ytPrefs.playCircle = on;
+        applyYtPrefs();
+        saveYtPrefs();
+      }));
+    }
     // The 2026 mini-player bar ships this arrangement natively — song info on
     // the left, transport centred — so there is nothing left for the switch to
     // change there. Dim it instead of letting it look broken, and keep it live
@@ -5864,6 +5607,9 @@
     close.id = "ym-close";
 
     // The two places that leave the panel sit on the left in their own colours.
+    // The site is NOT one of them: it already has a named button in the right
+    // cluster, and a second icon-sized entry point next to Discord just read as
+    // a duplicate.
     const DISCORD_LABEL = "Join the discord server!";
     const discord = h("a", {
       class: "ym-mk-brand ym-mk-brand-discord",
@@ -5884,6 +5630,18 @@
     // so it must not read as another add-on to install.
     // Feedback is general (not tied to an add-on): every entry point opens the
     // same short Discord callout.
+    // The site as a named destination, not just the icon in the corner: this is
+    // the row where a user looks for "where do I go to read about this thing".
+    const siteLinkBtn = h("a", {
+      class: "ym-mk-chbtn ym-mk-sitebtn",
+      href: AURORA_SITE_URL,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: "Open the Aurora Lyrics website",
+      "aria-label": "Open the Aurora Lyrics website",
+    }, svgIcon("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2c1.4 0 2.9 1.9 3.6 5H8.4C9.1 5.9 10.6 4 12 4zM4.3 9h3.3c-.1 1-.2 2-.2 3s.1 2 .2 3H4.3a8 8 0 0 1 0-6zm.9 8h3.1c.3 1.6.8 3 1.4 4A8 8 0 0 1 5.2 17zm3.1-8H5.2a8 8 0 0 1 4.5-4c-.6 1-1.1 2.4-1.4 4zM12 20c-1.4 0-2.9-1.9-3.6-5h7.2c-.7 3.1-2.2 5-3.6 5zm3.7-7H8.3c-.1-1-.2-2-.2-3s.1-2 .2-3h7.4c.1 1 .2 2 .2 3s-.1 2-.2 3zm.4 4c.6-1 1.1-2.4 1.4-4h3.1a8 8 0 0 1-4.5 4zm1.9-6c.1-1 .2-2 .2-3s-.1-2-.2-3h3.3a8 8 0 0 1 0 6h-3.3z"),
+      h("span", { text: "Website" }));
+
     const feedbackBtn = h("button", {
       class: "ym-mk-chbtn",
       type: "button",
@@ -5918,7 +5676,7 @@
 
     const header = h("div", { class: "ym-head ym-mk-head" },
       h("div", { class: "ym-mk-hleft" }, discord, ytBtn),
-      h("div", { class: "ym-mk-hright" }, feedbackBtn, changelogBtn, settingsBtn, h("span", { class: "ym-mk-seam" }), close)
+      h("div", { class: "ym-mk-hright" }, siteLinkBtn, feedbackBtn, changelogBtn, settingsBtn, h("span", { class: "ym-mk-seam" }), close)
     );
 
     const tabs = h("div", { class: "ym-mk-tabs" });
@@ -6109,10 +5867,8 @@
     const wrap = h("div", { class: "ym-detail", id: "ym-detail" }, head, desc);
     if (ghWrap) wrap.appendChild(ghWrap);
     wrap.appendChild(action);
-    // buildSettingsSection decides for itself what is visible (see
-    // visibleSettings) and returns null when nothing is, so this only has to ask
-    // whether the extension HAS settings at all. Nothing replaces them for a
-    // normal user: no placeholder, no "settings are hidden" note.
+    // buildSettingsSection returns null when there is nothing to render, so this
+    // only has to ask whether the extension HAS settings at all.
     if (installed && ext.settings && ext.settings.length) {
       const settings = await buildSettingsSection(ext);
       if (settings) wrap.appendChild(settings);
@@ -6300,14 +6056,6 @@
   }
 
   function finishCloseDetail() {
-    // Flush any deferred source-order change: the user reordered lyrics sources
-    // and is now closing the panel, so push the final order to the extension once
-    // and let it re-resolve the current track. Cleared so this never double-fires
-
-    if (pendingOrderPost) {
-      postExtensionSettings(pendingOrderPost.id, pendingOrderPost.values);
-      pendingOrderPost = null;
-    }
     cancelSheetAnims();
     // Hand the time back to the list loop so it resumes where the sheet left off.
     const sv = sheetPoster && sheetPoster.querySelector("video");

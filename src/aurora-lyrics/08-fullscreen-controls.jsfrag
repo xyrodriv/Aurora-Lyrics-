@@ -159,10 +159,13 @@
 
   function refreshFullscreenPlayerState() {
     if (!fsPlayerPlayButton) return;
+    refreshFsRatingState();
+    if (fsLayoutMode === "hits") {
+      syncFsHitsLive();
+      return;
+    }
     syncFullscreenSeekControl();
-    if (!fsPlayerPlayButton) return;
     syncFullscreenVolumeControl();
-    if (!fsPlayerPlayButton) return;
     const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
       ? window.YTMod.player.isPaused()
       : null;
@@ -173,10 +176,6 @@
       fsSetPlayMorph(fsPlayerPlayButton, playState);
     }
     syncFullscreenModeButtons();
-    refreshFsRatingState();
-    // Mirrors play state and our rating onto the Hits header. Cheap: it only
-    // rewrites a glyph/label when the state actually flips.
-    syncFsHitsLive();
     // NOTE: the edge Like / Dislike buttons are no longer
     // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
     // so there is nothing to chase; re-pinning was itself a source of the
@@ -230,11 +229,14 @@
   function syncFullscreenModeButtons() {
     if (fsPlayerShuffleButton) {
       const on = readPlayerToggle("shuffle") === "on";
-      fsPlayerShuffleButton.classList.toggle("active", on);
-      fsPlayerShuffleButton.setAttribute("aria-pressed", on ? "true" : "false");
+      if (fsPlayerShuffleButton.getAttribute("aria-pressed") !== String(on)) {
+        fsPlayerShuffleButton.classList.toggle("active", on);
+        fsPlayerShuffleButton.setAttribute("aria-pressed", String(on));
+      }
     }
     if (!fsPlayerRepeatButton) return;
     const mode = readPlayerToggle("repeat") || "off";
+    if (fsPlayerRepeatButton.dataset.repeatMode === mode) return;
     fsPlayerRepeatButton.classList.toggle("active", mode !== "off");
     fsPlayerRepeatButton.setAttribute("aria-pressed", mode !== "off" ? "true" : "false");
     fsPlayerRepeatButton.dataset.repeatMode = mode;
@@ -1109,7 +1111,7 @@
     if (total) {
       const max = String(total);
       if (fsHits.seek.max !== max) fsHits.seek.max = max;
-      fsHits.seekTotal.textContent = fsHitsClock(total);
+      setFsClockText(fsHits.seekTotal, fsHitsClock(total));
     }
     const driving = fsHits.seekDrag ||
       performance.now() - (fsHits.seekAt || 0) < 1200;
@@ -1117,7 +1119,7 @@
       fsHits.seek.value = String(clamp(position, 0, total || position));
       const percent = total ? clamp(position / total * 100, 0, 100) : 0;
       fsHits.seek.style.setProperty("--slider-fill", percent + "%");
-      fsHits.seekCurrent.textContent = fsHitsClock(position);
+      setFsClockText(fsHits.seekCurrent, fsHitsClock(position));
     }
   }
 
@@ -1153,7 +1155,7 @@
   }
 
   function syncFsHitsLive() {
-    if (!fsHits) return;
+    if (!fsHits || fsLayoutMode !== "hits") return;
     const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
       ? window.YTMod.player.isPaused()
       : null;
@@ -1655,7 +1657,6 @@
     // resized is REMOVED. It fired repeatedly while the pane
     // animated its width, which slid the buttons along with it — one of the
     // clearest "controls move a lot" symptoms. Positions are static now.
-    refreshFullscreenPlayerState();
     fsPlayerStateTimer = window.setInterval(refreshFullscreenPlayerState, 500);
     // Wrapped, not passed by reference: a listener receives the MouseEvent as
     // its first argument, and exitFullscreenMode() reads a truthy `immediate`

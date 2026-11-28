@@ -47,11 +47,6 @@ const AVAILABLE = [
       // Grain in Kawarp's final output pass. 0 turns it off; 0.1 is the shader's
       // maximum. 0.05 is the value the backdrop used before it became adjustable.
       { key: "dithering", label: "Dithering", min: 0, max: 0.1, step: 0.01, default: 0.02, display: "decimal" },
-      // Music videos don't use Kawarp, so they get their own blurred backdrop
-      // (drawn in aurora-lyrics.js). This slider is SEPARATE from "Brightness"
-      // above (which drives Kawarp) and controls that MV backdrop's brightness.
-      // dev-only. Consumed cross-add-on by Aurora Lyrics.
-      { key: "backdropBrightness", label: "Music video backdrop brightness", min: 0, max: 2.0, step: 0.05, default: 1.15, display: "decimal", dev: true },
       // Music videos already always use the Kawarp backdrop,
       // so the old "Prefer Aurora Bloom for music videos" toggle was
       // redundant and has been removed.
@@ -100,9 +95,6 @@ const AVAILABLE = [
     github: "https://github.com/xyrodriv/Aurora-Lyrics-",
     jsUrl: chrome.runtime.getURL("src/extensions/aurora-lyrics.js"),
     settings: [
-      // Order is the reading order of the page. Everything WITHOUT `dev: true`
-      // shows to everyone; everything with it is hidden until the 6-tap gesture
-      // has been used — see visibleSettings(). Keep the non-dev entries first.
       // Lyric size ceiling is 600%. Default back to 130% —
         // 145% read too big; 130% is the intended look.
       { key: "size", label: "Lyric size", min: 0.75, max: 6.0, step: 0.05, default: 1.30, display: "percent" },
@@ -122,15 +114,6 @@ const AVAILABLE = [
       // while the fullscreen view is up. Off by default — the native behaviour
       // is unchanged until it is switched on.
       { key: "fullscreenInPage", label: "Fullscreen stays inside the tab", type: "toggle", default: false },
-      // Joins each word into one whole-word fill — no per-syllable/letter karaoke
-      // stepping, so a word lights up as a single unit. The Spicy Lyrics
-      // "whole word" toggle.
-      { key: "joinSyllables", label: "Join syllables into words", type: "toggle", default: false },
-      // Nested under the toggle above. The whole-word join
-      // already covered the background-vocal lines, so this exposes that
-      // behaviour as a choice instead of hard-coding it. Rendered as an
-      // indented child row that only exists while the parent is ON.
-      { key: "joinBgSyllables", label: "Also join background lines", type: "toggle", default: true, childOf: "joinSyllables" },
       // Renderer: WHICH renderer draws WHICH kind of track. Each row is a named
       // choice rather than a boolean, so the order is explicit: Spicy Lyrics
       // first, Apple Music second, Better Lyrics third. Existing installs are
@@ -202,13 +185,6 @@ const AVAILABLE = [
       // It changes YouTube rather than the lyrics, so it now sits on the panel's
       // own YouTube page (see YT_PREFS_KEY below) where it survives uninstalling
       // this add-on.
-      // ---- developer mode only ------------------------------------------
-      { type: "header", label: "TTML settings" },
-      { key: "bgOpacity", label: "Background vocals", min: 0.15, max: 1.0, step: 0.05, default: 1.0, display: "percent", dev: true },
-      { key: "animation", label: "Animation intensity", min: 0, max: 1.25, step: 0.05, default: 1.0, display: "percent", dev: true },
-      { key: "syllableAnimation", label: "Syllable animation intensity", min: 0, max: 1.5, step: 0.05, default: 1.0, display: "percent", dev: true },
-      { key: "verticalAnimation", label: "Vertical animation intensity", min: 0, max: 3, step: 0.05, default: 1.25, display: "percent", dev: true },
-      { key: "adaptiveSpacing", label: "Adaptive word spacing", type: "toggle", default: true, dev: true },
       // NOTE: the MV blurred-backdrop brightness slider lives in AURORA BLOOM
       // (ytmod-dynamic), not here — that is where the backdrop controls live.
       // Aurora Lyrics reads it cross-add-on (see handleHostMessage).

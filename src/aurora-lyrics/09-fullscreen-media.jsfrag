@@ -14,14 +14,11 @@
     if (!fsKawarpCanvas || !fsOverlay) return;
     const rect = fsOverlay.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    // Kawarp is a multi-pass blur that ends up stretched over the whole overlay,
-    // so a full-resolution backing store buys nothing visible - but it does cost
-    // a full-screen canvas upload to the compositor every single frame, which is
-    // what made fullscreen stutter on 4K music videos. 0.75x keeps the blur
-    // indistinguishable and hands the compositor a much smaller texture.
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5) * 0.75;
-    const width = Math.max(1, Math.round(rect.width * dpr));
-    const height = Math.max(1, Math.round(rect.height * dpr));
+    // Match Bloom's half-resolution warp and output targets. CSS scales the
+    // soft backdrop to the viewport independently of the lyrics and media.
+    const scale = Math.min(window.devicePixelRatio || 1, 1.5) * 0.5;
+    const width = Math.max(1, Math.round(rect.width * scale));
+    const height = Math.max(1, Math.round(rect.height * scale));
     if (fsKawarpCanvas.width === width && fsKawarpCanvas.height === height) return;
     fsKawarpCanvas.width = width;
     fsKawarpCanvas.height = height;
@@ -45,14 +42,6 @@
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
   }
 
-  /* ---- Bloom's settings, borrowed for the fullscreen backdrop -------------
-     This is the SAME Kawarp the Aurora Bloom theme runs page-wide, so it has to
-     run with the same numbers. It used to be constructed with the hard-coded
-     FS_KAWARP_OPTIONS (saturation 1.5, no brightness/contrast at all), which
-     made fullscreen read flat and dull next to the page the user had tuned
-. Bloom publishes its live settings on
-     window.__ymAuroraDynamic.getSettings() for exactly this kind of reuse; the
-     hard-coded block stays only as the value before that lands. */
   function bloomSettings() {
     const dyn = window.__ymAuroraDynamic;
     if (!dyn || typeof dyn.getSettings !== "function") return null;
@@ -63,73 +52,45 @@
     if (!Number.isFinite(n)) return fallback;
     return Math.min(hi, Math.max(lo, n));
   }
-  function fullscreenKawarpOptions() {
-    const opts = Object.assign({}, FS_KAWARP_OPTIONS);
-    const s = bloomSettings();
-    if (!s) return opts;
-    opts.saturation = clampOption(s.saturation, 0.5, 2.5, opts.saturation);
-    opts.warpIntensity = clampOption(s.warpIntensity, 0.2, 1, opts.warpIntensity);
-    opts.blurPasses = Math.round(clampOption(s.blurPasses, 2, 8, opts.blurPasses));
-    return opts;
+  function fullscreenKawarpOptions(changes) {
+    const defaults = FS_KAWARP_OPTIONS;
+    const s = Object.assign({}, bloomSettings(), changes);
+    const saturation = clampOption(s.saturation, 0.5, 2.5, defaults.saturation);
+    const warp = clampOption(s.warpIntensity, 0.2, 1, defaults.warpIntensity);
+    // Bloom grades the image in Kawarp's output shader, in the same pass
+    // that paints the canvas. A CSS filter adds a viewport-sized composite.
+    return {
+      saturation,
+      outputSaturation: saturation,
+      brightness: clampOption(s.brightness, 0.5, 1.2, defaults.brightness),
+      contrast: clampOption(s.contrast, 0.6, 1.6, defaults.contrast),
+      dithering: clampOption(s.dithering, 0, 0.1, defaults.dithering),
+      warpIntensity: fsKawarpSoftWarp ? Math.min(warp, FS_KAWARP_VIDEO_WARP) : warp,
+      blurPasses: Math.round(clampOption(s.blurPasses, 2, 8, defaults.blurPasses)),
+    };
   }
-  // dynamic.js splits the look in two: the shader gets saturation, warp and
-  // blur passes, and the canvas carries saturate/brightness/contrast as a CSS
-  // filter on top. Without the filter half, fullscreen came out dimmer and
-  // less saturated than the page even at the same slider values.
-  function fullscreenKawarpFilter() {
-    const s = bloomSettings();
-    if (!s) return "";
-    return "saturate(" + clampOption(s.saturation, 0.5, 2.5, 1.2) +
-      ") brightness(" + clampOption(s.brightness, 0.5, 1.2, 0.60) +
-      ") contrast(" + clampOption(s.contrast, 0.6, 1.6, 1) + ")";
-  }
-  function applyFullscreenKawarpLook() {
-    if (fsKawarpCanvas) {
-      const filter = fullscreenKawarpFilter();
-      if (filter) fsKawarpCanvas.style.filter = filter;
-      else fsKawarpCanvas.style.removeProperty("filter");
-    }
+  function applyFullscreenKawarpLook(changes) {
     if (!fsKawarp) return;
-    const opts = fullscreenKawarpOptions();
-    try {
-      fsKawarp.setOptions({
-        saturation: opts.saturation,
-        warpIntensity: fsKawarpSoftWarp
-          ? Math.min(opts.warpIntensity, FS_KAWARP_VIDEO_WARP)
-          : opts.warpIntensity,
-        blurPasses: opts.blurPasses,
-      });
-    } catch (_) {}
+    try { fsKawarp.setOptions(fullscreenKawarpOptions(changes)); } catch (_) {}
   }
 
   /* Cross-add-on bridge for the standalone Animated Artwork add-on. That add-on
      owns the artwork <video> (inside a closed shadow root), so it hands the
      element over by reference and Kawarp samples it exactly like a music video.
      The perf gate lives here: video sampling stays an Ultra-only feature. */
-  window.__ymAuroraKawarp = {
-    adopt(video) {
-      if (!fsActive || !fsKawarp || !fsKawarpActive || !video) return false;
-      if (!videoSamplingAllowed()) return false;
-      if (fsKawarpVideoEl === video) return true;
-      try {
-        const job = fsKawarp.loadVideo(video, {
-          sampleWidth: 72,
-          sampleHeight: 128,
-          smoothing: 120,
-          frameRate: 30,
-        });
-        const done = () => {
-          fsKawarpVideoEl = video;
-          fsKawarpArtUrl = "";
-        };
-        if (job && typeof job.then === "function") job.then(done).catch(() => {});
-        else done();
-        return true;
-      } catch (_) {
-        return false;
-      }
-    },
-  };
+  window.__ymAuroraKawarp = { adopt: syncFullscreenKawarpVideo };
+
+  function loadFullscreenKawarpVideo(video) {
+    fsKawarp.loadVideo(video, {
+      sampleWidth: 72,
+      sampleHeight: 128,
+      smoothing: 120,
+      frameRate: 30,
+    });
+    fsKawarp.setMaxFps(kawarpFpsForBackdrop(true));
+    fsKawarpVideoEl = video;
+    fsKawarpArtUrl = "";
+  }
 
   async function startFullscreenKawarp(artUrl, videoEl) {
     if (!fsOverlay) return false;
@@ -168,44 +129,29 @@
       const Kawarp = await getKawarpConstructor();
       if (seq !== fsKawarpSeq || !fsKawarpCanvas || !fsOverlay) return false;
       sizeFullscreenKawarp();
-      fsKawarp = new Kawarp(fsKawarpCanvas, fullscreenKawarpOptions());
-      applyFullscreenKawarpLook();
+      fsKawarp = new Kawarp(fsKawarpCanvas, { ...FS_KAWARP_OPTIONS, ...fullscreenKawarpOptions() });
       if (videoEl) {
         // Music videos: feed the LIVE <video> so the backdrop reacts to the
         // picture instead of a heavily blurred + dimmed copy of it. Kawarp samples a small colour map, so this is far
         // cheaper than the old full-viewport canvas blur.
-        await fsKawarp.loadVideo(videoEl, {
-          sampleWidth: 72,
-          sampleHeight: 128,
-          smoothing: 120,
-          frameRate: 30,
-        });
-        fsKawarpVideoEl = videoEl;
-        fsKawarpArtUrl = "";
+        loadFullscreenKawarpVideo(videoEl);
       } else if (artUrl) {
         await fsKawarp.loadImage(artUrl);
-        fsKawarpArtUrl = artUrl;
-        fsKawarpVideoEl = null;
+        if (seq !== fsKawarpSeq) return false;
+        // Animated artwork may have taken over while its poster was loading.
+        if (!fsKawarpVideoEl) fsKawarpArtUrl = artUrl;
       }
-      if (seq !== fsKawarpSeq) return false;
       fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
       fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl));
       fsKawarp.start();
       fsKawarpCanvas.classList.add("ready");
       return true;
     } catch (error) {
+      if (seq !== fsKawarpSeq) return false;
       // Any failure (module load, WebGL context, image) falls back to the
       // static blurred cover by dropping the canvas and the hiding class.
       alWarn("Kawarp backdrop failed:", error);
-      if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
-      if (fsKawarp) { try { fsKawarp.dispose(); } catch (_) {} }
-      fsKawarp = null;
-      if (fsKawarpCanvas && fsKawarpCanvas.parentElement) {
-        fsKawarpCanvas.parentElement.removeChild(fsKawarpCanvas);
-      }
-      fsKawarpCanvas = null;
-      fsKawarpActive = false;
-      fsKawarpVideoEl = null;
+      stopFullscreenKawarp();
       return false;
     }
   }
@@ -213,18 +159,12 @@
   // Swap the backdrop source of an ALREADY running Kawarp (no restart: a second
   // canvas would stack and the older one would paint over the new source).
   function syncFullscreenKawarpVideo(videoEl) {
-    if (!videoSamplingAllowed()) return;
-    if (!fsKawarpActive || !fsKawarp || !videoEl || videoEl === fsKawarpVideoEl) return;
-    fsKawarpVideoEl = videoEl;
-    fsKawarpArtUrl = "";
+    if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
+    if (videoEl === fsKawarpVideoEl) return true;
     try {
-      fsKawarp.loadVideo(videoEl, {
-        sampleWidth: 72,
-        sampleHeight: 128,
-        smoothing: 120,
-        frameRate: 30,
-      });
-    } catch (_) {}
+      loadFullscreenKawarpVideo(videoEl);
+      return true;
+    } catch (_) { return false; }
   }
 
   function syncFullscreenKawarpArt(artUrl) {
@@ -291,7 +231,7 @@
       return;
     }
     // No video element: fall back to the artwork-backed backdrop.
-    const wantKawarp = !!currentSettings.preferKawarpAlways || FS_STATIC_VIDEO_RE.test(raw);
+    const wantKawarp = FS_STATIC_VIDEO_RE.test(raw);
     const key = (wantKawarp ? "kawarp|" : "canvas|") + raw;
     if (key === fsStaticVideoKey) return;
     fsStaticVideoKey = key;

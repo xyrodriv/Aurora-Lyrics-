@@ -261,7 +261,6 @@
   }
 
   function applyAdaptiveSpacing(activeIndex, force) {
-    if (!currentSettings.adaptiveSpacing) return;
     // Apple Music style lyrics skips the shrink pass entirely: its words rest at
     // a static 0.95 scale, and this pass's inward pull read as "some rows are
     // shifted to the right" on wrapped word-by-word lines. The
@@ -593,7 +592,8 @@
     if (
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
-      !braccatoOwnsTrack()
+      !braccatoOwnsTrack() &&
+      !spicyLiveIsActive()
     ) {
       restartPlayheadScroll(lyricPositionMs);
     }
@@ -608,7 +608,7 @@
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
     }
-    if (!braccatoOwnsTrack()) applyLyricCulling(activeIndex);
+    if (!braccatoOwnsTrack() && !spicyLiveIsActive()) applyLyricCulling(activeIndex);
     // Better Lyrics owns its whole timeline, scroll and word animation. The
     // built-in model above is kept in step only for Aurora's shared surfaces
     // (fullscreen dimming, active-line bus, jump-to-current), so stop here and
@@ -623,6 +623,13 @@
     // The shared surfaces above—active-line publication and fullscreen dimming—
     // are already up to date by this point.
     if (typeof rendererOwner !== "undefined" && rendererOwner === "amll") return;
+    // The real Spicy renderer consumes this same playhead in its own iframe. The
+    // shared active-line and fullscreen state above are already up to date, and
+    // the stock line DOM stays parked instead of doing parallel work.
+    if (spicyLiveIsActive()) {
+      spicyLiveSync(lyricPositionMs);
+      return;
+    }
     // Evaluated once per frame, not inside the line loop: the depth pass below
     // writes different values in Low mode, and a mode switch has to repaint the
     // whole stack now rather than at the next line boundary.
@@ -718,8 +725,7 @@
         // this loop measures against the offset-adjusted clock
         // (lyricPositionMs = positionMs - offset), so using the raw position
         // here made the dots bounce out and vanish at a time that ignored the
-        // sync offset - early or late by exactly the offset, while the pause
-        // itself was still running.
+        // sync offset - early or late by exactly the offset.
         const nearEnd = lyricPositionMs > line.EndTime - PRE_HIDDEN_DOT_LINE_MS;
         const playing = lineState === "Active" && !nearEnd;
         line.HTMLElement.classList.toggle("playing", playing);
@@ -851,59 +857,8 @@
 
   function tick() {
     raf = requestAnimationFrame(tick);
-    tickBody();
-  }
-
-  // Fullscreen runs on a fixed grid derived from the display, not on every
-  // vsync. On a 170 Hz panel every frame's work lands on a different vsync
-  // boundary, so updates alternate between 2- and 3-vsync frames and the
-  // average stays ~55 fps while the rhythm visibly judders. The grid is the
-  // largest exact divisor of the refresh that is still <= 90 Hz (170 -> 85,
-  // 144 -> 72, 120 -> 60, 60 -> 60): a rate that divides the refresh evenly is
-  // the point, because then every update lands on the same slot and there is no
-  // cadence change left to see. The docked panel keeps the uncapped loop.
-  const FS_TARGET_MAX_HZ = 90;
-  let fsRefreshHz = 0;
-  let fsRefreshSamples = 0;
-  let fsLastRafAt = 0;
-  let fsGridMs = 0;
-  let fsNextFrameAt = 0;
-
-  function fsCadenceAllowsFrame(now) {
-    if (fsLastRafAt) {
-      const delta = now - fsLastRafAt;
-      if (delta > 2 && delta < 40) {
-        const hz = 1000 / delta;
-        fsRefreshHz = fsRefreshHz ? fsRefreshHz * 0.85 + hz * 0.15 : hz;
-        fsRefreshSamples++;
-      }
-    }
-    fsLastRafAt = now;
-    // Measure first, cap second: until the panel is known the loop runs free.
-    if (!fsGridMs && fsRefreshSamples >= 12) {
-      const divisor = Math.max(1, Math.ceil(fsRefreshHz / FS_TARGET_MAX_HZ));
-      fsGridMs = 1000 / (fsRefreshHz / divisor);
-    }
-    if (!fsGridMs) return true;
-    if (now < fsNextFrameAt) return false;
-    fsNextFrameAt += fsGridMs;
-    // Fell a whole grid behind (tab switch, GC pause): resync instead of
-    // firing a burst of catch-up frames.
-    if (fsNextFrameAt < now) fsNextFrameAt = now + fsGridMs;
-    return true;
-  }
-
-  function tickBody() {
-    // Before any early return, so an in-flight glide always lands.
+    // Keep the scroll and karaoke on the same delivered frame in both views.
     stepScrollGlide();
-    if (fsActive) {
-      if (!fsCadenceAllowsFrame(performance.now())) return;
-    } else {
-      fsNextFrameAt = 0;
-      fsGridMs = 0;
-      fsLastRafAt = 0;
-      fsRefreshSamples = 0;
-    }
     if (!window.YTMod || !window.YTMod.player) return;
     const position = window.YTMod.player.getPositionMs();
     // Remember when the position was READ, not when it reached the engine.
@@ -995,6 +950,7 @@
   }
 
   function recordCommunitySyncView() {
+    if (editorPreviewDraft) return;
     if (!currentCommunityUploadId || currentCommunityUploadTest) return;
     if (!currentTrackKey) return;
     const player = window.YTMod && window.YTMod.player;
@@ -1029,11 +985,11 @@
       window.YTMod.player.refreshMedia();
     }
     refreshVideoOffsetControl();
-    refreshPausePickButtonState();
     syncMvSyncNotice();
     adBreakSync();
     recordCommunitySyncView();
     syncTrackLyrics();
+    maybePrefetchNextTrackLyrics();
   }
   function startHousekeeping() {
     if (!housekeepingTimer) {

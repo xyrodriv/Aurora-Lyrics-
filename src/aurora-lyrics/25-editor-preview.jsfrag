@@ -1,0 +1,58 @@
+  let editorPreviewDraft = null;
+
+  function beginDraftPreview(videoId, xml) {
+    const track = getCurrentTrack();
+    if (!panelEl || fsActive || editorPreviewDraft || !track || track.videoId !== videoId ||
+        typeof xml !== "string" || xml.length > 2000000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) return false;
+    const parsed = parseTTML(xml);
+    if (!parsed.length) return false;
+    if (externalHostActive) setExternalHost(null, true);
+    mountTab();
+    if (!tabEl?.isConnected || !document.getElementById("tab-renderer")?.contains(panelEl)) return false;
+
+    const trackKey = getTrackKey(track);
+    editorPreviewDraft = {
+      videoId, trackKey,
+      original: currentTrackKey === trackKey && !lyricsSkeletonShown &&
+        (modelLines.length || braccatoOwnsTrack()) ? lastRendererContent : null,
+      wasTTML: currentLyricsIsTTML,
+      wasStatic: staticLyricsActive,
+      warning: currentWordSyncQualityWarning,
+    };
+    activeTrackAbort?.abort();
+    activeTrackAbort = null;
+    ++trackRequestSeq;
+    currentLyricsIsTTML = true;
+    staticLyricsActive = false;
+    currentWordSyncQualityWarning = false;
+    panelEl.classList.add("ym-sl-editor-draft");
+    try {
+      applyParsedLyrics(parsed);
+      if (!lyricsTabSelected()) tabEl.click();
+      setPanel(true);
+      return true;
+    } catch (error) {
+      endDraftPreview(videoId);
+      throw error;
+    }
+  }
+
+  function endDraftPreview(videoId, restore = true) {
+    const draft = editorPreviewDraft;
+    if (!draft || draft.videoId !== videoId) return;
+    editorPreviewDraft = null;
+    panelEl?.classList.remove("ym-sl-editor-draft");
+    currentLyricsIsTTML = draft.wasTTML;
+    staticLyricsActive = draft.wasStatic;
+    currentWordSyncQualityWarning = draft.warning;
+    if (!restore) return;
+
+    const track = getCurrentTrack();
+    if (track?.videoId === videoId && getTrackKey(track) === draft.trackKey && draft.original) {
+      applySyllableContent(draft.original);
+    } else {
+      currentTrackKey = "";
+      syncTrackLyrics();
+    }
+  }
+

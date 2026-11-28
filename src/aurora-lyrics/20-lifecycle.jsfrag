@@ -6,58 +6,19 @@
   // to every ytmod-ext message.
   let messageListenerAttached = false;
 
-  // Re-run the resolver for whatever track is playing right now. syncTrackLyrics()
-  // early-returns when the key is unchanged, so we clear currentTrackKey first to
-  // force it past that guard. Used when the lyrics SOURCE ORDER changes: the cached
-  // result came from the old priority, so we want a fresh resolve under the new one
-  function reresolveCurrentTrackLyrics() {
-    const track = getCurrentTrack();
-    if (!track) return;
-    const key = getTrackKey(track);
-    if (!key) return;
-    currentTrackKey = "";
-    try { syncTrackLyrics(true); } catch (e) {
-      alWarn("re-resolve after source-order change failed:", e);
-    }
-  }
-
   function handleHostMessage(event) {
     const data = event.data;
     if (!data) return;
-    // Aurora Bloom (ytmod-dynamic) owns a couple of settings that actually
-    // drive things drawn HERE — the MV blurred-backdrop brightness slider and
-    // the "prefer Kawarp for music videos" toggle. So accept Bloom's settings
-    // payload too and pull out just those keys; everything else in it belongs
-    // to the page-wide Kawarp, not to us. applySettings() re-clamps for free.
+    // The fullscreen lyrics view runs its OWN Kawarp (it suspends the page
+    // one), so a look change made in Aurora Bloom while fullscreen is up has to
+    // reach that instance too.
     if (data.type === "ytmod-settings" && data.id === "ytmod-dynamic") {
-      const s = data.settings || {};
-      // The fullscreen lyrics view runs its OWN Kawarp (it suspends the page
-      // one), so a slider moved while fullscreen is up has to reach that
-      // instance too — otherwise the backdrop keeps the values it started with.
-      if (fsKawarpActive) applyFullscreenKawarpLook();
-      const patch = {};
-      if (s.backdropBrightness != null) patch.backdropBrightness = s.backdropBrightness;
-      if (s.preferKawarpAlways != null) patch.preferKawarpAlways = s.preferKawarpAlways;
-      if (Object.keys(patch).length) {
-        applySettings(patch);
-        // The Kawarp-vs-canvas choice can change live, so re-decide the
-        // backdrop now instead of waiting for the 2s refresh tick.
-        if (patch.preferKawarpAlways != null) applyStaticVideoBackdrop();
-      }
+      if (fsKawarpActive) applyFullscreenKawarpLook(data.settings || {});
       return;
     }
     if (data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") {
-      // A source-order change means the cached lyrics came from the OLD priority,
-      // so re-resolve the current track once under the new order. The panel only
-      // posts settings on close (see content.js pendingOrderPost), so this fires
-      // at most once per edit session, never on every drag nudge.
-      const prevOrder = Array.isArray(currentSettings.sourceOrder)
-        ? currentSettings.sourceOrder.join(",") : "";
       applySettings(data.settings);
-      const nextOrder = Array.isArray(currentSettings.sourceOrder)
-        ? currentSettings.sourceOrder.join(",") : "";
-      if (nextOrder !== prevOrder) reresolveCurrentTrackLyrics();
       return;
     }
     if (data.type !== "ytmod-ext") return;
@@ -163,6 +124,7 @@
   }
 
   function teardown() {
+    if (editorPreviewDraft) endDraftPreview(editorPreviewDraft.videoId, false);
     // Immediate: teardown is removing this script's UI, so a 220ms fade could
     // leave the overlay behind if the context goes away first.
     exitFullscreenMode(true);
@@ -253,11 +215,7 @@
     try { delete document.documentElement.dataset.ymAdPlaying; } catch (e) {}
     panelHost = null;
     tabBar = null;
-    pauseSync = null;
-    pausePickMode = false;
-    pauseUi = null;
-    pauseBanner = null;
-    pauseBannerText = null;
+    spicyLiveHide();
     panelEl = null;
     tabEl = null;
     tabMountParent = null;

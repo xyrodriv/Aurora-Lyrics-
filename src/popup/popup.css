@@ -78,6 +78,31 @@ body.mk-detail-open .pages { height: 340px !important; }
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .ver:empty { display: none; }
+/* The site, as a named destination rather than a bare link. Sits after the
+   version chip, which is the only other right-hand element in the header. */
+.site {
+  flex: none;
+  margin-left: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: color .16s ease, box-shadow .16s ease;
+}
+.site:hover {
+  color: #e01040;
+  box-shadow: inset 0 0 0 1px rgba(224, 16, 64, .55);
+}
+.site:focus-visible {
+  outline: 2px solid #e01040;
+  outline-offset: 2px;
+}
 .embed-toggle {
   display: flex;
   flex: none;

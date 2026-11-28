@@ -44,11 +44,11 @@
   // Aurora Community — community TTML and shared offsets, keyed by the exact
   // YouTube video id. TTML uploads are handled by the Discord bot; offsets can
   // be posted from the Sync tab and are reported to the same API.
-  const AURORA_COMMUNITY_API = "https://aurora-community-api.mitsyonsp.workers.dev";
+  const AURORA_COMMUNITY_API = "https://api.aurora-lyrics.com";
   // Public maker profile pages. The website sends an absolute profile URL with
   // the signed-in identity; this origin is the fallback for identities stored
   // before that field existed, whose Discord avatar URL still carries the id.
-  const AURORA_PROFILE_ORIGIN = "https://aurora-lyrics.mitsyonsp.workers.dev";
+  const AURORA_PROFILE_ORIGIN = "https://aurora-lyrics.com";
   // YTM -> Spotify id resolver. Song.link/Odesli was shut down
   // (PUBLIC_API_ACCESS_DEPRECATED, HTTP 401). The Spicy Lyrics API is keyed by
   // a Spotify track id, which YouTube Music does not expose, so /tracks/search
@@ -93,11 +93,13 @@
   // match Bloom's shipped defaults. animationSpeed is overridden per playback
   // state.
   const FS_KAWARP_OPTIONS = {
-    warpIntensity: 1,
-    blurPasses: 6,
+    warpIntensity: 0.60,
+    blurPasses: 5,
     animationSpeed: 0.1,
-    saturation: 1.2,
-    // Dithering is the fixed kawarp-core default, not a user setting.
+    saturation: 1.25,
+    brightness: 0.75,
+    contrast: 1.15,
+    dithering: 0.02,
     transitionDuration: 1000,
     tintIntensity: 0,
     scale: 1,

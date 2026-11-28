@@ -348,21 +348,6 @@
   let communityOffsetNoticeError = false;
   const communityOffsetReported = new Set();
 
-  /* ---- MV pause re-sync state ------------------------------------------------
-     A music video can stop the MUSIC while the video keeps playing, so after the
-     pause every lyric line is early by the pause length. ONE sync point per track:
-     { line: <original startTime ms of the chosen line>, offset: ms }.
-     Lines from `line` onward use `offset`; lines before it keep the normal
-     per-track offset. The offset is set by hand with a slider — nothing is derived
-     from the video position. See getOffsetForPosition(). */
-  let pauseSync = null;
-  // True while the user is picking a line. Suspends auto-scroll and makes line
-  // clicks select instead of seek.
-  let pausePickMode = false;
-  // DOM refs for the options-overlay PAUSE SYNC section and the in-panel banner.
-  let pauseUi = null;
-  let pauseBanner = null;
-  let pauseBannerText = null;
   let manualLyricsTrackKey = "";
   let manualLyricsIsPermanent = false;
   let currentLyricsIsTTML = false;
@@ -453,26 +438,22 @@
   // pushed up, full-strength background vocals, adaptive spacing
   // on. The popup schema in src/content/content.js mirrors these values; if you
   // change one, change both.
-  //
-  // These three intensity sliders multiply together and then scale a curve that
-  // is already upstream-shaped, so they are a pure amplitude boost. See
-  // blendSyllableAnimation. Current defaults are 1.0 / 1.0 /
-  // 1.25, i.e. scale+glow are at EXACT upstream parity (1.0 x 1.0) while the
-  // vertical rise is x1.25 — deliberately more travel than Spicy Lyrics.
-  // All three at 1.0 is full parity.
+  // Animation intensity is fixed at the shipped defaults now that the hidden
+  // developer sliders are gone. Scale and glow run at upstream parity; the
+  // vertical rise keeps its extra 1.25x travel.
+  const ANIMATION_INTENSITY = 1.0;
+  const SYLLABLE_ANIMATION_INTENSITY = 1.0;
+  const VERTICAL_ANIMATION_INTENSITY = 1.25;
+  // Fullscreen's MV backdrop is no longer adjustable: the hidden dev slider in
+  // Aurora Bloom was removed, so this is the shipped value.
+  const BACKDROP_BRIGHTNESS = 1.15;
+  // Background-vocal lines are always painted at full strength.
+  const BG_VOCAL_SCALE = 1;
   const DEFAULT_SETTINGS = {
     // 1.30. Was 1.45 ; that read too big, so it is
     // back to the original 130% look. The slider ceiling stays at 600%.
     size: 1.30,
     offset: -80,
-    // Scales the background line's dim and active paint values together.
-    // Keep the ceiling at 1 so old over-range settings cannot flatten its
-    // dim-to-bright distinction.
-    bgOpacity: 1.0,
-    animation: 1.0,
-    syllableAnimation: 1.0,
-    verticalAnimation: 1.25,
-    adaptiveSpacing: true,
     // On-device English translation of non-English lines (Chrome 138+ desktop).
     // ON by default: a song in a language you don't read is the
     // one case where the second line is the point. The model download is what
@@ -491,21 +472,6 @@
     smoothScrolling: true,
     scrollLeadEnabled: false,
     scrollLeadMs: 250,
-    // MV ambient backdrop brightness. Drives the baked ctx.filter in
-    // drawBgFrame() — the blurred live-video canvas behind the MV in
-    // fullscreen. The SLIDER lives in the Aurora Bloom add-on (ytmod-dynamic),
-    // NOT here: music videos don't use Kawarp, so this is a
-    // separate control from Bloom's "Brightness" (which drives Kawarp). This
-    // value is the fallback used until Aurora Bloom's setting arrives — see
-    // handleHostMessage(), which accepts ytmod-dynamic settings and picks out
-    // just this key. Kept in sync with the catalog default (1.15).
-    backdropBrightness: 1.15,
-    // Force the Kawarp backdrop for EVERY music video instead of the
-    // duplicated blurred-video backdrop. The toggle lives in Aurora Bloom
-    // (cross-add-on); this is the fallback. Off = only still uploads
-    // (Official Audio / Lyric Video) use Kawarp — see FS_STATIC_VIDEO_RE.
-    //
-    preferKawarpAlways: false,
     // Fullscreen without the Fullscreen API: the overlay is a fixed, inset-0
     // surface already, so requesting native fullscreen is the ONLY thing that
     // takes over the display. OFF by default, which keeps the previous behaviour
@@ -543,32 +509,11 @@
     braccatoSatoshi: false,
     amllWordTracks: false,
     spicyLineTracks: false,
-    // Join syllables: paint each word as ONE whole-word fill instead of the
-    // per-letter syllable karaoke, so a word lights up whole with no syllable
-    // stepping (the Spicy Lyrics toggle;). OFF by default so the
-    // karaoke look is unchanged until opted in. Reuse: when ON, makeWord() forces
-    // a plain .word instead of a letterGroup.
-    joinSyllables: false,
-    // Whether the whole-word join above also applies to BACKGROUND-vocal lines.
-    // ON by default, which is the historical behaviour (bg lines joined too);
-    // turning it off keeps per-syllable karaoke on the bg lines while the lead
-    // lines stay joined. Only meaningful while joinSyllables is
-    // ON — joinApplies() checks the master switch first.
-    joinBgSyllables: true,
     // Custom lyrics font. Empty = the bundled SpicyLyrics face. When set, holds a
     // CSS url() value for a user-uploaded @font-face (HTTPS/data: URLs only; an
     // http:/host-relative URL is rejected server-side and downgraded here), e.g.
-    // `url(https://...) format("woff2")`. A scale multiplier on top lets a font
-    // nudge bigger/smaller without touching the size slider.
+    // `url(https://...) format("woff2")`.
     customFont: "",
-    // A newly-uploaded face starts at 200%. size-adjust
-    // is a percentage of the font's own advance width, so 2.0 doubles it.
-    customFontScale: 2.0,
-    // Which lyrics source is tried first. The resolver walks this list top to
-    // bottom and stops at the first source that has the track. (The user-facing
-    // reordering UI was removed, but the value is still used
-    // as the resolver fallback order.)
-    sourceOrder: ["community", "spicy", "unison", "lrclib"],
     // Performance mode. ONE global governor, stored by the
     // content script (not by this add-on) and mirrored into every add-on's
     // settings payload, so the page backdrop, the Now Playing rail and this
@@ -579,31 +524,12 @@
     performanceMode: "ultra",
   };
 
-  // Every source id, in the canonical fallback order. Kept as a literal inside
-  // the function so it cannot be read before its fragment has initialised.
   function normalizeRendererChoice(value, fallback) {
     const name = String(value || "").trim();
     if (name === "spicy" || name === "amll" || name === "braccato") return name;
     return fallback;
   }
 
-  function normalizeSourceOrder(value) {
-    const all = ["community", "spicy", "unison", "lrclib"];
-    const seen = new Set();
-    const out = [];
-    if (Array.isArray(value)) {
-      for (const entry of value) {
-        const id = String(entry || "");
-        if (all.indexOf(id) === -1 || seen.has(id)) continue;
-        seen.add(id);
-        out.push(id);
-      }
-    }
-    // Anything the user removed from the list still runs, at the end — a
-    // corrupted or partial value must never silently disable a source.
-    for (const id of all) if (!seen.has(id)) out.push(id);
-    return out;
-  }
   let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
 
   // ---- performance modes ------------------------------------------------
@@ -619,15 +545,8 @@
 
   function kawarpFpsForPerformance() {
     const mode = currentSettings.performanceMode;
-    // 60 in Ultra, NOT uncapped. The identical function in dynamic.js has capped
-    // the page-wide backdrop at 60 for a while, with the note that past ~60 the
-    // slow drift looks identical while the GPU work starves the compositor. The
-    // fullscreen instance never got that treatment, so on a 170Hz display it
-    // painted eight full-resolution blur passes 170 times a second behind the
-    // lyrics - and that is the frame-time floor that makes fullscreen scroll and
-    // karaoke feel worse than the docked panel, which runs the 60-capped page
-    // backdrop instead. Uncapped work also cannot be tested by shrinking the
-    // canvas: Kawarp keeps its own full-resolution render targets.
+    // Match Bloom's cap on high-refresh displays so the backdrop leaves time
+    // for the lyric animation.
     return mode === "low" ? 24 : mode === "normal" ? 30 : 60;
   }
 
@@ -675,8 +594,6 @@
   // ---- Custom lyrics font -----------------------------------
   // `customFont` is the src descriptor of a user-supplied @font-face (already
   // sanitised in applySettings) or "" for the bundled SpicyLyrics face.
-  // `customFontScale` is baked into the @font-face as `size-adjust` so a swapped
-  // font lands near the built-in's optical size without nudging the size slider.
   // The family is published through `--ym-sl-lyric-font`, which every lyric
   // font-family rule reads first and falls back to SpicyLyrics when unset.
   let appliedCustomFontKey = "";
@@ -717,7 +634,6 @@
   function applySettings(next) {
     const prevAutoTranslate = currentSettings.autoTranslate;
     const prevSize = currentSettings.size;
-    const prevJoinSyllables = currentSettings.joinSyllables;
     // Only merge a plain object. `Object.assign` will happily spread a string or
     // an array by index, so a corrupted stored value would inject junk keys
     // ("0", "1", ...) into the settings object and leave it permanently out of
@@ -742,32 +658,11 @@
       return Boolean(value);
     };
     currentSettings.size = clamp(finite(currentSettings.size, DEFAULT_SETTINGS.size), 0.75, 6.0);
-    // Source order is a user-editable list, so it is normalised on every apply:
-    // unknown ids dropped, duplicates dropped, missing sources appended.
-    currentSettings.sourceOrder = normalizeSourceOrder(currentSettings.sourceOrder);
     // "Vertical position" is no longer a user setting: its slider
     // is gone and the panel simply sits at the default -80px. PINNED rather than
     // merely defaulted, because a value stored back when the slider existed would
     // otherwise keep shifting the lyrics with no UI left to move it back.
     currentSettings.offset = DEFAULT_SETTINGS.offset;
-    // The CSS scales each background-line paint state by this value. An older
-    // stored value above 1 must still land at the intended default brightness.
-    currentSettings.bgOpacity = clamp(finite(currentSettings.bgOpacity, DEFAULT_SETTINGS.bgOpacity), 0.15, 1.0);
-    currentSettings.animation = clamp(finite(currentSettings.animation, DEFAULT_SETTINGS.animation), 0, 1.25);
-    currentSettings.syllableAnimation = clamp(
-      finite(currentSettings.syllableAnimation, DEFAULT_SETTINGS.syllableAnimation),
-      0,
-      1.5
-    );
-    currentSettings.verticalAnimation = clamp(
-      finite(currentSettings.verticalAnimation, DEFAULT_SETTINGS.verticalAnimation),
-      0,
-      3
-    );
-    currentSettings.adaptiveSpacing = booleanValue(
-      currentSettings.adaptiveSpacing,
-      DEFAULT_SETTINGS.adaptiveSpacing
-    );
     currentSettings.autoTranslate = booleanValue(
       currentSettings.autoTranslate,
       DEFAULT_SETTINGS.autoTranslate
@@ -796,20 +691,6 @@
       finite(currentSettings.scrollLeadMs, DEFAULT_SETTINGS.scrollLeadMs),
       0,
       800
-    );
-    // MV ambient backdrop brightness. The slider lives in Aurora Bloom; the
-    // value arrives via handleHostMessage. Read live by drawBgFrame() every
-    // frame, so no extra wiring is needed for the slider to take effect.
-    currentSettings.backdropBrightness = clamp(
-      finite(currentSettings.backdropBrightness, DEFAULT_SETTINGS.backdropBrightness),
-      0,
-      2.0
-    );
-    // Also from Aurora Bloom: force Kawarp for every MV. Boolean coercion
-    // (handles a stored "false" string from the marketplace form).
-    currentSettings.preferKawarpAlways = booleanValue(
-      currentSettings.preferKawarpAlways,
-      DEFAULT_SETTINGS.preferKawarpAlways
     );
     // Pinned: the Apple look is chosen per track by the renderer rows now, so
     // this can no longer be turned off from the UI (see DEFAULT_SETTINGS).
@@ -857,14 +738,6 @@
       currentSettings.fullscreenInPage,
       DEFAULT_SETTINGS.fullscreenInPage
     );
-    currentSettings.joinSyllables = booleanValue(
-      currentSettings.joinSyllables,
-      DEFAULT_SETTINGS.joinSyllables
-    );
-    currentSettings.joinBgSyllables = booleanValue(
-      currentSettings.joinBgSyllables,
-      DEFAULT_SETTINGS.joinBgSyllables
-    );
     currentSettings.performanceMode = normalizePerformanceMode(currentSettings.performanceMode);
     // Custom lyrics font normalisation. Only a safe src survives: an https: URL or
     // a base64 data: URL whose MIME is a real font type. Anything else — a stale
@@ -877,10 +750,6 @@
           /^data:(?:font\/[\w.+-]+|application\/(?:font-[\w.+-]+|x-font-[\w.+-]+|octet-stream)|application\/vnd\.ms-fontobject);base64,[A-Za-z0-9+/=]+$/i.test(rawFont))
           ? rawFont
           : "";
-      const cfsRaw = Number(currentSettings.customFontScale);
-      currentSettings.customFontScale = Number.isFinite(cfsRaw)
-        ? clamp(cfsRaw, 0.5, 2.0)
-        : DEFAULT_SETTINGS.customFontScale;
     }
     // Simple lyrics is MOSTLY a curve swap: the letter-scale and Y-offset splines
     // get gentler, non-bouncing variants. Re-point them on every settings pass so
@@ -923,6 +792,9 @@
     // _handOffSmoothScroll). Stopping here means the glide cannot keep steering
     // the list after the setting that owns it is gone.
     if (!currentSettings.smoothScrolling) stopScrollGlide();
+    // The real Spicy renderer runs in its own iframe, so tell it when the
+    // Smooth Scrolling toggle changes instead of waiting for the next line.
+    spicyLiveSyncSettings();
     // Publish the live scroll/motion settings so a consumer (the PiP) follows a
     // toggle IMMEDIATELY instead of waiting for the next lyrics payload. The
     // payload only re-emits on a track/lyrics change, which is exactly why
@@ -947,11 +819,10 @@
     // The glow and font flags are classes on the panel, so they have to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
-    if (!currentSettings.adaptiveSpacing) resetAdaptiveSpacing();
     if (lineScrollEl) {
       lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));
       lineScrollEl.style.setProperty("--ym-sl-lyrics-offset", `${currentSettings.offset}px`);
-      lineScrollEl.style.setProperty("--ym-sl-bg-vocal-scale", String(currentSettings.bgOpacity));
+      lineScrollEl.style.setProperty("--ym-sl-bg-vocal-scale", String(BG_VOCAL_SCALE));
       if (braccatoOwnsTrack()) braccatoRelayout();
     }
     // A size change reflows EVERY line, so the scroll offset that was correct for
@@ -966,11 +837,6 @@
     if (prevAutoTranslate !== currentSettings.autoTranslate && lastRendererContent) {
       buildRendererLines(lastRendererContent);
     }
-    // Join syllables flips makeWord between letterGroup (per-letter karaoke) and
-    // plain .word (whole-word fill), so the current lines must rebuild too.
-    if (prevJoinSyllables !== currentSettings.joinSyllables && lastRendererContent) {
-      buildRendererLines(lastRendererContent);
-    }
     // The renderer choice (the mode itself, or WHICH KIND of track it draws)
     // changes how the gradient is driven and which spline set is installed, and
     // existing words hold their old inline --gradient-position. The CSS redirect
@@ -983,25 +849,16 @@
     }
   }
 
-  // NOTE: these three settings MULTIPLY, and they are applied on top of a curve
-  // that is already the same shape as upstream's. So the net amplitude is
-  //   scale & glow  : animation * syllableAnimation                      (max 1.5)
-  //   y-offset      : animation * syllableAnimation * verticalAnimation  (max 3.0)
-  // At the current defaults (1.25 / 0.9 / 1.55) that is x1.125 for scale+glow and
-  // x1.744 for the vertical rise — i.e. noticeably MORE motion than upstream, not
-  // less. All three at 1.0 is exact upstream parity.
-  // This matters because the defaults were originally tuned AGAINST the old
-  // Catmull-Rom curve, whose vertical dip was 2.23x too shallow; the spline fix
-  // corrected the curve, so the slider boost now stacks on a
-  // correct curve instead of compensating for a broken one.
-  // resolver-worker/test-animation-parity.mjs guard D prints the live numbers.
+  // These intensities are fixed at the shipped defaults now that the hidden
+  // dev sliders are gone. Scale and glow are at upstream parity; the vertical
+  // rise keeps its deliberate 1.25x travel.
   function blendAnimation(resting, target) {
-    return resting + (target - resting) * currentSettings.animation;
+    return resting + (target - resting) * ANIMATION_INTENSITY;
   }
 
   function blendSyllableAnimation(resting, target) {
     const intensity = clamp(
-      currentSettings.animation * currentSettings.syllableAnimation,
+      ANIMATION_INTENSITY * SYLLABLE_ANIMATION_INTENSITY,
       0,
       1.5
     );
@@ -1010,9 +867,9 @@
 
   function blendVerticalAnimation(resting, target) {
     const intensity = clamp(
-      currentSettings.animation *
-        currentSettings.syllableAnimation *
-        currentSettings.verticalAnimation,
+      ANIMATION_INTENSITY *
+        SYLLABLE_ANIMATION_INTENSITY *
+        VERTICAL_ANIMATION_INTENSITY,
       0,
       3
     );

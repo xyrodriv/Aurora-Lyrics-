@@ -881,27 +881,6 @@ function mkValuesFor(ext) {
   return out;
 }
 
-function mkVisibleSettings(ext) {
-  const all = ext.settings || [];
-  const out = [];
-  for (let i = 0; i < all.length; i++) {
-    const setting = all[i];
-    if (setting.type === "header") {
-      let hasVisibleChild = false;
-      for (let j = i + 1; j < all.length && all[j].type !== "header"; j++) {
-        if (!all[j].dev) {
-          hasVisibleChild = true;
-          break;
-        }
-      }
-      if (hasVisibleChild) out.push(setting);
-      continue;
-    }
-    if (!setting.dev) out.push(setting);
-  }
-  return out;
-}
-
 function mkConditionTrue(values, condition) {
   if (!condition) return true;
   if (Array.isArray(condition)) return condition.some((entry) => mkConditionTrue(values, entry));
@@ -1127,45 +1106,6 @@ function mkFontSection(ext, values) {
   row.append(main, ctl);
   rows.append(row);
 
-  const sizeRow = document.createElement("div");
-  sizeRow.className = "mk-set";
-  const sizeMain = document.createElement("div");
-  sizeMain.className = "mk-set-main";
-  const sizeLabel = document.createElement("span");
-  sizeLabel.className = "mk-set-label";
-  sizeLabel.textContent = "Font size";
-  const sizeHint = document.createElement("span");
-  sizeHint.className = "mk-set-hint";
-  sizeHint.textContent = "Applied to the custom lyrics font.";
-  sizeMain.append(sizeLabel, sizeHint);
-  const sizeCtl = document.createElement("div");
-  sizeCtl.className = "mk-set-ctl";
-  const size = document.createElement("input");
-  size.type = "range";
-  size.className = "mk-range";
-  size.min = "50";
-  size.max = "200";
-  size.step = "5";
-  const savedScale = Number(values.customFontScale);
-  size.value = String(Math.round((Number.isFinite(savedScale) && savedScale > 0 ? savedScale : 2) * 100));
-  size.setAttribute("aria-label", "Custom font size");
-  const sizeOut = document.createElement("span");
-  sizeOut.className = "mk-set-value";
-  const paintSize = () => {
-    const pct = ((Number(size.value) - 50) / 150) * 100;
-    size.style.setProperty("--v", pct + "%");
-    sizeOut.textContent = size.value + "%";
-  };
-  paintSize();
-  size.addEventListener("input", paintSize);
-  size.addEventListener("change", () => {
-    values.customFontScale = Number(size.value) / 100;
-    mksaveValues(ext, values);
-  });
-  sizeCtl.append(size, sizeOut);
-  sizeRow.append(sizeMain, sizeCtl);
-  rows.append(sizeRow);
-
   const fileInput = document.createElement("input");
   fileInput.type = "file";
   fileInput.accept = ".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2";
@@ -1177,7 +1117,6 @@ function mkFontSection(ext, values) {
     status.textContent = custom ? "Custom" : "Default";
     choose.textContent = custom ? "Replace" : "Choose";
     clear.hidden = !custom;
-    size.disabled = !custom;
     hint.textContent = hintText;
     hint.classList.remove("is-error");
   };
@@ -1194,9 +1133,6 @@ function mkFontSection(ext, values) {
       const check = new FontFace("ym-popup-font-check-" + Date.now(), 'url("' + dataUrl + '")');
       await check.load();
       values.customFont = dataUrl;
-      values.customFontScale = 2;
-      size.value = "200";
-      paintSize();
       mksaveValues(ext, values);
       paint();
     } catch (error) {
@@ -1207,9 +1143,6 @@ function mkFontSection(ext, values) {
   });
   clear.addEventListener("click", () => {
     values.customFont = "";
-    values.customFontScale = 2;
-    size.value = "200";
-    paintSize();
     mksaveValues(ext, values);
     paint();
   });
@@ -1249,7 +1182,7 @@ function mkBuildSettings(ext) {
   };
 
   let target = block;
-  for (const setting of mkVisibleSettings(ext)) {
+  for (const setting of (ext.settings || [])) {
     if (setting.type === "header") {
       if (setting.collapsible) {
         const section = document.createElement("div");
@@ -1413,7 +1346,6 @@ function mkBuildSettings(ext) {
     for (const key of Object.keys(defaults)) values[key] = defaults[key];
     if (ext.id === "ytmod-spicy-lyrics") {
       values.customFont = "";
-      values.customFontScale = 2;
     }
     mksaveValues(ext, values);
     mkRenderDetail();

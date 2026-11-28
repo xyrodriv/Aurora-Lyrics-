@@ -2,8 +2,8 @@
    * The third renderer. Braccato is the MIT-licensed engine extracted from the
    * Better Lyrics extension (see extensions/braccato-LICENSE.txt). It is loaded
    * as a sibling ES module and driven from Aurora's own clock, NOT from the
-   * YouTube <video>: Aurora already owns seeking, offsets, pause sync and
-   * fullscreen, so the engine must not install a second clock or scroll owner.
+   * YouTube <video>: Aurora already owns seeking, offsets and fullscreen, so the
+   * engine must not install a second clock or scroll owner.
    *
    * The engine renders light DOM into its own `.blyrics-container`. That lives
    * inside the existing `.LyricsContent` scrollport, so the panel's mask,
@@ -263,11 +263,6 @@
       seek(timeS) {
         try {
           const atMs = Number(timeS) * 1000;
-          if (pausePickMode) {
-            const index = findLineIndexAt(atMs);
-            if (index >= 0 && modelLines[index]) setPauseSyncLine(modelLines[index]);
-            return;
-          }
           const player = window.YTMod && window.YTMod.player;
           if (!player || typeof player.seek !== "function") return;
           const targetMs = Math.max(0, atMs + getOffsetForLine(atMs));
@@ -357,7 +352,7 @@
       // slow frame is extrapolated over its real age instead of looking fresh.
       eventCreationTime: Number.isFinite(sampledAtMs) ? sampledAtMs : Date.now(),
       smoothScroll: currentSettings.smoothScrolling !== false,
-      // The position handed in is already shifted by Aurora's offset/pause sync.
+      // The position handed in is already shifted by Aurora's offset.
       globalLyricOffset: 0,
       lyricOffset: 0,
       // Cancel the bundle's built-in lead so all three renderers use the same

@@ -198,6 +198,33 @@
     }
   }
 
+  // Prefetch only in the last ten seconds: resolving the next track walks
+  // Community, Spicy, Unison and LRCLIB, and doing that at the top of a
+  // three-minute song spends the work minutes before it can be used. Ten
+  // seconds is enough for the answer to land before the change, and a miss is
+  // harmless because the normal loader still runs on the new track.
+  const PREFETCH_LEAD_MS = 10000;
+  let prefetchScheduledForTrackKey = "";
+
+  function maybePrefetchNextTrackLyrics() {
+    if (!currentTrackKey || adBreakIsPlaying()) return;
+    if (prefetchScheduledForTrackKey === currentTrackKey) return;
+    const track = getCurrentTrack();
+    if (!track || getTrackKey(track) !== currentTrackKey) return;
+    const durationMs = Number(track.durationMs);
+    if (!Number.isFinite(durationMs) || durationMs <= 0) return;
+    const player = window.YTMod && window.YTMod.player;
+    const positionMs = player && typeof player.getPositionMs === "function"
+      ? player.getPositionMs()
+      : null;
+    if (!Number.isFinite(positionMs)) return;
+    if (durationMs - positionMs > PREFETCH_LEAD_MS) return;
+    // One attempt per song: a miss would otherwise retry every 500ms for the
+    // remainder of the track and hammer the sources.
+    prefetchScheduledForTrackKey = currentTrackKey;
+    prefetchNextTrackLyrics();
+  }
+
   /* ===================== manual lyric search ===================== */
   // In-place LRCLIB search. Opens a popover, queries the search endpoint, and
   // applies the chosen match through the same loader the auto-sync uses, so a
@@ -480,12 +507,10 @@
     }
     ++trackRequestSeq;
     // The pick replaces whatever this track was showing before, including a
-    // permanent upload, so the File tab must stop offering to delete that file
-    // and the dormant pause-sync point must not survive into new line times.
+    // permanent upload, so the File tab must stop offering to delete that file.
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
     currentLyricsFromSavedTTML = false;
-    pauseSync = null;
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -507,6 +532,11 @@
     const track = getCurrentTrack();
     const key = getTrackKey(track);
     if (!key) return;
+    if (editorPreviewDraft) {
+      if (!track.videoId || track.videoId === editorPreviewDraft.videoId) return;
+      endDraftPreview(editorPreviewDraft.videoId, false);
+      currentTrackKey = "";
+    }
 
     // A new track cannot report a view for the previous track's community sync.
     if (lastObservedTrackKey && lastObservedTrackKey !== key) {
@@ -570,18 +600,15 @@
     // until one of the sources answers.
     adBreakNoteLookup(key);
     // Warm the next track's cover so an MV -> audio skip is instant. Lyrics are
-    // prefetched once THIS track has finished loading (below), matching Better
-    // Lyrics and keeping the two lookups from competing.
+    // prefetched only in this track's last ten seconds (housekeeping), so the
+    // lookups never compete with the song that is playing.
     prefetchNextTrackArt();
     loadVideoOffsetForTrack(track);
     refreshTrack();
     if (manualLyricsTrackKey && manualLyricsTrackKey !== key) {
       manualLyricsTrackKey = "";
     }
-    if (manualLyricsTrackKey === key) {
-      prefetchNextTrackLyrics();
-      return;
-    }
+    if (manualLyricsTrackKey === key) return;
 
     if (activeTrackAbort) {
       activeTrackAbort.abort();
@@ -608,7 +635,6 @@
         // it (and nothing else claims it once the TRACK changes).
         currentLyricsFromSavedTTML = true;
         refreshFileTabState();
-        prefetchNextTrackLyrics();
         return;
       }
       try {
@@ -621,14 +647,13 @@
 
     manualLyricsIsPermanent = false;
     refreshFileTabState();
+    // The next track is prefetched on the housekeeping clock once this one is
+    // ten seconds from the end, not here: see maybePrefetchNextTrackLyrics().
     const lyricsRequest = fetchLRCLyrics(track, key);
-    // Better Lyrics waits for the current lyrics before preloading the next
-    // song. Doing the same here avoids spending bandwidth on the next track
-    // while this one is still resolving.
-    if (lyricsRequest && typeof lyricsRequest.finally === "function") {
-      lyricsRequest.finally(() => {
-        if (key === currentTrackKey) prefetchNextTrackLyrics();
-      }).catch(() => {});
+    // The old .finally chain also swallowed a rejection; keep that behavior now
+    // that nothing needs to run after this request.
+    if (lyricsRequest && typeof lyricsRequest.catch === "function") {
+      lyricsRequest.catch(() => {});
     }
   }
 
