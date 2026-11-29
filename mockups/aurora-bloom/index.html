@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Aurora Bloom — backdrop mockup</title>
+    <script>
+      // Render mode freezes every animation so the frame capture can set the
+      // exact state for each frame instead of racing the clock.
+      if (new URLSearchParams(location.search).has("render")) {
+        document.documentElement.classList.add("is-render");
+      }
+    </script>
+    <link rel="stylesheet" href="./mock.css">
+  </head>
+  <body>
+    <div class="room" data-room aria-hidden="true">
+      <canvas class="room-field" data-kawarp></canvas>
+    </div>
+
+    <script type="module" src="./mock.js"></script>
+  </body>
+</html>

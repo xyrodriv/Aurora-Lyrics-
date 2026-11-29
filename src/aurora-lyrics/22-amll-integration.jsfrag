@@ -383,7 +383,9 @@
   contain: layout style;
   margin: -1em;
   padding: 1em;
-  transition: opacity .3s .1s;
+  /* Swap container opacity and word masks in the same paint. The mask
+     alphas on the outer line still animate as it becomes active or retires. */
+  transition: none;
 
   & span {
     text-align: start;
@@ -1873,20 +1875,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     let lines = null;
     try { lines = document.querySelectorAll(".amll-lyric-player .FmKaba_lyricLine"); } catch (e) { return; }
     if (!lines || !lines.length) return;
-    // Two rules, both learned the hard way:
-    //
-    //  1. A two-line margin around the playhead keeps its real masks. The mask
-    //     is what carries the wipe position, so a line that regains one while
-    //     it is only dimmed comes back showing a stale, fully-lit gradient for
-    //     a frame - a bright flash. At one line of margin that flash landed on
-    //     the second-to-last sung row, where it is still in the corner of your
-    //     eye; at two it is out of the readable area.
-    //
-    //  2. The strip is NOT sticky. Keeping it sticky made the approach rows sit
-    //     at a flat 20% while the engine was already pre-lighting them for the
-    //     takeover, so the next line went dark. Rows inside the margin have to
-    //     be handed back their masks; because the margin is two, that hand-back
-    //     happens out on the third row, away from the line being sung.
+    // Keep masks around the focused row so an approaching line has its
+    // karaoke wipe ready before the engine starts lighting it.
     let focusIndex = -1;
     for (let index = 0; index < lines.length; index++) {
       if (lines[index].classList.contains("FmKaba_gradientMask")) { focusIndex = index; break; }

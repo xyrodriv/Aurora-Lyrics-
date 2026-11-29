@@ -1,0 +1,411 @@
+/* Fullscreen transport and rail styles from 05-styles.jsfrag. */
+
+.ym-sl-fs-player-seek {
+  --slider-fill: 0%;
+  --seek-played: var(--ym-sl-fs-accent, rgba(255,255,255,.92));
+  --seek-unplayed: rgba(255,255,255,.18);
+}
+.ym-sl-fs-player-seek::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(to right,
+    var(--seek-played) 0%, var(--seek-played) var(--slider-fill),
+    var(--seek-unplayed) var(--slider-fill), var(--seek-unplayed) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.16),
+    inset 0 1px 0 rgba(255,255,255,.22);
+  transition: height .18s ease;
+}
+.ym-sl-fs-player-seek::-moz-range-track { height: 3px; border-radius: 999px; background: var(--seek-unplayed); }
+.ym-sl-fs-player-seek::-moz-range-progress { height: 3px; border-radius: 999px; background: var(--seek-played); }
+.ym-sl-fs-player-seek::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 12px; height: 12px; margin-top: -4.5px;
+  border: 0; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5);
+  opacity: 0; transition: opacity .2s ease;
+}
+.ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-webkit-slider-thumb,
+.ym-sl-fs-player-seek:focus::-webkit-slider-thumb { opacity: 1; }
+.ym-sl-fs-player-seek::-moz-range-thumb {
+  width: 12px; height: 12px; border: 0; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5); opacity: 0;
+}
+.ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-moz-range-thumb,
+.ym-sl-fs-player-seek:focus::-moz-range-thumb { opacity: 1; }
+/* Progress bar grows a little thicker while hovered for easier seeking. */
+.ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek { height: 9px; }
+.ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-webkit-slider-runnable-track { height: 9px; }
+.ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-moz-range-track { height: 9px; }
+.ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-moz-range-progress { height: 9px; }
+.ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-webkit-slider-thumb { margin-top: -1.5px; }
+
+.ym-sl-fs-player-volume {
+  --vol-fill: 100%;
+  position: relative;
+  width: 150px;            /* long at rest; hover grows to 159px (stays short of pill edge) */
+  height: 14px;            /* generous hit area */
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+  transform-origin: left center;
+  transition: transform .28s cubic-bezier(.22,.61,.36,1);
+}
+.ym-sl-fs-player-volume::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  height: 3px; border-radius: 999px;
+  background: rgba(255,255,255,.18);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.16),
+    inset 0 1px 0 rgba(255,255,255,.22);
+  transition: height .18s ease;
+}
+.ym-sl-fs-volume-fill {
+  position: absolute;
+  left: 0; top: 50%; transform: translateY(-50%);
+  height: 3px; width: var(--vol-fill, 100%);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.16),
+    inset 0 1px 0 rgba(255,255,255,.22);
+  pointer-events: none;
+  transition: height .18s ease;
+}
+.ym-sl-fs-volume-knob {
+  position: absolute;
+  top: 50%; left: var(--vol-fill, 100%);
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.5);
+  transform: translate(-50%, -50%);
+  transform-origin: center;
+  opacity: 0;
+  transition: opacity .2s ease;
+  pointer-events: none;
+}
+/* Grow the volume track in thickness on hover, matching the seek bar (3px -> 9px).
+   The knob shows on hover and for KEYBOARD focus only (:focus-visible) — the
+   plain :focus trigger is gone: pointerdown calls .focus(), which used to fade
+   the knob in right as the drag hid the cursor, reading as a random circle
+   animation. While a slider is being dragged the knob is
+   suppressed outright: the moving fill edge is the indicator, and with the
+   cursor hidden a fading-in circle reads as a glitch. */
+.ym-sl-fs-volume-group:hover .ym-sl-fs-player-volume::before,
+.ym-sl-fs-volume-group:hover .ym-sl-fs-volume-fill { height: 9px; }
+.ym-sl-fs-volume-group:hover .ym-sl-fs-volume-knob,
+.ym-sl-fs-player-volume:focus-visible .ym-sl-fs-volume-knob { opacity: 1; }
+.ym-sl-fs-overlay.ym-sl-fs-dragging .ym-sl-fs-volume-knob { opacity: 0 !important; }
+.ym-sl-fs-player-volume:focus-visible { outline: none; }
+.ym-sl-fs-player-volume:focus-visible::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  height: 14px; border-radius: 999px;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.55);
+}
+
+.ym-sl-fs-player-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  /* No focus ring. Chrome draws a default focus outline on click, which
+     appeared as a "circle border" behind the like/dislike buttons. These are fullscreen transport buttons with a dedicated
+     active pill, so the focus ring is redundant. */
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 50%;
+  position: relative;
+  background: none;
+  color: rgba(255, 255, 255, .88);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none;
+  transition: transform .22s cubic-bezier(.34,1.56,.64,1),
+    color .22s ease;
+}
+.ym-sl-fs-player-controls button:focus,
+.ym-sl-fs-player-controls button:focus-visible,
+.ym-sl-fs-player-controls button:focus-within { outline: none; }
+.ym-sl-fs-player-controls button:hover {
+  transform: scale(1.08);
+  background: none;
+  color: #fff;
+  box-shadow: none;
+}
+/* The transport reads better as a fixed-size row: hover changes colour
+   only on these, never size. Likes/options keep their existing feedback. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle:hover,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat:hover,
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev:hover,
+.ym-sl-fs-player-controls .ym-sl-fs-player-next:hover,
+.ym-sl-fs-player-controls .ym-sl-fs-player-play:hover {
+  transform: none;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle:active,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat:active,
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev:active,
+.ym-sl-fs-player-controls .ym-sl-fs-player-next:active,
+.ym-sl-fs-player-controls .ym-sl-fs-player-play:active {
+  transform: scale(.92);
+}
+.ym-sl-fs-player-controls button:active { transform: scale(.92); }
+/* Prev / Next flank the play button and wants them BIGGER than the
+   40px shuffle/repeat pair, but still smaller than play. Play/pause is the
+   primary control so it stays the largest. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev,
+.ym-sl-fs-player-controls .ym-sl-fs-player-next {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-play {
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  min-height: 64px;
+  font-size: 22px;
+  background: none;
+}
+/* The play/pause morph is two overlapping fills. currentColor is
+   translucent, so stacking the paths makes the overlap brighter; paint the
+   paths opaque and fade the whole SVG to the same .88 / 1 hover weight. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-play .ym-sl-fs-play-morph {
+  fill: #fff;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-play svg {
+  opacity: .88;
+  transition: opacity .22s ease;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-play:hover svg { opacity: 1; }
+/* Spicy transport glyphs. Prev / Next use a 35x20 viewBox (a wide double
+   triangle) and Play / Pause a narrow one, so each is sized on its own
+   instead of inheriting a single font-size. pointer-events:none keeps the
+   button itself the only hit target. Sizes bumped to match the larger
+   hit targets. */
+.ym-sl-fs-player-controls button svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+  pointer-events: none;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-next svg {
+  width: 26px;
+  height: 26px;
+}
+/* Skip conveyor: the pair shifts by one triangle, while a clipped copy of
+   the left triangle grows into the slot it vacated. The SVG clips the
+   departing triangle at its right edge; the button never moves. Prev uses
+   the same local animation on a 180deg-rotated glyph, so it runs left. */
+.ym-sl-fs-player-controls .ym-sl-fs-skip-icon { overflow: hidden; }
+.ym-sl-fs-player-controls .ym-sl-fs-skip-new {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-next.is-skipping .ym-sl-fs-skip-shift,
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-shift {
+  animation: ym-sl-fs-skip-shift .34s cubic-bezier(.22,.61,.36,1) both;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-next.is-skipping .ym-sl-fs-skip-new,
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-new {
+  animation: ym-sl-fs-skip-new .24s cubic-bezier(.22,.61,.36,1) .12s both;
+}
+@keyframes ym-sl-fs-skip-shift {
+  from { transform: translateX(0); }
+  to   { transform: translateX(17.5px); }
+}
+@keyframes ym-sl-fs-skip-new {
+  from { opacity: 0; transform: scaleX(.2); }
+  to   { opacity: 1; transform: scaleX(1); }
+}
+/* Shuffle / repeat are redrawn as thick strokes, so they need a little more
+   room than the old solid 22px glyphs to carry the same weight beside the
+   prev/next triangles and the play button. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat svg {
+  width: 26px;
+  height: 26px;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  transition: filter .25s ease, color .25s ease;
+}
+/* The click hands the two rails off to two dashes on one rounded-square
+   track. Those dashes are strokes of the path itself, so they turn and bend
+   through every corner instead of sliding as straight bars. */
+/* The repeat motion animates stroke-dashoffset and offset-distance, both
+   paint properties. Without its own layer that repaint walks the fullscreen
+   overlay and the SVG undersamples the display (~40-70fps). Promoting this
+   26px SVG keeps the repaint local, so the same keyframes follow the
+   display's actual refresh cadence. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat > svg {
+  overflow: visible;
+  transform: translateZ(0);
+  will-change: transform;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping > svg {
+  color: #fff;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-repeat-track {
+  opacity: 0;
+  stroke-dasharray: 32.15 17.85;
+  stroke-dashoffset: 0;
+  transition: opacity .06s linear;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-repeat-rail {
+  transition: opacity .06s linear;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-repeat-head {
+  opacity: 0;
+  transform-box: fill-box;
+  offset-distance: 0%;
+  transition: opacity .06s linear;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-repeat-head-top {
+  offset-path: path("M20.2 5A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2Z");
+  offset-anchor: 100% 50%;
+  offset-rotate: auto;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-repeat-head-bottom {
+  offset-path: path("M3.8 19A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8Z");
+  offset-anchor: 0% 50%;
+  offset-rotate: auto -180deg;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-rail {
+  opacity: 0;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head {
+  opacity: 1;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track {
+  animation: ym-sl-fs-repeat-track .62s cubic-bezier(.65, 0, .35, 1) both;
+  will-change: stroke-dashoffset;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head {
+  animation: ym-sl-fs-repeat-head .62s cubic-bezier(.65, 0, .35, 1) both;
+  will-change: offset-distance;
+}
+@keyframes ym-sl-fs-repeat-track {
+  from { stroke-dashoffset: 0; }
+  to   { stroke-dashoffset: -100; }
+}
+@keyframes ym-sl-fs-repeat-head {
+  from { offset-distance: 0%; }
+  to   { offset-distance: 100%; }
+}
+/* The numeral is always present and crossfades with the repeat mode, so
+   entering and leaving repeat-one never swaps the icon. */
+.ym-sl-fs-player-controls .ym-sl-fs-repeat-one {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform: scale(.55);
+  transition: opacity .28s ease,
+    transform .36s cubic-bezier(.34, 1.56, .64, 1);
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] .ym-sl-fs-repeat-one {
+  opacity: 1;
+  transform: scale(1);
+}
+/* Repeat-one keeps a quiet halo after the loop lands. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] > svg {
+  color: #fff;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, .38));
+}
+/* A faint glyph-shaped hover halo, not a button surface. The repeat-one
+   halo is kept underneath it so engaging repeat-one doesn't lose its cue. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle:hover > svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat:hover > svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev:hover > svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-next:hover > svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-play:hover > svg {
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .4));
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"]:hover > svg {
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, .38)) drop-shadow(0 0 5px rgba(255, 255, 255, .4));
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-prev svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-next svg,
+.ym-sl-fs-player-controls .ym-sl-fs-player-play svg {
+  transition: filter .22s ease;
+}
+/* Shuffle keeps the simple, readable idea: the engaged dot fades in and
+   the icon gives one soft glow pulse. No spinning picture. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active > svg {
+  color: #fff;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .32));
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active:hover > svg {
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .4));
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg {
+  animation: ym-sl-fs-shuffle-glow .52s ease-in-out both;
+}
+@keyframes ym-sl-fs-shuffle-glow {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); }
+  48%      { transform: scale(1.08); filter: drop-shadow(0 0 7px rgba(255, 255, 255, .65)); }
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-play svg {
+  width: 32px;
+  height: 32px;
+}
+/* Active shuffle/repeat: no fill (the buttons float), so the engaged signal
+   is the full-white icon + the dot under it (see ::after below). Do NOT put
+   a permanent scale here - it would make the button look hovered forever and
+   swallow the click/press animation (the scale is a hover/press thing only,
+   on the generic :hover / :active rules). */
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active {
+  background: none;
+  color: #fff;
+  box-shadow: none;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active:hover,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active:hover {
+  background: none;
+}
+/* YTM-style "engaged" dot under the icon. With no fill on the buttons now,
+   the active state was only a faint whitening of the glyph (.88 -> #fff),
+   which reads as "no change". This dot is the unambiguous ON signal for
+   shuffle and for repeat-all (repeat-one already carries the "1" in its
+   glyph, so it needs no extra cue). The dot is always present but
+   opacity-gated so it fades in/out instead of popping. */
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle::after,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active::after,
+.ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track,
+  .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head,
+  .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg {
+    animation: none;
+  }
+}

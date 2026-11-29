@@ -1,0 +1,208 @@
+/* Shared base for the three add-ons panel mockups.
+
+   The material language is taken from Better Lyrics' pages/marketplace.css:
+   translucent white surfaces with a 1px inset edge instead of drop shadows,
+   a five-step white opacity ladder instead of extra colours, generous radii
+   (24 card / 16 row / 12 control), Satoshi, and .15s/.25s on
+   cubic-bezier(.22,1,.36,1) with a .96 press. Aurora's red replaces their
+   accent, because this is still Aurora.
+
+   Panel-level motion (shell fade, content stagger, height growth) stays the
+   shipped extension's numbers from src/content/content.js. */
+
+@font-face{
+  font-family:Satoshi;
+  src:url("fonts/Satoshi-Variable.woff2") format("woff2");
+  font-weight:300 900;
+  font-style:normal;
+  font-display:swap;
+}
+
+:root{
+  color-scheme:dark;
+
+  /* accent, from src/content/styles.css */
+  --red:#e01040;
+  --red-soft:#ff4d6a;
+  --red-deep:#8e0b26;
+  --red-wash:rgba(224,16,64,.12);
+
+  /* ground: lifted off black so the panel reads as grey, not a void */
+  --ink:#0e0e10;
+  --panel:#17171a;
+
+  /* surfaces: a fill and an inset edge, never a drop shadow */
+  --surface:rgba(255,255,255,.05);
+  --surface-hover:rgba(255,255,255,.08);
+  --surface-edge:inset 0 0 0 1px rgba(255,255,255,.09);
+  --surface-edge-hover:inset 0 0 0 1px rgba(255,255,255,.18);
+  --pane:rgba(255,255,255,.03);
+  --raised:rgba(255,255,255,.06);
+  --raised-hover:rgba(255,255,255,.1);
+
+  /* the ladder: hierarchy comes from opacity, not from colour */
+  --text-strong:#fff;
+  --text:rgba(255,255,255,.85);
+  --muted:rgba(255,255,255,.55);
+  --label:rgba(255,255,255,.5);
+  --dim:rgba(255,255,255,.4);
+  --line:rgba(255,255,255,.06);
+  --line-strong:rgba(255,255,255,.1);
+
+  /* radii */
+  --radius-card:1.25rem;
+  --radius-row:.875rem;
+  --radius-control:.625rem;
+  --radius-pill:1000rem;
+
+  /* metrics */
+  --control-height:38px;
+  --row-height:44px;
+
+  /* type */
+  --font-size-2xs:.6875rem;
+  --font-size-xs:.75rem;
+  --font-size-sm:.8125rem;
+  --font-size-md:.875rem;
+  --font-size-base:.9375rem;
+  --font-size-lg:1rem;
+  --font-size-xl:1.125rem;
+  --font-size-2xl:1.375rem;
+  --font-size-3xl:1.75rem;
+  --sans:"Satoshi",Avenir,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --lyric:"SpicyLyrics",Satoshi,-apple-system,"Segoe UI",sans-serif;
+
+  /* motion: components use Better Lyrics' quick curves, the shell keeps the
+     extension's panel timing */
+  --duration-quick:.15s;
+  --duration-fast:.25s;
+  --ease-smooth-out:cubic-bezier(.22,1,.36,1);
+  --scale-press:.96;
+  --ease-shell:cubic-bezier(.2,.7,.3,1);
+  --ease-in:cubic-bezier(.34,1.4,.5,1);
+  --ease-out:cubic-bezier(.65,0,.35,1);
+  --ease-grow:cubic-bezier(.22,1,.36,1);
+  --ease-list:cubic-bezier(.34,1.3,.5,1);
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;overflow:hidden;background:var(--ink);color:var(--text);
+  font-family:var(--sans);font-size:var(--font-size-md);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid rgba(255,255,255,.4);outline-offset:2px}
+::selection{background:rgba(224,16,64,.32);color:#fff}
+
+/* YouTube Music behind the panel. Flat, quiet, nothing to compete with. */
+.room{position:fixed;inset:0;display:grid;grid-template-rows:54px minmax(0,1fr) 74px}
+.room-top{display:flex;align-items:center;gap:14px;padding:0 22px;border-bottom:1px solid rgba(255,255,255,.04)}
+.room-mark{width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.07)}
+.room-bar{height:7px;border-radius:var(--radius-pill);background:rgba(255,255,255,.05)}
+.room-top .room-bar:first-of-type{width:88px}
+.room-top .room-bar:nth-of-type(2){width:min(250px,22vw);margin-left:16px}
+.room-top .room-bar:last-of-type{margin-left:auto;width:22px}
+.room-mid{display:grid;grid-template-columns:180px minmax(0,1fr);min-height:0}
+.room-side{border-right:1px solid rgba(255,255,255,.04);padding:22px 18px;display:grid;gap:16px;align-content:start}
+.room-side .room-bar{width:70%;height:6px}
+.room-grid{padding:22px 26px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-content:start}
+.room-tile{aspect-ratio:1/.8;border-radius:var(--radius-control);background:rgba(255,255,255,.035)}
+.room-bot{display:flex;align-items:center;gap:12px;padding:0 22px;border-top:1px solid rgba(255,255,255,.04)}
+.room-art{width:38px;height:38px;border-radius:.5rem;background:rgba(255,255,255,.06)}
+.room-bot .room-bar{width:96px}
+.room-bot .room-bar + .room-bar{width:62px;background:rgba(255,255,255,.03)}
+.room-progress{margin-left:auto;width:min(280px,22vw);height:2px;border-radius:var(--radius-pill);background:rgba(255,255,255,.05)}
+
+/* The shell fades; the content inside it staggers. Both from the extension. */
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding:40px;z-index:5}
+.overlay[hidden]{display:none}
+.overlay.opening{animation:ym-open .26s cubic-bezier(.2,.7,.3,1) both}
+.overlay.closing{animation:ym-close .24s cubic-bezier(.4,0,1,1) both}
+@keyframes ym-open{from{opacity:0}to{opacity:1}}
+@keyframes ym-close{from{opacity:1}to{opacity:0}}
+
+.panel{
+  position:relative;display:flex;flex-direction:column;
+  width:min(1120px,100%);height:min(730px,100%);
+  background:var(--panel);
+  border-radius:var(--radius-card);
+  overflow:hidden;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 40px 90px -40px rgba(0,0,0,.9);
+}
+
+.head{flex:0 0 62px;display:flex;align-items:center;gap:10px;padding:0 16px 0 22px;border-bottom:1px solid var(--line)}
+.mark{width:28px;height:28px;border-radius:var(--radius-control);display:grid;place-items:center;
+  background:var(--red-wash);color:var(--red-soft);flex:0 0 auto}
+.mark svg{width:15px;height:15px}
+.word{font-size:var(--font-size-base);font-weight:700;letter-spacing:-.01em}
+.head-page{font-size:var(--font-size-sm);color:var(--dim);margin-left:2px}
+.head-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.tally{font-size:var(--font-size-xs);color:var(--dim);font-variant-numeric:tabular-nums}
+.icon-btn{width:34px;height:34px;display:grid;place-items:center;border-radius:var(--radius-control);
+  color:var(--muted);
+  transition:background var(--duration-quick) ease-out,color var(--duration-quick) ease-out,scale var(--duration-quick) ease-out}
+.icon-btn:hover{background:var(--raised);color:var(--text-strong)}
+.icon-btn:active{scale:var(--scale-press)}
+.icon-btn svg{width:15px;height:15px}
+
+/* Switch: a rounded rectangle, like Better Lyrics', not a lozenge. The thumb
+   only slides — no press scale, no bounce. */
+.sw{width:38px;height:22px;flex:0 0 auto;border-radius:.375rem;background:rgba(255,255,255,.12);
+  position:relative;transition:background .18s linear}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:.25rem;
+  background:#fff;box-shadow:0 0 10px 0 rgba(0,0,0,.25);
+  transform:translateX(0);
+  transition:transform .24s cubic-bezier(.25,.8,.35,1)}
+.sw[aria-checked="true"]{background:var(--red)}
+.sw[aria-checked="true"]::after{transform:translateX(16px)}
+
+.range{-webkit-appearance:none;appearance:none;width:132px;height:3px;border-radius:var(--radius-pill);
+  background:rgba(255,255,255,.14);
+  background-image:linear-gradient(var(--red),var(--red));
+  background-repeat:no-repeat;background-size:var(--v,50%) 100%;cursor:pointer}
+.range::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:#fff;border:0;box-shadow:0 0 10px 0 rgba(0,0,0,.25);
+  transition:scale var(--duration-quick) ease-out}
+.range:hover::-webkit-slider-thumb{scale:1.12}
+.range-val{min-width:44px;text-align:right;font-size:var(--font-size-xs);color:var(--muted);
+  font-variant-numeric:tabular-nums}
+
+.btn{height:var(--control-height);padding:0 16px;border-radius:var(--radius-control);
+  font-size:var(--font-size-sm);font-weight:600;
+  transition:background var(--duration-quick) ease-out,color var(--duration-quick) ease-out,
+    box-shadow var(--duration-quick) ease-out,scale var(--duration-quick) ease-out}
+.btn:active{scale:var(--scale-press)}
+.btn-primary{background:var(--red);color:#fff}
+.btn-primary:hover{background:color-mix(in srgb,var(--red) 85%,#000)}
+.btn-quiet{background:var(--raised);color:var(--text);box-shadow:var(--surface-edge)}
+.btn-quiet:hover{background:var(--raised-hover);color:var(--text-strong);box-shadow:var(--surface-edge-hover)}
+.btn-quiet.danger:hover{background:rgba(224,16,64,.14);color:var(--red-soft);box-shadow:inset 0 0 0 1px rgba(224,16,64,.4)}
+
+.text-btn{font-size:var(--font-size-sm);color:var(--muted);
+  transition:color var(--duration-quick) ease-out}
+.text-btn:hover{color:var(--text-strong)}
+.text-btn.danger:hover{color:var(--red-soft)}
+
+.quiet{font-size:var(--font-size-xs);color:var(--dim);line-height:1.55}
+
+.reopen{position:fixed;left:22px;bottom:22px;padding:0 16px;height:var(--control-height);
+  border-radius:var(--radius-control);background:var(--raised);color:var(--text);
+  font-size:var(--font-size-sm);box-shadow:var(--surface-edge);
+  transition:background var(--duration-quick) ease-out,scale var(--duration-quick) ease-out}
+.reopen:hover{background:var(--raised-hover);color:var(--text-strong)}
+.reopen:active{scale:var(--scale-press)}
+.reopen[hidden]{display:none}
+
+::-webkit-scrollbar{width:12px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border:4px solid transparent;background-clip:content-box;border-radius:var(--radius-pill)}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26);background-clip:content-box}
+
+@media (prefers-reduced-motion: reduce){
+  .overlay.opening,.overlay.closing{animation:none}
+  .sw::after{transition:none}
+  .btn,.icon-btn,.reopen,.sw{scale:1}
+}

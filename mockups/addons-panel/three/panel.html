@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add-ons</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* Ledger's surface and type, Inspector's split.
+
+   Motion here is scroll, not fade: the detail and the list each move as one
+   vertical reel — the outgoing block leaves upward, the incoming one rises from
+   the bottom edge, nothing cross-fades. The selection marker is a single red
+   line that slides between rows. */
+.body{flex:1;min-height:0;display:grid;grid-template-columns:364px minmax(0,1fr)}
+
+/* Header: no title, no counts. The two places you leave the panel for sit on
+   the left in their own colours; the panel's own controls stay quiet on the
+   right, with a hairline seam holding Close apart. */
+.head{flex:0 0 64px;display:flex;align-items:center;justify-content:space-between;
+  gap:16px;padding:0 14px 0 18px;border-bottom:1px solid var(--line)}
+.head-left{display:flex;align-items:center;gap:7px}
+.head-right{display:flex;align-items:center;gap:2px}
+.head-seam{width:1px;height:18px;background:var(--line-strong);margin:0 6px}
+.head-right .icon-btn svg{width:16px;height:16px;fill:currentColor}
+
+/* The two brand buttons carry their own colour and a white glyph; everything
+   else in the panel stays monochrome. */
+.brand-btn{display:grid;place-items:center;width:30px;height:30px;border-radius:.5rem;
+  color:#fff;transition:filter var(--duration-quick) ease-out,scale var(--duration-quick) ease-out}
+.brand-btn svg{width:16px;height:16px;fill:currentColor}
+.brand-btn:hover{filter:brightness(1.15)}
+.brand-btn:active{scale:var(--scale-press)}
+.brand-discord{background:#5865f2}
+.brand-yt{background:#ff0000}
+
+/* YouTube modifications: a page of its own, sliding up over the panel. */
+.sheet{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;
+  background:var(--panel);border-radius:inherit;overflow:hidden}
+.sheet[hidden]{display:none}
+.sheet-head{flex:0 0 auto;display:flex;align-items:flex-start;gap:12px;padding:16px 24px 16px 16px;
+  border-bottom:1px solid var(--line)}
+.sheet-head .icon-btn svg{width:16px;height:16px}
+.sheet-h{margin:0;font-size:var(--font-size-2xl);font-weight:700;letter-spacing:-.02em;
+  color:var(--text-strong)}
+.sheet-sub{margin:4px 0 0;font-size:var(--font-size-sm);line-height:1.5;color:var(--muted)}
+.sheet-body{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;padding:4px 24px 26px}
+.sheet-group{padding-top:16px}
+.sheet-group-h{margin:0 0 2px;font-size:var(--font-size-xs);font-weight:600;color:var(--dim)}
+.sheet-lead{margin:16px 0 0;max-width:640px;font-size:var(--font-size-sm);line-height:1.65;color:var(--muted)}
+.sheet-note{margin:12px 0 0;max-width:640px;font-size:var(--font-size-xs);line-height:1.55;color:var(--dim)}
+
+/* Performance mode: one choice per machine, so it reads as a list of options
+   rather than three switches. */
+.perf-modes{display:grid;gap:8px;margin-top:10px;max-width:640px}
+.perf-mode{display:grid;gap:3px;padding:12px 14px;text-align:left;border-radius:var(--radius-control);
+  background:rgba(255,255,255,.03);box-shadow:var(--surface-edge);
+  transition:background var(--duration-quick) ease-out,box-shadow var(--duration-quick) ease-out}
+.perf-mode b{font-size:var(--font-size-sm);font-weight:600;color:var(--text)}
+.perf-mode span{font-size:var(--font-size-xs);line-height:1.5;color:var(--dim)}
+.perf-mode:hover{background:rgba(255,255,255,.05)}
+.perf-mode.on{background:rgba(224,16,64,.09);box-shadow:inset 0 0 0 1px rgba(224,16,64,.45)}
+.perf-mode.on b{color:var(--text-strong)}
+
+.pane{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+
+.tabs{flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:14px 12px 10px}
+.tab{display:flex;align-items:center;gap:6px;height:32px;padding:0 11px;
+  border-radius:var(--radius-control);font-size:var(--font-size-sm);color:var(--muted);
+  transition:background var(--duration-quick) ease-out,color var(--duration-quick) ease-out,
+    box-shadow var(--duration-quick) ease-out}
+.tab:hover{color:var(--text);background:var(--surface)}
+.tab[aria-selected="true"]{color:var(--text-strong);background:var(--surface);box-shadow:var(--surface-edge)}
+.tab .n{font-size:var(--font-size-xs);color:var(--dim);font-variant-numeric:tabular-nums}
+
+.search-wrap{padding:0 12px 10px;flex:0 0 auto}
+.search{display:flex;align-items:center;gap:9px;height:var(--control-height);padding:0 12px;
+  border-radius:var(--radius-control);background:rgba(255,255,255,.024);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);
+  transition:background var(--duration-quick) ease-out,box-shadow var(--duration-quick) ease-out}
+.search:focus-within{background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.search svg{width:14px;height:14px;color:var(--dim);flex:0 0 auto}
+.search input{flex:1;min-width:0;border:0;background:none;outline:none;
+  font-size:var(--font-size-sm);color:var(--text)}
+.search input::placeholder{color:var(--dim)}
+
+/* List reel + the sliding marker. */
+.rows{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:0 4px 16px}
+.list-reel{position:relative}
+.list-reel .slide{position:absolute;top:0;right:0;left:0}
+.list-reel .slide.current{position:static}
+.indicator{position:absolute;top:0;left:0;width:2px;border-radius:2px;background:var(--red);
+  opacity:0;pointer-events:none;transition:opacity .18s linear}
+.indicator.ready{transition:transform .32s cubic-bezier(.25,.8,.35,1),
+  height .32s cubic-bezier(.25,.8,.35,1),opacity .18s linear}
+
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;
+  width:100%;padding:13px 12px;text-align:left;border-bottom:1px solid var(--line);
+  transition:background var(--duration-quick) ease-out}
+.row:last-child{border-bottom:0}
+.row:hover{background:rgba(255,255,255,.03)}
+.row[aria-selected="true"]{background:rgba(255,255,255,.045)}
+.row-name{display:block;font-size:var(--font-size-lg);font-weight:700;line-height:1.3;
+  letter-spacing:-.01em;color:var(--text)}
+.row[aria-selected="true"] .row-name{color:var(--text-strong)}
+.row-line{display:block;margin-top:2px;font-size:var(--font-size-sm);line-height:1.45;
+  color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-state{font-size:var(--font-size-xs);color:var(--dim);white-space:nowrap}
+.row-state.on{color:var(--text)}
+.empty{padding:18px 12px;font-size:var(--font-size-sm);line-height:1.55;color:var(--dim)}
+
+/* Detail reel. */
+.detail{display:flex;flex-direction:column;min-height:0}
+.detail-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;padding:26px 30px 30px}
+.detail-reel{position:relative}
+.detail-reel .slide{position:absolute;top:0;right:0;left:0;max-width:640px}
+.detail-reel .slide.current{position:static}
+.detail-inner{display:grid;gap:18px}
+
+.dt-name{margin:0;font-size:var(--font-size-3xl);font-weight:700;line-height:1.1;letter-spacing:-.02em}
+.dt-meta{display:flex;align-items:center;gap:10px;margin-top:7px;
+  font-size:var(--font-size-xs);color:var(--dim)}
+.vr{width:1px;height:11px;background:var(--line-strong)}
+.dt-desc{margin:0;font-size:var(--font-size-md);line-height:1.65;color:var(--text)}
+
+.dt-actions{display:flex;align-items:center;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.enable-row{display:flex;align-items:center;gap:10px;font-size:var(--font-size-sm);color:var(--muted)}
+.grow{flex:1}
+
+.dt-settings-h{margin:0 0 2px;font-size:var(--font-size-xs);color:var(--dim)}
+.set{display:grid;grid-template-columns:minmax(0,1fr) 188px;align-items:center;gap:24px;
+  padding:11px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set-label{font-size:var(--font-size-sm);color:var(--text)}
+.set-note{display:block;margin-top:2px;font-size:var(--font-size-2xs);line-height:1.45;color:var(--dim)}
+.set-ctl{display:flex;align-items:center;gap:10px;justify-self:start}
+
+.note{display:flex;gap:10px;padding:12px 14px;border-radius:var(--radius-control);
+  background:rgba(255,255,255,.03);box-shadow:var(--surface-edge);
+  font-size:var(--font-size-sm);line-height:1.55;color:var(--muted)}
+.note svg{width:15px;height:15px;flex:0 0 auto;margin-top:2px;color:var(--red-soft)}
+
+@media (max-width:900px){
+  .body{grid-template-columns:1fr}
+  .pane{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  .indicator,
+  .indicator.ready{transition:none}
+}
+</style>
+</head>
+<body>
+<div class="room" aria-hidden="true">
+  <div class="room-top"><div class="room-mark"></div><div class="room-bar"></div><div class="room-bar"></div><div class="room-bar"></div></div>
+  <div class="room-mid">
+    <div class="room-side"><div class="room-bar"></div><div class="room-bar"></div><div class="room-bar"></div><div class="room-bar"></div><div class="room-bar"></div></div>
+    <div class="room-grid"><div class="room-tile"></div><div class="room-tile"></div><div class="room-tile"></div><div class="room-tile"></div><div class="room-tile"></div><div class="room-tile"></div><div class="room-tile"></div><div class="room-tile"></div></div>
+  </div>
+  <div class="room-bot"><div class="room-art"></div><div class="room-bar"></div><div class="room-bar"></div><div class="room-progress"></div></div>
+</div>
+
+<button class="reopen" id="reopen" hidden>Open add-ons</button>
+
+<div class="overlay opening" id="overlay">
+  <section class="panel" role="dialog" aria-modal="true" aria-label="Aurora Lyrics add-ons">
+    <header class="head">
+      <div class="head-left">
+        <a class="brand-btn brand-discord" href="https://discord.gg/wsZxTSnaMa" target="_blank" rel="noopener noreferrer" title="Join the Discord" aria-label="Join the Discord">
+          <svg viewBox="0 0 24 24"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.37-.44.86-.6 1.25a18.3 18.3 0 0 0-5.49 0A12.6 12.6 0 0 0 8.65 2.9a.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.51.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .09-.03c.46-.63.87-1.3 1.22-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1 0-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1 0 .13c-.6.35-1.23.64-1.87.89a.08.08 0 0 0-.05.11c.36.7.78 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .04-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>
+        </a>
+        <button class="brand-btn brand-yt" id="openYt" type="button" title="YouTube modifications" aria-label="YouTube modifications">
+          <svg viewBox="0 0 24 24"><path d="M23 12s0-3.8-.48-5.6a2.9 2.9 0 0 0-2.05-2.06C18.7 3.86 12 3.86 12 3.86s-6.7 0-8.47.48A2.9 2.9 0 0 0 1.48 6.4C1 8.2 1 12 1 12s0 3.8.48 5.6a2.9 2.9 0 0 0 2.05 2.06c1.77.48 8.47.48 8.47.48s6.7 0 8.47-.48a2.9 2.9 0 0 0 2.05-2.06C23 15.8 23 12 23 12zM9.9 15.4V8.6l5.9 3.4-5.9 3.4z"/></svg>
+        </button>
+      </div>
+      <div class="head-right">
+        <button class="icon-btn" id="openSettings" type="button" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>
+        </button>
+        <span class="head-seam" aria-hidden="true"></span>
+        <button class="icon-btn" id="closePanel" aria-label="Close add-ons">
+          <svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="body">
+      <div class="pane">
+        <div class="tabs" id="tabs" role="tablist" aria-label="Categories"></div>
+        <div class="search-wrap">
+          <label class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="search" type="search" placeholder="Search" aria-label="Search add-ons" autocomplete="off">
+          </label>
+        </div>
+        <div class="rows" id="rows">
+          <span class="indicator" id="indicator" aria-hidden="true"></span>
+          <div class="list-reel" id="listReel"></div>
+        </div>
+      </div>
+      <div class="detail">
+        <div class="detail-scroll" id="detailScroll"><div class="detail-reel" id="detailReel"></div></div>
+      </div>
+    </div>
+
+    <div class="sheet" id="ytSheet" hidden>
+      <header class="sheet-head">
+        <button class="icon-btn" id="ytBack" type="button" title="Back" aria-label="Back to add-ons">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div>
+          <h2 class="sheet-h">YouTube modifications</h2>
+          <p class="sheet-sub">Changes to the site itself, applied the moment you flip them. None of this is an add-on.</p>
+        </div>
+      </header>
+      <div class="sheet-body">
+        <section class="sheet-group">
+          <h3 class="sheet-group-h">Player</h3>
+          <div class="set">
+            <div class="set-label">Spicy Lyrics font<span class="set-note">YouTube's own type takes the lyric face.</span></div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="true" aria-label="Spicy Lyrics font"></button></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Text size<span class="set-note">Scales the site, never this panel.</span></div>
+            <div class="set-ctl"><input class="range" type="range" min="90" max="160" value="120" aria-label="Text size"><span class="range-val">120%</span></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Compact layout<span class="set-note">Less air between the rows.</span></div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="true" aria-label="Compact layout"></button></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Volume slider<span class="set-note">Puts a slider in the player bar.</span></div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="true" aria-label="Volume slider"></button></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Hide captions</div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Hide captions"></button></div>
+          </div>
+        </section>
+        <section class="sheet-group">
+          <h3 class="sheet-group-h">Home</h3>
+          <div class="set">
+            <div class="set-label">Hide filter chips<span class="set-note">Drops the row of mood chips.</span></div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Hide filter chips"></button></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Tighter rows</div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Tighter rows"></button></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Wider shelves<span class="set-note">One more tile per row.</span></div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Wider shelves"></button></div>
+          </div>
+        </section>
+        <section class="sheet-group">
+          <h3 class="sheet-group-h">Library</h3>
+          <div class="set">
+            <div class="set-label">Hide empty playlists</div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Hide empty playlists"></button></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Bigger artwork</div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="true" aria-label="Bigger artwork"></button></div>
+          </div>
+          <div class="set">
+            <div class="set-label">Wider grid</div>
+            <div class="set-ctl"><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Wider grid"></button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="sheet" id="setSheet" hidden>
+      <header class="sheet-head">
+        <button class="icon-btn" id="setBack" type="button" title="Back" aria-label="Back to add-ons">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div>
+          <h2 class="sheet-h">Settings</h2>
+          <p class="sheet-sub">App-wide switches, not add-ons.</p>
+        </div>
+      </header>
+      <div class="sheet-body">
+        <p class="sheet-lead">Performance sets how much of the animated backdrop runs. One choice caps every Kawarp at once — the page backdrop, the Now Playing rail and the fullscreen view — so a slower machine stays smooth without uninstalling anything.</p>
+        <section class="sheet-group">
+          <h3 class="sheet-group-h">Performance mode</h3>
+          <div class="perf-modes">
+            <button class="perf-mode on" type="button" data-mode="ultra" aria-pressed="true">
+              <b>Ultra</b><span>Everything on: uncapped frame rate, and the live video feeds the backdrop.</span>
+            </button>
+            <button class="perf-mode" type="button" data-mode="normal" aria-pressed="false">
+              <b>Normal</b><span>30fps backdrop, no video sampling, Now Playing rail at 24fps.</span>
+            </button>
+            <button class="perf-mode" type="button" data-mode="low" aria-pressed="false">
+              <b>Low</b><span>24fps, no rail backdrop, no video sampling, a cheaper lyric blur, and no blur under the lyrics in fullscreen.</span>
+            </button>
+          </div>
+          <p class="sheet-note">Applies everywhere the moment you pick one, and is remembered next time.</p>
+        </section>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  var A = window.Aurora;
+  var state = { group: "Extensions", selected: "aurora-lyrics", query: "" };
+
+  var rowsEl = document.getElementById("rows");
+  var listReel = document.getElementById("listReel");
+  var indicator = document.getElementById("indicator");
+  var detailScroll = document.getElementById("detailScroll");
+  var detailReel = document.getElementById("detailReel");
+  var tabsEl = document.getElementById("tabs");
+  var searchEl = document.getElementById("search");
+  var overlay = document.getElementById("overlay");
+  var reopen = document.getElementById("reopen");
+
+  var SCROLL_MS = 380;
+  var SCROLL_EASE = "cubic-bezier(.32,.72,0,1)";
+
+  function flagFor(a) {
+    if (a.builtin) return "Built in";
+    if (!a.installed) return "Install";
+    return a.on ? "On" : "Off";
+  }
+  function inGroup(group) {
+    var q = state.query.trim().toLowerCase();
+    return A.ADDONS.filter(function (a) {
+      if (a.group !== group) return false;
+      if (!q) return true;
+      return (a.name + " " + a.line + " " + a.desc).toLowerCase().indexOf(q) !== -1;
+    });
+  }
+  function escapeHTML(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function listHTML() {
+    var list = inGroup(state.group);
+    if (!list.length) {
+      return '<p class="empty">Nothing in ' + state.group + " matches &ldquo;" +
+        escapeHTML(state.query) + "&rdquo;. Clear the search to see the rest.</p>";
+    }
+    return list.map(function (a) {
+      return '<button class="row" role="option" data-pick="' + a.id + '" aria-selected="' +
+        (state.selected === a.id) + '">' +
+        '<span><span class="row-name">' + a.name + '</span><span class="row-line">' + a.line + "</span></span>" +
+        '<span class="row-state' + (a.installed && a.on ? " on" : "") + '">' + flagFor(a) + "</span>" +
+      "</button>";
+    }).join("");
+  }
+
+  function actionsHTML(a) {
+    if (a.builtin) {
+      return '<span class="grow"></span><span class="enable-row">The switches below are the whole add-on.</span>';
+    }
+    if (!a.installed) {
+      return '<button class="btn btn-primary" data-install="' + a.id + '">Install</button>' +
+             '<span class="grow"></span><span class="enable-row">Free, and off until you turn it on.</span>';
+    }
+    return '<span class="enable-row"><button class="sw" role="switch" aria-checked="' + (a.on ? "true" : "false") +
+           '" aria-label="' + (a.on ? "Turn off " : "Turn on ") + a.name + '" data-enabled="' + a.id + '"></button>' +
+           (a.on ? "On" : "Off") + "</span>" +
+           '<span class="grow"></span><button class="btn btn-quiet danger" data-remove="' + a.id + '">Remove</button>';
+  }
+
+  function detailHTML(a) {
+    if (!a) return "";
+    return '<div class="detail-inner">' +
+      "<div><h2 class=\"dt-name\">" + a.name + "</h2>" +
+      '<div class="dt-meta"><span>' + a.group + '</span><span class="vr"></span><span>Version ' +
+      a.version + "</span></div></div>" +
+      '<div class="dt-actions">' + actionsHTML(a) + "</div>" +
+      '<p class="dt-desc">' + a.desc + "</p>" +
+      (a.settings.length && (a.installed || a.builtin)
+        ? '<div><p class="dt-settings-h">Settings</p>' + A.settingsHTML(a) + "</div>"
+        : '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.1"/></svg><span>' +
+          (a.installed
+            ? "No settings of its own. Its controls sit where it works, in the player bar."
+            : a.settings.length
+              ? "Its settings appear here once it is installed."
+              : "No settings. Installed, it runs with the defaults that suit most people.") +
+          "</span></div>") +
+    "</div>";
+  }
+
+  function mountList(node) { node.innerHTML = listHTML(); }
+  function mountDetail(node) { node.innerHTML = detailHTML(A.byId(state.selected)); }
+
+  /* End an in-flight swap immediately, so a re-render can never race it. */
+  function settle(reel) {
+    if (typeof reel._settle === "function") reel._settle();
+  }
+
+  function renderListInstant() {
+    settle(listReel);
+    listReel.innerHTML = '<div class="slide current">' + listHTML() + "</div>";
+    syncIndicator(false);
+  }
+  function renderDetailInstant() {
+    settle(detailReel);
+    detailReel.innerHTML = '<div class="slide current">' + detailHTML(A.byId(state.selected)) + "</div>";
+  }
+
+  /* One reel for both panes: the old block scrolls up and out, the new one rises
+     from the bottom edge. Both move together at the same speed, so it reads as
+     one continuous scroll. No opacity cross-fade. */
+  function reelSwap(reel, mount, mode, fade, dir) {
+    // A second swap can start before the first ends — click a row, then a tab.
+    // Settle the one in flight so slides never stack up over each other.
+    settle(reel);
+    mode = mode || "scrollY";
+    dir = dir === -1 ? -1 : 1;
+    return new Promise(function (resolve) {
+      var oldSlide = reel.firstElementChild;
+      var next = document.createElement("div");
+      next.className = "slide";
+      reel.appendChild(next);
+      mount(next);
+
+      if (!oldSlide || A.reduced()) {
+        reel.replaceChildren(next);
+        next.classList.add("current");
+        reel.style.height = "";
+        reel._settle = null;
+        resolve();
+        return;
+      }
+
+      var oldH = oldSlide.offsetHeight;
+      var newH = next.offsetHeight;
+      reel.style.height = oldH + "px";
+      oldSlide.classList.remove("current");
+
+      // Clip at the pane edge for the length of the swap, not at the reel: the
+      // reel is changing height, so clipping there would slice the card in
+      // mid-air instead of letting it scroll out of the pane.
+      var scroller = reel.parentElement;
+      if (scroller) scroller.style.overflow = "hidden";
+
+      var outFrames, inFrames, dur, ease;
+
+      if (mode === "scrollX") {
+        // Categories travel sideways: the old column leaves to the left, the
+        // next one arrives from the right edge.
+        var w = reel.offsetWidth;
+        dur = SCROLL_MS;
+        ease = SCROLL_EASE;
+        outFrames = [{ transform: "translateX(0px)" }, { transform: "translateX(" + (-w * dir) + "px)" }];
+        inFrames = [{ transform: "translateX(" + (w * dir) + "px)" }, { transform: "translateX(0px)" }];
+      } else if (mode === "soft") {
+        // Install and remove: nothing scrolls. The card in place dissolves and
+        // the new one settles into it.
+        dur = 300;
+        ease = "cubic-bezier(.22,1,.36,1)";
+        outFrames = [{ opacity: 1, transform: "translateY(0px)" }, { opacity: 0, transform: "translateY(-10px)" }];
+        inFrames = [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "translateY(0px)" }];
+      } else {
+        dur = SCROLL_MS;
+        ease = SCROLL_EASE;
+        // Travel the height of the pane rather than of the old card. Offsetting
+        // by the old card only put the next one a few hundred pixels down — on
+        // a tall pane that is already on screen, so it looked like it appeared.
+        var span = scroller ? scroller.clientHeight : oldH;
+        outFrames = fade
+          ? [{ opacity: 1, transform: "translateY(0px)" }, { opacity: 0, transform: "translateY(" + (-span * dir) + "px)" }]
+          : [{ transform: "translateY(0px)" }, { transform: "translateY(" + (-span * dir) + "px)" }];
+        inFrames = fade
+          ? [{ opacity: 0, transform: "translateY(" + (span * dir) + "px)" }, { opacity: 1, transform: "translateY(0px)" }]
+          : [{ transform: "translateY(" + (span * dir) + "px)" }, { transform: "translateY(0px)" }];
+      }
+
+      var opts = { duration: dur, easing: ease, fill: "forwards" };
+      var out = oldSlide.animate(outFrames, opts);
+      var in_ = next.animate(inFrames, opts);
+      var box = reel.animate([{ height: oldH + "px" }, { height: newH + "px" }], opts);
+
+      var done = false;
+      var finish = function () {
+        if (done) return;
+        done = true;
+        out.cancel();
+        in_.cancel();
+        box.cancel();
+        reel._settle = null;
+        reel.style.height = "";
+        if (scroller) scroller.style.overflow = "";
+        // Something replaced the reel while we were moving; leave its content alone.
+        if (next.parentNode === reel) {
+          reel.replaceChildren(next);
+          next.classList.add("current");
+        }
+        resolve();
+      };
+      reel._settle = finish;
+      out.onfinish = finish;
+      window.setTimeout(finish, dur + 80);
+    });
+  }
+
+  /* The marker is one element; it glides to the selected row instead of each row
+     lighting up its own edge. */
+  function syncIndicator(smooth) {
+    var row = listReel.querySelector('.row[aria-selected="true"]');
+    if (!row) { indicator.style.opacity = "0"; return; }
+    if (smooth) {
+      indicator.classList.add("ready");
+    } else {
+      indicator.classList.remove("ready");
+      void indicator.offsetWidth;
+    }
+    indicator.style.opacity = "1";
+    indicator.style.height = row.offsetHeight + "px";
+    indicator.style.transform = "translateY(" + row.offsetTop + "px)";
+  }
+
+  function renderTabs() {
+    tabsEl.innerHTML = A.GROUPS.map(function (group) {
+      var count = A.ADDONS.filter(function (a) { return a.group === group; }).length;
+      return '<button class="tab" role="tab" data-tab="' + group + '" aria-selected="' +
+        (state.group === group) + '">' + group + '<span class="n">' + count + "</span></button>";
+    }).join("");
+  }
+
+  async function select(id) {
+    if (!id || state.selected === id) return;
+    // Direction follows the list: picking something higher up scrolls the detail
+    // down, picking something lower scrolls it up.
+    var order = inGroup(state.group).map(function (a) { return a.id; });
+    var dir = order.indexOf(id) > order.indexOf(state.selected) ? 1 : -1;
+    state.selected = id;
+    Array.prototype.forEach.call(listReel.querySelectorAll(".row"), function (row) {
+      row.setAttribute("aria-selected", String(row.dataset.pick === id));
+    });
+    syncIndicator(true);
+    detailScroll.scrollTop = 0;
+    await reelSwap(detailReel, mountDetail, "scrollY", true, dir);
+  }
+
+  async function switchTab(group) {
+    if (state.group === group) return;
+    // Direction follows the tab order: moving forward turns left and up, moving
+    // back to an earlier tab turns right and down.
+    var dir = A.GROUPS.indexOf(group) > A.GROUPS.indexOf(state.group) ? 1 : -1;
+    state.group = group;
+    var list = inGroup(group);
+    if (!list.some(function (a) { return a.id === state.selected; })) {
+      state.selected = list.length ? list[0].id : null;
+    }
+    renderTabs();
+    indicator.style.opacity = "0";
+    rowsEl.scrollTop = 0;
+    detailScroll.scrollTop = 0;
+    await Promise.all([
+      reelSwap(listReel, mountList, "scrollX", false, dir),
+      reelSwap(detailReel, mountDetail, "scrollY", true, dir)
+    ]);
+    syncIndicator(false);
+  }
+
+  /* Install / remove: the detail pane scrolls to its new state, and the status
+     word in the list slides in so the change is visible where you clicked. */
+  async function refreshAfterState(id) {
+    settle(listReel);
+    listReel.innerHTML = '<div class="slide current">' + listHTML() + "</div>";
+    syncIndicator(false);
+    var label = listReel.querySelector('[data-pick="' + id + '"] .row-state');
+    if (label && !A.reduced()) {
+      label.animate(
+        [{ opacity: 0, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }],
+        { duration: 240, easing: "cubic-bezier(.22,1,.36,1)" }
+      );
+    }
+    await reelSwap(detailReel, mountDetail, "soft");
+  }
+
+  tabsEl.addEventListener("click", function (event) {
+    var tab = event.target instanceof Element ? event.target.closest("[data-tab]") : null;
+    if (tab) switchTab(tab.dataset.tab);
+  });
+
+  listReel.addEventListener("click", function (event) {
+    var row = event.target instanceof Element ? event.target.closest("[data-pick]") : null;
+    if (row) select(row.dataset.pick);
+  });
+
+  detailReel.addEventListener("click", function (event) {
+    var t = event.target;
+    if (!(t instanceof Element)) return;
+
+    var install = t.closest("[data-install]");
+    if (install) {
+      var a1 = A.byId(install.dataset.install);
+      if (!a1) return;
+      a1.installed = true;
+      a1.on = true;
+      refreshAfterState(a1.id);
+      return;
+    }
+    var enabled = t.closest("[data-enabled]");
+    if (enabled) {
+      var a2 = A.byId(enabled.dataset.enabled);
+      if (!a2) return;
+      a2.on = !a2.on;
+      enabled.setAttribute("aria-checked", String(a2.on));
+      var label = enabled.parentElement;
+      if (label && label.lastChild && label.lastChild.nodeType === 3) {
+        label.lastChild.nodeValue = a2.on ? "On" : "Off";
+      }
+      var row = listReel.querySelector('[data-pick="' + a2.id + '"]');
+      if (row) {
+        var stateEl = row.querySelector(".row-state");
+        if (stateEl) {
+          stateEl.textContent = flagFor(a2);
+          stateEl.classList.toggle("on", a2.installed && a2.on);
+          if (!A.reduced()) {
+            stateEl.animate(
+              [{ opacity: 0, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }],
+              { duration: 240, easing: "cubic-bezier(.22,1,.36,1)" }
+            );
+          }
+        }
+      }
+      return;
+    }
+    var remove = t.closest("[data-remove]");
+    if (remove) {
+      var a3 = A.byId(remove.dataset.remove);
+      if (!a3) return;
+      a3.installed = false;
+      a3.on = false;
+      refreshAfterState(a3.id);
+    }
+  });
+
+  A.bindSettings(detailReel, detailReel);
+
+  /* Search: debounced, and it does not animate — results just change. */
+  var searchTimer = 0;
+  searchEl.addEventListener("input", function () {
+    state.query = searchEl.value;
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(function () {
+      var list = inGroup(state.group);
+      var selectionGone = !list.some(function (a) { return a.id === state.selected; });
+      if (selectionGone) state.selected = list.length ? list[0].id : null;
+      renderListInstant();
+      if (selectionGone) {
+        detailScroll.scrollTop = 0;
+        renderDetailInstant();
+      }
+    }, 140);
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var typing = event.target instanceof Element && event.target.matches("input,textarea");
+    if (event.key === "Escape") {
+      var openPage = visibleSheet();
+      if (openPage) { closeSheet(openPage); return; }
+      if (typing && searchEl.value) { searchEl.value = ""; state.query = ""; renderListInstant(); searchEl.focus(); return; }
+      if (reopen.hidden) A.closeOverlay(overlay, function () { reopen.hidden = false; });
+      else { reopen.hidden = true; A.openOverlay(overlay); }
+      return;
+    }
+    if (typing) return;
+    var n = Number(event.key);
+    if (n >= 1 && n <= 3) { switchTab(A.GROUPS[n - 1]); return; }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      var pool = inGroup(state.group);
+      var at = pool.map(function (a) { return a.id; }).indexOf(state.selected);
+      if (at === -1) at = 0;
+      var next = event.key === "ArrowDown" ? Math.min(pool.length - 1, at + 1) : Math.max(0, at - 1);
+      if (pool[next]) {
+        event.preventDefault();
+        select(pool[next].id);
+        var row = listReel.querySelector('[data-pick="' + pool[next].id + '"]');
+        if (row) row.scrollIntoView({ block: "nearest" });
+      }
+    }
+  });
+
+  document.getElementById("closePanel").addEventListener("click", function () {
+    A.closeOverlay(overlay, function () { reopen.hidden = false; });
+  });
+  reopen.addEventListener("click", function () {
+    reopen.hidden = true;
+    A.openOverlay(overlay);
+  });
+
+  /* YouTube modifications: its own page, sliding up over the panel. Both
+     directions run the same ease-out curve — quick off the mark, settling as it
+     lands — so opening and closing read as one gesture. */
+  var ytSheet = document.getElementById("ytSheet");
+  var setSheet = document.getElementById("setSheet");
+  var sheetAnims = new Map();
+  var SHEET_IN_MS = 560;
+  var SHEET_OUT_MS = 470;
+  var SHEET_IN_EASE = "cubic-bezier(.22,1,.36,1)"; // ease-out: quick off the mark
+  var SHEET_OUT_EASE = "cubic-bezier(.4,0,1,1)"; // ease-in: slow off the mark, fast away
+
+  /* Both pages slide up over the panel and leave on their own curves: ease-out in,
+     ease-in out. */
+  function openSheet(el) {
+    if (!el.hidden) return;
+    var prev = sheetAnims.get(el);
+    if (prev) prev.cancel();
+    el.hidden = false;
+    if (A.reduced()) return;
+    sheetAnims.set(el, el.animate(
+      [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }],
+      { duration: SHEET_IN_MS, easing: SHEET_IN_EASE, fill: "both" }
+    ));
+  }
+
+  /* Visibility is the state, never a separate flag: a throttled tab can skip the
+     finish callback, and a flag would then leave the page stuck open with
+     nothing able to close it again. */
+  function closeSheet(el) {
+    if (el.hidden) return;
+    if (A.reduced()) { el.hidden = true; return; }
+    var prev = sheetAnims.get(el);
+    if (prev) prev.cancel();
+    var anim = el.animate(
+      [{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
+      { duration: SHEET_OUT_MS, easing: SHEET_OUT_EASE, fill: "both" }
+    );
+    sheetAnims.set(el, anim);
+    var done = false;
+    var finish = function () {
+      if (done) return;
+      done = true;
+      el.hidden = true;
+      anim.cancel();
+      if (sheetAnims.get(el) === anim) sheetAnims.delete(el);
+    };
+    anim.onfinish = finish;
+    window.setTimeout(finish, SHEET_OUT_MS + 80);
+  }
+
+  function visibleSheet() {
+    if (!ytSheet.hidden) return ytSheet;
+    if (!setSheet.hidden) return setSheet;
+    return null;
+  }
+
+  function bindSheetControls(root) {
+    Array.prototype.forEach.call(root.querySelectorAll(".sw"), function (sw) {
+      sw.addEventListener("click", function () {
+        sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true");
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll(".range"), function (input) {
+      var out = input.parentElement.querySelector(".range-val");
+      var sync = function () {
+        var pct = ((input.value - input.min) / (input.max - input.min)) * 100;
+        input.style.setProperty("--v", pct + "%");
+        if (out) out.textContent = input.value + "%";
+      };
+      input.addEventListener("input", sync);
+      sync();
+    });
+  }
+
+  document.getElementById("openYt").addEventListener("click", function () { openSheet(ytSheet); });
+  document.getElementById("ytBack").addEventListener("click", function () { closeSheet(ytSheet); });
+  document.getElementById("openSettings").addEventListener("click", function () { openSheet(setSheet); });
+  document.getElementById("setBack").addEventListener("click", function () { closeSheet(setSheet); });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".perf-mode"), function (btn) {
+    btn.addEventListener("click", function () {
+      Array.prototype.forEach.call(document.querySelectorAll(".perf-mode"), function (other) {
+        var on = other === btn;
+        other.classList.toggle("on", on);
+        other.setAttribute("aria-pressed", String(on));
+      });
+    });
+  });
+
+  bindSheetControls(ytSheet);
+
+  renderTabs();
+  renderListInstant();
+  renderDetailInstant();
+})();
+</script>
+</body>
+</html>

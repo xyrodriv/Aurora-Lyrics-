@@ -1,0 +1,180 @@
+/* Ported from src/aurora-lyrics/05-styles.jsfrag, scoped to .spicy instead of
+   #ym-sl-panel.SpicyRenderer. Same custom properties, same gradient-clip paint,
+   same per-state alphas, minus the panel chrome (hover box, duet padding,
+   translations, dots) the mockup does not show. */
+
+@property --gradient-position {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -20%;
+}
+
+@property --gradient-alpha {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+@property --gradient-alpha-end {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.5;
+}
+
+@property --ym-sl-line-alpha {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+@property --ym-sl-entry-shadow-alpha {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.spicy {
+  --DefaultLyricsSize: 3.02vw;
+  container-type: inline-size;
+  font-family: var(--font);
+}
+
+.spicy-scroll {
+  position: relative;
+  width: 100%;
+  will-change: transform;
+}
+
+.spicy .line {
+  --font-size: var(--DefaultLyricsSize);
+  --BlurAmount: 0px;
+  --Vocal-NotSung-opacity: 0.51;
+  --Vocal-Active-opacity: 1;
+  --Vocal-Sung-opacity: 0.497;
+  --ym-sl-line-alpha: var(--Vocal-NotSung-opacity);
+  --ym-sl-entry-shadow-alpha: 0.4;
+  --gradient-position: -20%;
+  --gradient-color: 255;
+  --gradient-alpha: 0.85;
+  --gradient-alpha-end: 0.5;
+  --gradient-degrees: 90deg;
+  --gradient-offset: 0%;
+  display: flex;
+  position: relative;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  width: 100%;
+  margin: 0.9cqw 0;
+  opacity: 1;
+  transition:
+    filter 0.4s cubic-bezier(0.22, 0.61, 0.36, 1),
+    --ym-sl-line-alpha 0.2s cubic-bezier(0.61, 1, 0.88, 1),
+    --ym-sl-entry-shadow-alpha 0.2s cubic-bezier(0.61, 1, 0.88, 1);
+  font-size: var(--font-size);
+  line-height: 1.4;
+  letter-spacing: 0;
+  transform-origin: center center;
+  isolation: isolate;
+  overflow: visible;
+  padding-block: 0.12em;
+}
+
+.spicy .line > * {
+  position: relative;
+  z-index: 1;
+}
+
+.spicy .line .word,
+.spicy .line .letter,
+.spicy .line .letterGroup {
+  position: relative;
+  display: inline-block;
+  font-weight: 700;
+  transform-origin: center center;
+  --gradient-position: -20%;
+  --gradient-color: 255;
+  --gradient-alpha: 0.85;
+  --gradient-alpha-end: 0.5;
+  --gradient-degrees: 90deg;
+  --gradient-offset: 0%;
+  --text-shadow-blur-radius: 4px;
+  --text-shadow-opacity: 0%;
+  --ym-sl-base-scale: 1;
+  --ym-sl-adaptive-scale: 1;
+  scale: calc(var(--ym-sl-base-scale) * var(--ym-sl-adaptive-scale));
+  overflow: visible;
+}
+
+.spicy .line .letterGroup {
+  display: inline-flex;
+}
+
+.spicy .line .letter.SpaceLetter {
+  white-space: pre;
+  min-width: 0.3ch;
+}
+
+/* The karaoke fill. Every state paints with this same gradient so a state flip
+   never changes stroke weight. */
+.spicy .line .word,
+.spicy .line .letter {
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  background-image: linear-gradient(
+    var(--gradient-degrees),
+    rgba(255, 255, 255, calc(var(--gradient-alpha) * var(--ym-sl-line-alpha))) var(--gradient-position),
+    rgba(255, 255, 255, calc(var(--gradient-alpha-end) * var(--ym-sl-line-alpha)))
+      calc(var(--gradient-position) + 20% + var(--gradient-offset))
+  );
+}
+
+.spicy .line .word:not(.PartOfWord, .dot, .LastWordInLine)::after,
+.spicy .line .letterGroup:not(.PartOfWord, .dot, .LastWordInLine)::after {
+  content: "";
+  margin-right: 0.32ch;
+}
+
+.spicy .line.Active .word,
+.spicy .line.Active .letter,
+.spicy .line.Active .letterGroup {
+  text-shadow:
+    0 0 var(--BlurAmount) rgba(255, 255, 255, calc(var(--ym-sl-entry-shadow-alpha) * var(--Vocal-NotSung-opacity))),
+    0 0 var(--text-shadow-blur-radius) rgba(255, 255, 255, calc(var(--text-shadow-opacity) * var(--ym-sl-line-alpha)));
+}
+
+.spicy .line.NotSung {
+  --ym-sl-line-alpha: var(--Vocal-NotSung-opacity);
+  --ym-sl-entry-shadow-alpha: 0.4;
+  --gradient-position: -20% !important;
+  --gradient-alpha: 0.4;
+  --gradient-alpha-end: 0.4;
+  text-shadow: 0 0 var(--BlurAmount) rgba(255, 255, 255, calc(var(--gradient-alpha-end) * var(--ym-sl-line-alpha)));
+}
+
+.spicy .line.NotSung .word,
+.spicy .line.NotSung .letter {
+  --gradient-position: -20% !important;
+  --text-shadow-opacity: 0% !important;
+  --text-shadow-blur-radius: 4px !important;
+}
+
+.spicy .line.Sung {
+  --ym-sl-line-alpha: var(--Vocal-Sung-opacity);
+  --ym-sl-entry-shadow-alpha: 0;
+  --gradient-position: 100% !important;
+  --gradient-alpha: 0.32;
+  --gradient-alpha-end: 0.32;
+  --BlurAmount: 0px !important;
+  text-shadow: 0 0 var(--BlurAmount) rgba(255, 255, 255, calc(var(--gradient-alpha) * var(--ym-sl-line-alpha)));
+}
+
+.spicy .line.Sung .word,
+.spicy .line.Sung .letter {
+  --gradient-position: 100% !important;
+}
+
+.spicy .line.Active {
+  --ym-sl-line-alpha: var(--Vocal-Active-opacity);
+  --ym-sl-entry-shadow-alpha: 0;
+}

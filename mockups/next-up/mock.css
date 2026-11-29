@@ -1,0 +1,188 @@
+:root {
+  --bg: #08080a;
+  --font: "Roboto", "YouTube Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Every state below is driven from mock.js, one number per frame. */
+  --surface: 0;
+  --title: #e4e4e4;
+  --label: rgba(255, 255, 255, 0.42);
+  --chev: 0;
+  --chev-shift: -0.9vw;
+  --fade: 1;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: #f5f5f7;
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.scene {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* ---------- backdrop ---------- */
+
+.field {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  /* Stands in for the shader if WebGL is unavailable. */
+  background: #12030a url("../../assets/ambient-gradient.png") 50% 50% / cover no-repeat;
+}
+
+.field-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scale(1.06);
+}
+
+/* Darkens the core enough for the chip to sit on it without losing the colour
+   that makes the field worth showing. */
+.field-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(64% 78% at 50% 50%, rgba(8, 8, 10, 0.34) 0%, rgba(8, 8, 10, 0.52) 62%, rgba(6, 5, 7, 0.8) 100%),
+    linear-gradient(180deg, rgba(6, 5, 7, 0.4) 0%, rgba(6, 5, 7, 0.08) 34%, rgba(6, 5, 7, 0.16) 72%, rgba(6, 5, 7, 0.5) 100%);
+}
+
+/* ---------- the chip ---------- */
+
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+}
+
+/* A close-up of the chip next-up.js seats in the player bar: same art, same
+   kicker, same title, same chevron, same hover surface. Only the scale differs,
+   so the card can read at 324px wide. */
+.chip {
+  all: unset;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2.8vw;
+  padding: 2.8vw 5vw 2.8vw 2.8vw;
+  border-radius: 2.1vw;
+  transition: none;
+}
+
+.chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, var(--surface));
+}
+
+.chip-art {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  overflow: hidden;
+  width: 20.8vw;
+  height: 20.8vw;
+  border-radius: 1.7vw;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  opacity: var(--fade);
+}
+
+.chip-art::before {
+  content: "";
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: 46%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: linear-gradient(184deg, #ffe6c6, #ff9a6a 30%, #e0453a 64%, #8c0f27);
+  box-shadow: 0 0 3vw rgba(255, 96, 66, 0.32);
+}
+
+.chip-art[data-cover="a"] {
+  background:
+    radial-gradient(85% 70% at 50% 42%, rgba(255, 122, 82, 0.2), transparent 66%),
+    linear-gradient(176deg, #20030b 0%, #330611 44%, #120107 74%, #060002 100%);
+}
+
+.chip-art[data-cover="b"] {
+  background:
+    radial-gradient(80% 66% at 46% 70%, rgba(255, 150, 190, 0.16), transparent 68%),
+    linear-gradient(168deg, #170522 0%, #2b0a24 46%, #0c0210 78%, #06010a 100%);
+}
+
+.chip-art[data-cover="b"]::before {
+  top: 62%;
+  width: 38%;
+  background: linear-gradient(180deg, #ffe9f2, #ffa2c0 32%, #c2456f 66%, #4d0d29);
+  box-shadow: 0 0 3vw rgba(255, 120, 170, 0.26);
+}
+
+.chip-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7vw;
+  min-width: 0;
+  opacity: var(--fade);
+}
+
+.chip-label {
+  color: var(--label);
+  font-size: 2.3vw;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.chip-title {
+  color: var(--title);
+  font-size: 5vw;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.chip-chev {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 3.9vw;
+  height: 3.9vw;
+  color: #fff;
+  opacity: calc(var(--chev) * 0.7);
+  transform: translateX(var(--chev-shift));
+}
+
+/* Capture mode: nothing may sample the wall clock. */
+.is-render *,
+.is-render *::before,
+.is-render *::after {
+  transition: none !important;
+  animation: none !important;
+}

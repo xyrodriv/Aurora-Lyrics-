@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Aurora Lyrics — social card</title>
+  <style>
+    @font-face {
+      font-family: "Lyrics";
+      src: url("../../website/assets/fonts/LyricsRegular.woff2") format("woff2");
+      font-weight: 400;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "Lyrics";
+      src: url("../../website/assets/fonts/LyricsSemibold.woff2") format("woff2");
+      font-weight: 500 600;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "Lyrics";
+      src: url("../../website/assets/fonts/LyricsBold.woff2") format("woff2");
+      font-weight: 700 800;
+      font-display: block;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      margin: 0;
+      width: 1200px;
+      height: 630px;
+      overflow: hidden;
+      background: #08080a;
+      font-family: "Lyrics", ui-sans-serif, system-ui, sans-serif;
+      font-synthesis-weight: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .card {
+      position: relative;
+      width: 1200px;
+      height: 630px;
+      overflow: hidden;
+      background: #0a0407;
+    }
+
+    .field {
+      position: absolute;
+      inset: -6%;
+      background: url("../../assets/ambient-gradient.png") 60% 46% / 150% auto no-repeat;
+      filter: saturate(1.12) brightness(1.05);
+    }
+
+    /* Two extra blooms so the static frame carries the depth the shader has live. */
+    .field::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(70% 92% at 70% 48%, rgba(255, 90, 80, 0.12), transparent 74%),
+        radial-gradient(46% 60% at 88% 4%, rgba(255, 138, 92, 0.34), transparent 72%),
+        radial-gradient(52% 66% at 98% 76%, rgba(196, 34, 34, 0.3), transparent 74%);
+      mix-blend-mode: screen;
+    }
+
+    .scrim {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(96deg, rgba(8, 6, 9, 0.92) 0%, rgba(8, 6, 9, 0.72) 34%, rgba(8, 6, 9, 0.3) 66%, rgba(8, 6, 9, 0.04) 100%),
+        linear-gradient(180deg, rgba(7, 5, 8, 0.62) 0%, transparent 26%, transparent 62%, rgba(7, 5, 8, 0.74) 100%);
+    }
+
+    .grain {
+      position: absolute;
+      inset: 0;
+      opacity: 0.26;
+      mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.78' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='0.42'/%3E%3C/svg%3E");
+    }
+
+    .content {
+      position: relative;
+      height: 100%;
+      padding: 54px 72px 50px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mark {
+      margin: 0;
+      color: #f5f5f7;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.032em;
+    }
+
+    .title {
+      margin: auto 0 0;
+      color: #f7f7f9;
+      font-size: 104px;
+      font-weight: 600;
+      line-height: 0.94;
+      letter-spacing: -0.047em;
+      text-shadow: 0 2px 44px rgba(6, 3, 6, 0.55);
+    }
+
+    .title em {
+      display: block;
+      font-style: normal;
+      color: #ff7a72;
+    }
+
+    .rule {
+      width: 100%;
+      height: 1px;
+      margin: 32px 0 20px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.11) 60%, rgba(255, 255, 255, 0.02));
+    }
+
+    .foot {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .sub {
+      margin: 0;
+      color: #e6e6ea;
+      font-size: 25px;
+      font-weight: 400;
+      letter-spacing: -0.012em;
+      line-height: 1.3;
+    }
+
+    .tag {
+      margin: 0;
+      color: rgba(245, 245, 247, 0.76);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="field"></div>
+    <div class="scrim"></div>
+    <div class="grain"></div>
+    <div class="content">
+      <p class="mark">Aurora Lyrics</p>
+      <h1 class="title">The words,<em>in time.</em></h1>
+      <div class="rule"></div>
+      <div class="foot">
+        <p class="sub">Word-level synced lyrics for YouTube Music.</p>
+        <p class="tag">Free · Chrome · no account</p>
+      </div>
+    </div>
+  </div>
+  <script>
+    (async () => {
+      await document.fonts.ready;
+      const field = new Image();
+      field.src = getComputedStyle(document.querySelector(".field")).backgroundImage.slice(5, -2);
+      await field.decode().catch(() => {});
+      if (new URLSearchParams(location.search).has("render")) {
+        window.__mock = { render() {}, duration: 1, fps: 1 };
+      }
+      window.__mockReady = true;
+    })();
+  </script>
+</body>
+</html>

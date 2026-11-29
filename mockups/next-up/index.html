@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Next Up — player bar chip mockup</title>
+    <script>
+      // Render mode freezes every animation so the frame capture can set the
+      // exact state for each frame instead of racing the clock.
+      if (new URLSearchParams(location.search).has("render")) {
+        document.documentElement.classList.add("is-render");
+      }
+    </script>
+    <link rel="stylesheet" href="./mock.css">
+  </head>
+  <body>
+    <div class="scene" data-scene>
+      <div class="field" aria-hidden="true">
+        <canvas class="field-canvas" data-kawarp></canvas>
+        <div class="field-scrim"></div>
+      </div>
+
+      <main class="stage">
+        <button class="chip" data-chip type="button">
+          <span class="chip-art" data-art data-cover="a"></span>
+          <span class="chip-copy" data-copy>
+            <span class="chip-label" data-label>Up next</span>
+            <span class="chip-title" data-title>Harbour Lights</span>
+          </span>
+          <svg class="chip-chev" data-chev viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </main>
+    </div>
+
+    <script type="module" src="./mock.js"></script>
+  </body>
+</html>

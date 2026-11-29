@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Aurora Lyrics — word-level lyrics mockup</title>
+    <script>
+      // Render mode freezes every animation so the frame capture can set the
+      // exact state for each frame instead of racing the clock.
+      if (new URLSearchParams(location.search).has("render")) {
+        document.documentElement.classList.add("is-render");
+      }
+    </script>
+    <link rel="stylesheet" href="./mock.css">
+    <link rel="stylesheet" href="./spicy.css">
+  </head>
+  <body>
+    <div class="scene" data-scene>
+      <div class="field" aria-hidden="true">
+        <canvas class="field-canvas" data-kawarp width="1280" height="720"></canvas>
+        <div class="field-scrim"></div>
+        <div class="field-grain"></div>
+      </div>
+
+      <header class="mark" data-chrome>
+        <span class="mark-dot" aria-hidden="true"></span>
+        <span class="mark-text">Aurora Lyrics</span>
+      </header>
+
+      <main class="stage">
+        <div class="lyrics spicy" data-lyrics></div>
+      </main>
+
+      <footer class="player" data-chrome>
+        <div class="track">
+          <div class="cover" aria-hidden="true">
+            <span class="cover-sun"></span>
+            <span class="cover-grain"></span>
+          </div>
+          <div class="track-meta">
+            <p class="track-title">Night Ferry</p>
+            <p class="track-artist">Vela Row</p>
+            <div class="track-bar" data-progress>
+              <span class="track-fill" data-progress-fill></span>
+            </div>
+            <div class="track-times">
+              <span data-time-now>0:49</span>
+              <span>3:41</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport" aria-hidden="true">
+          <svg class="transport-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M18.5 6.2v11.6L8.7 12l9.8-5.8Z" fill="currentColor"/>
+            <rect x="4.6" y="6.2" width="1.9" height="11.6" rx="0.9" fill="currentColor"/>
+          </svg>
+          <span class="transport-play">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M8.5 5.6v12.8L19 12 8.5 5.6Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <svg class="transport-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M5.5 6.2v11.6L15.3 12 5.5 6.2Z" fill="currentColor"/>
+            <rect x="17.5" y="6.2" width="1.9" height="11.6" rx="0.9" fill="currentColor"/>
+          </svg>
+        </div>
+      </footer>
+
+      <div class="veil" data-veil aria-hidden="true"></div>
+    </div>
+
+    <script type="module" src="./mock.js"></script>
+  </body>
+</html>

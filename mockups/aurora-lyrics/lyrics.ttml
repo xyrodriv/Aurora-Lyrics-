@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Original lyrics written for this mockup. "Night Ferry" / "Vela Row" is a
+  fictional track, so nothing here is licensed material. Timings are real
+  word-level TTML and are what the mockup renders from.
+
+  "slow" is deliberately held for 1.15s: the renderer turns any word at least a
+  second long into a per-letter karaoke group, and that wave is the part of the
+  Spicy renderer a five-second clip has to show.
+-->
+<tt xmlns="http://www.w3.org/ns/ttml"
+    xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
+    xmlns:tts="http://www.w3.org/ns/ttml#styling"
+    xml:lang="en">
+  <head>
+    <metadata>
+      <ttm:title>Night Ferry</ttm:title>
+      <ttm:agent type="person" xml:id="artist">
+        <ttm:name type="full">Vela Row</ttm:name>
+      </ttm:agent>
+      <ttm:copyright>Written for the Aurora Lyrics mockup. Free to reuse.</ttm:copyright>
+    </metadata>
+    <styling>
+      <style xml:id="base" tts:fontFamily="sansSerif" tts:fontSize="100%" tts:textAlign="center"/>
+    </styling>
+  </head>
+  <body>
+    <div begin="42.6s" end="59.3s" style="base">
+      <p begin="42.6s" end="44.6s"><span begin="42.60s" end="42.84s">Salt</span> <span begin="42.84s" end="43.02s">on</span> <span begin="43.02s" end="43.18s">the</span> <span begin="43.18s" end="43.72s">window,</span> <span begin="43.72s" end="43.94s">salt</span> <span begin="43.94s" end="44.12s">on</span> <span begin="44.12s" end="44.26s">my</span> <span begin="44.26s" end="44.60s">hands</span></p>
+      <p begin="44.7s" end="46.8s"><span begin="44.70s" end="44.86s">the</span> <span begin="44.86s" end="45.22s">city</span> <span begin="45.22s" end="45.60s">hums,</span> <span begin="45.60s" end="45.76s">the</span> <span begin="45.76s" end="46.24s">water</span> <span begin="46.24s" end="46.80s">waits</span></p>
+      <p begin="46.9s" end="48.9s"><span begin="46.90s" end="47.44s">Harbour</span> <span begin="47.44s" end="47.90s">lights</span> <span begin="47.90s" end="48.12s">are</span> <span begin="48.12s" end="48.58s">burning</span> <span begin="48.58s" end="48.90s">low</span></p>
+      <p begin="48.9s" end="51.35s"><span begin="48.90s" end="49.08s">and</span> <span begin="49.08s" end="49.26s">the</span> <span begin="49.26s" end="49.76s">ferry</span> <span begin="49.76s" end="50.06s">starts</span> <span begin="50.06s" end="50.20s">to</span> <span begin="50.20s" end="51.35s">slow</span></p>
+      <p begin="51.35s" end="53.45s"><span begin="51.35s" end="51.50s">I</span> <span begin="51.50s" end="51.85s">keep</span> <span begin="51.85s" end="52.15s">your</span> <span begin="52.15s" end="52.55s">voice</span> <span begin="52.55s" end="52.68s">in</span> <span begin="52.68s" end="52.82s">the</span> <span begin="52.82s" end="53.10s">engine</span> <span begin="53.10s" end="53.45s">room</span></p>
+      <p begin="53.5s" end="55.4s"><span begin="53.50s" end="54.02s">steady</span> <span begin="54.02s" end="54.22s">as</span> <span begin="54.22s" end="54.34s">a</span> <span begin="54.34s" end="55.40s">metronome</span></p>
+      <p begin="55.5s" end="57.3s"><span begin="55.50s" end="55.90s">every</span> <span begin="55.90s" end="56.40s">window,</span> <span begin="56.40s" end="56.80s">every</span> <span begin="56.80s" end="57.30s">wire</span></p>
+      <p begin="57.4s" end="59.3s"><span begin="57.40s" end="57.84s">carries</span> <span begin="57.84s" end="58.00s">me</span> <span begin="58.00s" end="58.12s">a</span> <span begin="58.12s" end="58.54s">little</span> <span begin="58.54s" end="59.30s">higher</span></p>
+    </div>
+  </body>
+</tt>
