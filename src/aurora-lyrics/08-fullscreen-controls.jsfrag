@@ -1862,6 +1862,9 @@
       fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
       return;
     }
+    // Move the real title out of the dock before the dock starts fading. The
+    // auto-hide itself is still driven by the stage-only CSS rule.
+    moveFsTitleToIdleCorner();
     fsOverlay.classList.add("ym-sl-fs-idle");
     fsIdleHidden = true;
     // Cursor is going away: the fill ring is complete, so fade + shrink it.
@@ -1876,6 +1879,7 @@
     if (fsIdleHidden) {
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-idle");
       fsIdleHidden = false;
+      restoreFsTitleToDock();
     }
     fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
     resetFsIdleRing();

@@ -113,6 +113,18 @@
   }
 
   function onJumpButtonClick() {
+    // Spicy's frame owns the scroll, so the host button is only the presenter.
+    // Ask the frame to do its own spring reset, while this pill keeps the
+    // fullscreen placement that clears the Next up queue.
+    if (spicyLiveIsActive()) {
+      setJumpButtonVisible(false);
+      try {
+        spicyLiveFrame.contentWindow.postMessage({
+          type: "aurora-spicy:jumpToCurrent",
+        }, "*");
+      } catch (_) {}
+      return;
+    }
     if (braccatoOwnsTrack()) {
       autoScrollUserPaused = false;
       manualScrollActive = false;

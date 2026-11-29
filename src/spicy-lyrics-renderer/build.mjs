@@ -38,7 +38,7 @@ await esbuild.build({
 	platform: "browser",
 	target: "chrome120",
 	outdir: here,
-	entryNames: "spicy-poc",
+	entryNames: "spicy-lyrics-renderer",
 	assetNames: "assets/[name]-[hash]",
 	sourcemap: false,
 	minify: false,
@@ -79,4 +79,4 @@ await esbuild.build({
 	],
 });
 
-console.log("Built spicy-poc.js / spicy-poc.css");
+console.log("Built spicy-lyrics-renderer.js / spicy-lyrics-renderer.css");

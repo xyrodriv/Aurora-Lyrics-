@@ -25,10 +25,10 @@ const runtime = [
   "src/content",
   "src/extensions",
   "src/popup",
-  "src/spicy-poc/index.html",
-  "src/spicy-poc/spicy-poc.js",
-  "src/spicy-poc/spicy-poc.css",
-  "src/spicy-poc/fonts",
+  "src/spicy-lyrics-renderer/renderer.html",
+  "src/spicy-lyrics-renderer/spicy-lyrics-renderer.js",
+  "src/spicy-lyrics-renderer/spicy-lyrics-renderer.css",
+  "src/spicy-lyrics-renderer/fonts",
 ];
 
 await mkdir(build, { recursive: true });

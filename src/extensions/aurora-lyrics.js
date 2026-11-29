@@ -1519,6 +1519,7 @@
   let fsKawarpModulePromise = null;
   let fsKawarpArtUrl = ""; // artwork currently loaded into the Kawarp instance
   let fsKawarpVideoEl = null; // live <video> currently feeding the Kawarp instance
+  let fsKawarpVideoIsArt = false; // ...and it is the Animated Artwork loop, not the MV
   let fsKawarpSeq = 0; // guards async module/loadImage races
   let fsKawarpActive = false;
   // Music videos push a full frame of motion through the warp; even a little
@@ -1550,6 +1551,9 @@
   // "Artist Track" overlay title. Rendered in BOTH fullscreen variants; the
   // no-video variant gets it larger (see the CSS and refreshFsTitle()).
   let fsTitleEl = null;
+  // In-flight FLIP when the stage's title moves between its dock and the
+  // idle corner.
+  let fsTitleCornerAnim = null;
   // Fullscreen "Next up" list (bottom-left). Its OWN element, separate from the
   // next-up add-on's pill (which hides in fullscreen).
   let fsNextUp = null;
@@ -1943,6 +1947,7 @@
     const track = getCurrentTrack();
     const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
     fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
     // Artwork is back in charge, so the backdrop may paint at the mode's rate
     // again (the 30 cap exists only for the live-video path).
     if (fsKawarp) {
@@ -6852,6 +6857,14 @@
        viewport. Hits has no Next up, so it keeps the corner to itself. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-hits) .ym-sl-jump {
       right: calc(22px + min(340px, 42vw) + 26px);
+    }
+    /* Stage with the artwork on the RIGHT mirrors Next up to the BOTTOM-left,
+       so the pill must clear it on that side instead. The pane itself starts at
+       2vw, and this rule is positioned inside the pane: subtract that inset so
+       the resulting screen x is the queue's right edge plus the same gap. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-jump {
+      left: calc(22px + min(340px, 42vw) + 26px - 2vw);
+      right: auto;
     }
     .ym-sl-import-mode {
       flex: 0 0 auto;
@@ -12384,10 +12397,58 @@
         border-color .15s ease;
     }
     /* Idle (the existing "pointer stopped" state that already hides the queue and
-       the chrome): the buttons stay put but recede, and any movement brings them
-       back on the same .4s curve. */
+       the chrome): the buttons recede, and any movement brings them back on the
+       same .4s curve. */
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
       opacity: .28;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui {
+      opacity: 0;
+      pointer-events: none;
+    }
+    /* Stage idle: clear the dock's controls, but NOT the dock itself — the
+       title is lifted out of it by JS and moved to the free corner. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls {
+      pointer-events: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .28s ease;
+    }
+    /* The real title element, reparented out of the dock on idle. It lands on
+       the artwork's side, so it flips with ym-sl-fs-cover-left; the dock title
+       is unchanged whenever the chrome returns. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+      position: absolute;
+      top: auto;
+      bottom: clamp(22px, 4vh, 48px);
+      left: clamp(22px, 3.5vw, 52px);
+      right: auto;
+      width: auto;
+      max-width: min(540px, 42vw);
+      margin: 0;
+      text-align: left;
+      z-index: 22;
+      pointer-events: none;
+      transform: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+      align-items: flex-start;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+      justify-content: flex-start;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+      left: auto;
+      right: clamp(22px, 3.5vw, 52px);
+      text-align: right;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+      align-items: flex-end;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+      justify-content: flex-end;
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap:hover,
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap:focus-visible {
@@ -17057,6 +17118,9 @@
       fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
       return;
     }
+    // Move the real title out of the dock before the dock starts fading. The
+    // auto-hide itself is still driven by the stage-only CSS rule.
+    moveFsTitleToIdleCorner();
     fsOverlay.classList.add("ym-sl-fs-idle");
     fsIdleHidden = true;
     // Cursor is going away: the fill ring is complete, so fade + shrink it.
@@ -17071,6 +17135,7 @@
     if (fsIdleHidden) {
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-idle");
       fsIdleHidden = false;
+      restoreFsTitleToDock();
     }
     fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
     resetFsIdleRing();
@@ -17192,6 +17257,7 @@
     fsKawarpCanvas = null;
     fsKawarpArtUrl = "";
     fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
     fsKawarpSoftWarp = false;
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
   }
@@ -17232,9 +17298,12 @@
      owns the artwork <video> (inside a closed shadow root), so it hands the
      element over by reference and Kawarp samples it exactly like a music video.
      The perf gate lives here: video sampling stays an Ultra-only feature. */
-  window.__ymAuroraKawarp = { adopt: syncFullscreenKawarpVideo };
+  window.__ymAuroraKawarp = {
+    adopt: adoptFullscreenKawarpArt,
+    release: releaseFullscreenKawarpArt,
+  };
 
-  function loadFullscreenKawarpVideo(video) {
+  function loadFullscreenKawarpVideo(video, isArt) {
     fsKawarp.loadVideo(video, {
       sampleWidth: 72,
       sampleHeight: 128,
@@ -17243,7 +17312,59 @@
     });
     fsKawarp.setMaxFps(kawarpFpsForBackdrop(true));
     fsKawarpVideoEl = video;
+    fsKawarpVideoIsArt = !!isArt;
     fsKawarpArtUrl = "";
+  }
+
+  // The Animated Artwork add-on hands over its looping cover <video>. It is
+  // separate from a music video: when that add-on tears its surface down for a
+  // track without animated art, this reference has to go too or Kawarp keeps
+  // sampling the previous album's loop forever.
+  function adoptFullscreenKawarpArt(videoEl) {
+    if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
+    if (videoEl === fsKawarpVideoEl && fsKawarpVideoIsArt) return true;
+    try {
+      loadFullscreenKawarpVideo(videoEl, true);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function fsKawarpArtVideoAlive() {
+    const video = fsKawarpVideoEl;
+    if (!video || !fsKawarpVideoIsArt || !video.isConnected || !video.currentSrc) return false;
+    try {
+      const root = video.getRootNode ? video.getRootNode() : null;
+      const host = root && root.host;
+      // The add-on clears .is-live as soon as it stops a surface. Checking it
+      // catches the in-between where the host is still attached but its source
+      // has already been removed.
+      if (host && host.classList && !host.classList.contains("is-live")) return false;
+    } catch (_) { return false; }
+    return true;
+  }
+
+  // Drop an adopted artwork video and put the current track's still cover back
+  // into the same Kawarp instance (loadImage, never a restart). `artUrl` is
+  // optional so the add-on can release without knowing which URL is current.
+  function releaseFullscreenKawarpArt(videoEl, artUrl) {
+    if (!fsKawarpVideoEl || !fsKawarpVideoIsArt) return false;
+    if (videoEl && videoEl !== fsKawarpVideoEl) return false;
+    fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
+    fsKawarpArtUrl = "";
+    if (!fsKawarp || !fsKawarpActive) return true;
+    try { fsKawarp.unloadVideo(); } catch (_) {}
+    try { fsKawarp.setMaxFps(kawarpFpsForBackdrop(false)); } catch (_) {}
+    let hi = artUrl || "";
+    if (!hi) {
+      const track = getCurrentTrack();
+      const fallback = (track && track.artworkUrl) || getDomArtworkUrl();
+      hi = fallback ? hiResArt(fallback) : "";
+    }
+    if (!hi || isVideoThumbnailUrl(hi)) return true;
+    fsKawarpArtUrl = hi;
+    try { fsKawarp.loadImage(hi); } catch (_) {}
+    return true;
   }
 
   async function startFullscreenKawarp(artUrl, videoEl) {
@@ -17288,7 +17409,7 @@
         // Music videos: feed the LIVE <video> so the backdrop reacts to the
         // picture instead of a heavily blurred + dimmed copy of it. Kawarp samples a small colour map, so this is far
         // cheaper than the old full-viewport canvas blur.
-        loadFullscreenKawarpVideo(videoEl);
+        loadFullscreenKawarpVideo(videoEl, false);
       } else if (artUrl) {
         await fsKawarp.loadImage(artUrl);
         if (seq !== fsKawarpSeq) return false;
@@ -17316,18 +17437,22 @@
     if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
     if (videoEl === fsKawarpVideoEl) return true;
     try {
-      loadFullscreenKawarpVideo(videoEl);
+      loadFullscreenKawarpVideo(videoEl, false);
       return true;
     } catch (_) { return false; }
   }
 
   function syncFullscreenKawarpArt(artUrl) {
-    // Never replace a LIVE video feed with a still. The 2s artwork refresh used
-    // to do exactly that, so a music video's backdrop froze on the first frame
-    // it had sampled. The video path owns the instance until
-    // stopFullscreenKawarp() clears fsKawarpVideoEl.
-    if (fsKawarpVideoEl) return;
-    if (!fsKawarpActive || !fsKawarp || !artUrl || artUrl === fsKawarpArtUrl) return;
+    if (!fsKawarpActive || !fsKawarp) return;
+    // Never replace a LIVE music video with a still. An ADOPTED animated cover
+    // is different: once its host is stopped it is a dead source, and keeping
+    // the reference is what left the previous track's loop on the backdrop.
+    if (fsKawarpVideoEl) {
+      if (!fsKawarpVideoIsArt || fsKawarpArtVideoAlive()) return;
+      releaseFullscreenKawarpArt(null, artUrl);
+      return;
+    }
+    if (!artUrl || artUrl === fsKawarpArtUrl) return;
     fsKawarpArtUrl = artUrl;
     try { fsKawarp.loadImage(artUrl); } catch (_) {}
   }
@@ -18338,6 +18463,9 @@
     }
     const img = ensureFsArtImg();
     if (img) setFsArtSrc(img, hi);
+    // Cover -> cover skips update the backdrop on the same beat as the card,
+    // instead of leaving the previous still up for up to the 2s tick.
+    if (fsKawarpActive) syncFullscreenKawarpArt(hi);
     // Keep the backdrop in step with the track IMMEDIATELY. Only the 2s tick used
     // to update it, so a skip left the previous track's blurred art up for up to
     // two seconds — and with the card now hidden during the lookup that lag would
@@ -18875,6 +19003,7 @@
     fsTitleInner = null;
     // The title node lives inside fsOverlay, which was just removed above.
     fsTitleEl = null;
+    fsTitleCornerAnim = null;
     fsNextUp = null;
     // Same for the "no lyrics" notice: its node went with the overlay, so this
     // only has to drop the ref and any pending dismiss timer.
@@ -19630,6 +19759,73 @@
       paint();
       fsTitleEl.classList.remove("ym-sl-fs-title-leaving");
     }, FS_TITLE_SWAP_MS);
+  }
+
+  /* The stage dock owns the title while the chrome is up. On idle it moves to
+     the bottom corner on the artwork's side, using the SAME node so its font,
+     writers and track-change animation all carry over. */
+  function fsStageTitleCanFloat() {
+    return !!(
+      fsOverlay && fsTitleEl && fsPlayerControls &&
+      fsOverlay.classList.contains("ym-sl-fs-stage") &&
+      !fsOverlay.classList.contains("ym-sl-fs-has-video") &&
+      !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
+      !fsOverlay.classList.contains("ym-sl-fs-mode-hits") &&
+      fsTitleEl.parentElement === fsPlayerControls
+    );
+  }
+
+  function stopFsTitleCornerAnim() {
+    if (!fsTitleCornerAnim) return;
+    try { fsTitleCornerAnim.cancel(); } catch (_) {}
+    fsTitleCornerAnim = null;
+  }
+
+  function animateFsTitleCorner(from) {
+    if (!fsTitleEl) return;
+    const to = fsTitleEl.getBoundingClientRect();
+    if (!from || !from.width || !from.height || !to.width || !to.height) return;
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < .5 && Math.abs(dy) < .5) return;
+    try {
+      const anim = fsTitleEl.animate(
+        [
+          { translate: dx + "px " + dy + "px" },
+          { translate: "0px 0px" },
+        ],
+        { duration: 420, easing: "cubic-bezier(.22,.61,.36,1)" }
+      );
+      fsTitleCornerAnim = anim;
+      anim.finished.then(() => {
+        if (fsTitleCornerAnim === anim) fsTitleCornerAnim = null;
+      }, () => {});
+    } catch (_) {
+      fsTitleCornerAnim = null;
+    }
+  }
+
+  function moveFsTitleToIdleCorner() {
+    if (!fsStageTitleCanFloat() || !fsTitleEl.textContent.trim()) return false;
+    const from = fsTitleEl.getBoundingClientRect();
+    if (!from.width || !from.height) return false;
+    stopFsTitleCornerAnim();
+    fsTitleEl.classList.add("ym-sl-fs-title-corner");
+    fsOverlay.appendChild(fsTitleEl);
+    animateFsTitleCorner(from);
+    updateFsTitleMarquee();
+    return true;
+  }
+
+  function restoreFsTitleToDock() {
+    if (!fsTitleEl || !fsPlayerControls) return;
+    if (!fsTitleEl.classList.contains("ym-sl-fs-title-corner")) return;
+    const from = fsTitleEl.getBoundingClientRect();
+    stopFsTitleCornerAnim();
+    fsTitleEl.classList.remove("ym-sl-fs-title-corner");
+    fsPlayerControls.insertBefore(fsTitleEl, fsPlayerControls.firstChild);
+    animateFsTitleCorner(from);
+    updateFsTitleMarquee();
   }
 
   // Writers can arrive after the title was painted (the lyrics fetch usually
@@ -21405,6 +21601,18 @@
   }
 
   function onJumpButtonClick() {
+    // Spicy's frame owns the scroll, so the host button is only the presenter.
+    // Ask the frame to do its own spring reset, while this pill keeps the
+    // fullscreen placement that clears the Next up queue.
+    if (spicyLiveIsActive()) {
+      setJumpButtonVisible(false);
+      try {
+        spicyLiveFrame.contentWindow.postMessage({
+          type: "aurora-spicy:jumpToCurrent",
+        }, "*");
+      } catch (_) {}
+      return;
+    }
     if (braccatoOwnsTrack()) {
       autoScrollUserPaused = false;
       manualScrollActive = false;
@@ -31080,7 +31288,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // The page world has no chrome.runtime, so this sibling URL is the only way to
   // address the extension's iframe page.
   const spicyLiveExtensionUrl = SCRIPT_URL
-    ? new URL("../spicy-poc/index.html?embed=1", SCRIPT_URL).href
+    ? new URL("../spicy-lyrics-renderer/renderer.html", SCRIPT_URL).href
     : "";
 
   function spicyLiveEnsureStyle() {
@@ -31096,7 +31304,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // from paint without taking the frame's positioning context with it.
       "#ym-sl-panel.ym-sl-spicy-live .LyricsContainer { position: relative; }",
       "#ym-sl-panel.ym-sl-spicy-live .LyricsContent { display: none !important; }",
-      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-jump { display: none !important; }",
+      // The host jump pill stays in use while the frame owns the scroll: the
+      // frame reports when it should show, and the host's cleared position sits
+      // beside Next up instead of behind it.
       // Transparent so the stock renderer shows through while the frame loads;
       // it stops taking pointer events until it is the active surface.
       "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; pointer-events: none; }",
@@ -31282,6 +31492,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       spicyLiveHost = null;
     }
     if (panelEl) panelEl.classList.remove("ym-sl-spicy-live");
+    setJumpButtonVisible(false);
   }
 
   function spicyLiveHide() {
@@ -31426,6 +31637,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // message; send the current map once the frame can receive it.
       spicyLiveTranslationsChanged();
       spicyLiveSync(spicyLivePositionMs, true);
+    } else if (data.type === "aurora-spicy:jump") {
+      // The frame owns the scroll, but the host owns the pill: its fullscreen
+      // clearance rule is the one that keeps Next up from covering it.
+      setJumpButtonVisible(data.visible === true);
     } else if (data.type === "aurora-spicy:seek") {
       const ms = Number(data.positionMs);
       if (!Number.isFinite(ms)) return;

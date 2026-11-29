@@ -1,5 +1,5 @@
 (() => {
-  // src/spicy-poc/shims/stores.ts
+  // src/spicy-lyrics-renderer/shims/stores.ts
   function atom(initial) {
     let value = initial;
     const listeners2 = /* @__PURE__ */ new Set();
@@ -62,7 +62,7 @@
   var $showScrollToActive = atom(false);
   var $animationFpsCapEnabled = atom(false);
   var $animationFpsCap = atom(60);
-  var $spicyLyricsVersion = atom("6.5.10-poc");
+  var $spicyLyricsVersion = atom("6.5.10");
   var $currentLyricsType = atom("None");
   var $lyricsContainerExists = atom(false);
   var $currentlyFetching = atom(false);
@@ -70,7 +70,7 @@
   var $forceCompactMode = atom(false);
   var $lyricsGap = atom(0);
 
-  // src/spicy-poc/shims/page-view.ts
+  // src/spicy-lyrics-renderer/shims/page-view.ts
   var PageContainer = null;
   function setPageContainer(element) {
     PageContainer = element;
@@ -94,7 +94,7 @@
     }
   }
 
-  // src/spicy-poc/shims/simplebar.ts
+  // src/spicy-lyrics-renderer/shims/simplebar.ts
   var ScrollSimplebar = {
     getScrollElement: () => document.querySelector("#SpicyLyricsPage .LyricsContent"),
     recalculate() {
@@ -113,7 +113,7 @@
     return time * 1e3;
   }
 
-  // src/spicy-poc/shims/fetch-lyrics.ts
+  // src/spicy-lyrics-renderer/shims/fetch-lyrics.ts
   function ClearLyricsPageContainer() {
   }
 
@@ -132,14 +132,14 @@
   }
   var isRtl_default = isRtl;
 
-  // src/spicy-poc/shims/ui-state.ts
+  // src/spicy-lyrics-renderer/shims/ui-state.ts
   var $romanization = atom(false);
   var $forceCompactMode2 = atom(false);
   var $fromVersion = atom("");
   var $previousVersion = atom("");
   var $lastFetchedUri = atom(null);
 
-  // src/spicy-poc/shims/global.ts
+  // src/spicy-lyrics-renderer/shims/global.ts
   var listeners = /* @__PURE__ */ new Map();
   var nextId = 1;
   var Event = {
@@ -165,7 +165,7 @@
   };
   var global_default = Global;
 
-  // src/spicy-poc/shims/spotify-player.ts
+  // src/spicy-lyrics-renderer/shims/spotify-player.ts
   var position = 0;
   var setPlaybackPosition = (ms) => {
     position = ms;
@@ -176,8 +176,8 @@
     Seek: (ms) => {
       position = ms;
     },
-    GetUri: () => "spotify:track:spicy-poc",
-    GetId: () => "spicy-poc",
+    GetUri: () => "spotify:track:spicy-lyrics-renderer",
+    GetId: () => "spicy-lyrics-renderer",
     GetDuration: () => 3e5,
     GetContentType: () => "track",
     IsPlaying: () => true,
@@ -185,7 +185,7 @@
     Playbar: void 0
   };
 
-  // src/spicy-poc/shims/cubic-spline.ts
+  // src/spicy-lyrics-renderer/shims/cubic-spline.ts
   var Spline = class {
     xs;
     ys;
@@ -249,7 +249,7 @@
     }
   };
 
-  // src/spicy-poc/shims/d3-ease.ts
+  // src/spicy-lyrics-renderer/shims/d3-ease.ts
   var easeSinOut = (t) => Math.sin(t * Math.PI / 2);
 
   // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Shared.ts
@@ -258,7 +258,7 @@
   var timeOffset = 0;
   var BlurMultiplier = 1.25;
 
-  // src/spicy-poc/shims/virtualizer.ts
+  // src/spicy-lyrics-renderer/shims/virtualizer.ts
   function initLyricsVirtualizer(_scrollElement, container, lines) {
     container.style.height = "auto";
     for (const line of lines) container.appendChild(line);
@@ -375,12 +375,12 @@
     }
   };
 
-  // src/spicy-poc/shims/experiments.ts
+  // src/spicy-lyrics-renderer/shims/experiments.ts
   function isExperimentEnabled() {
     return false;
   }
 
-  // src/spicy-poc/shims/romanized-row.ts
+  // src/spicy-lyrics-renderer/shims/romanized-row.ts
   var RomanizeUnderLine = () => false;
   function AppendSyllableRomanization() {
   }
@@ -2167,7 +2167,7 @@
     TimeSetter
   };
 
-  // src/spicy-poc/shims/logger.ts
+  // src/spicy-lyrics-renderer/shims/logger.ts
   var Logger = class {
     constructor(scope) {
       this.scope = scope;
@@ -2330,7 +2330,7 @@
   var getInterludeTimePadding = () => (preHiddenDotLineMs + 50) * -1;
   var EarlySungBefore = -1;
 
-  // src/spicy-poc/shims/scroll-to-active.ts
+  // src/spicy-lyrics-renderer/shims/scroll-to-active.ts
   function QueueForceScroll() {
   }
 
@@ -2419,13 +2419,13 @@
     return !!entry?.IsPartOfWord;
   }
 
-  // src/spicy-poc/shims/credits.ts
+  // src/spicy-lyrics-renderer/shims/credits.ts
   function ApplySongCredits() {
   }
   function MarkLastLineSide() {
   }
 
-  // src/spicy-poc/shims/lyrics-skeleton.ts
+  // src/spicy-lyrics-renderer/shims/lyrics-skeleton.ts
   function HideLyricsSkeleton() {
   }
 
@@ -2459,12 +2459,12 @@
       lineLogger.error("LyricsContainer not found");
       return;
     }
-    const content2 = RemoveEmptyLyricsLines(data.Content);
-    const hasOppositeAligned = content2.some((item) => item.OppositeAligned === true);
+    const content = RemoveEmptyLyricsLines(data.Content);
+    const hasOppositeAligned = content.some((item) => item.OppositeAligned === true);
     LyricsContainer.classList.toggle("HasDuetLines", hasOppositeAligned);
-    const hasRtlLines = content2.some((line) => isRtl_default(line.Text));
+    const hasRtlLines = content.some((line) => isRtl_default(line.Text));
     LyricsContainer.classList.toggle("HasRtlLines", hasRtlLines);
-    const lastLine = content2[content2.length - 1];
+    const lastLine = content[content.length - 1];
     MarkLastLineSide(LyricsContainer, !!lastLine?.OppositeAligned, !!lastLine && isRtl_default(lastLine.Text));
     LyricsContainer.setAttribute("data-lyrics-type", "Line");
     ClearLyricsContentArrays();
@@ -2486,7 +2486,7 @@
         DotLine: true
       });
       SetWordArrayInCurentLine_LINE_SYNCED();
-      if (content2[0]?.OppositeAligned) {
+      if (content[0]?.OppositeAligned) {
         musicalLine.classList.add("OppositeAligned");
       }
       const dotGroup = document.createElement("div");
@@ -2548,7 +2548,7 @@
       musicalLine.appendChild(dotGroup);
       lineElements.push(musicalLine);
     }
-    content2.forEach((line, index, arr) => {
+    content.forEach((line, index, arr) => {
       const lineElem = document.createElement("div");
       lineElem.textContent = StripZeroWidth(
         PickDisplayText(line, ShowRomanized)
@@ -2662,7 +2662,7 @@
     } else {
       console.warn("LyricsStylingContainer not found");
     }
-    EmitApply(data.Type, content2);
+    EmitApply(data.Type, content);
     setRomanizedStatus(UseRomanized);
   }
 
@@ -2824,18 +2824,18 @@
   }
   function join(run2) {
     const first = run2[0];
-    const last2 = run2[run2.length - 1];
+    const last = run2[run2.length - 1];
     const hasRomanization = run2.some((part) => part.TransliteratedText !== void 0);
     return {
       ...first,
       Text: run2.map((part) => part.Text).join(""),
       ...hasRomanization ? { TransliteratedText: run2.map((part) => part.TransliteratedText ?? part.Text).join("") } : {},
       EndTime: Math.max(...run2.map((part) => part.EndTime)),
-      IsPartOfWord: last2.IsPartOfWord,
+      IsPartOfWord: last.IsPartOfWord,
       Parts: run2,
       // Set from the last part even when it's undefined, so the first part's
       // value, which says the word goes on, doesn't survive the spread.
-      TransliteratedIsPartOfWord: last2.TransliteratedIsPartOfWord
+      TransliteratedIsPartOfWord: last.TransliteratedIsPartOfWord
     };
   }
   function JoinSplitWords(syllables, mode, keepJoined = () => true) {
@@ -2864,9 +2864,9 @@
     const graphemes = segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : Array.from(text);
     const letters = [];
     for (const grapheme of graphemes) {
-      const last2 = letters.length - 1;
-      if (last2 >= 0 && JoinsNextRegex.test(letters[last2]) && grapheme.trim().length > 0) {
-        letters[last2] += grapheme;
+      const last = letters.length - 1;
+      if (last >= 0 && JoinsNextRegex.test(letters[last]) && grapheme.trim().length > 0) {
+        letters[last] += grapheme;
       } else {
         letters.push(grapheme);
       }
@@ -2956,14 +2956,14 @@
       syllableLogger.error("LyricsContainer not found");
       return;
     }
-    const content2 = RemoveEmptyLyricsLines(data.Content);
-    const hasOppositeAligned = content2.some((item) => item.OppositeAligned === true);
+    const content = RemoveEmptyLyricsLines(data.Content);
+    const hasOppositeAligned = content.some((item) => item.OppositeAligned === true);
     LyricsContainer.classList.toggle("HasDuetLines", hasOppositeAligned);
-    const hasRtlLines = content2.some(
+    const hasRtlLines = content.some(
       (line) => line.Lead.Syllables.some((syllable) => isRtl_default(syllable.Text)) || line.Background?.some((bg) => bg.Syllables.some((syllable) => isRtl_default(syllable.Text))) === true
     );
     LyricsContainer.classList.toggle("HasRtlLines", hasRtlLines);
-    const lastLine = content2[content2.length - 1];
+    const lastLine = content[content.length - 1];
     MarkLastLineSide(
       LyricsContainer,
       !!lastLine?.OppositeAligned,
@@ -2989,7 +2989,7 @@
         DotLine: true
       });
       SetWordArrayInCurentLine();
-      if (content2[0]?.OppositeAligned) {
+      if (content[0]?.OppositeAligned) {
         musicalLine.classList.add("OppositeAligned");
       }
       const dotGroup = document.createElement("div");
@@ -3051,7 +3051,7 @@
       musicalLine.appendChild(dotGroup);
       lineElements.push(musicalLine);
     }
-    content2.forEach((line, index, arr) => {
+    content.forEach((line, index, arr) => {
       const lineElem = document.createElement("div");
       lineElem.classList.add("line");
       const nextLineStartTime = arr[index + 1]?.Lead.StartTime ?? 0;
@@ -3322,94 +3322,13 @@
     } else {
       console.warn("LyricsStylingContainer not found");
     }
-    EmitApply(data.Type, content2);
+    EmitApply(data.Type, content);
     setRomanizedStatus(UseRomanized);
   }
 
-  // src/spicy-poc/sample.ts
-  var PHRASES = [
-    "Aurora lights the night again",
-    "We are running through the static",
-    "Every constellation pulls me under",
-    "Hold the electricity between us",
-    "I can hear the echo in the dark",
-    "Phosphorescent colours on the ceiling",
-    "Tell me that the silence isn't final",
-    "Unbelievable how fast the hours go",
-    "Nothing left to prove beside the motion",
-    "Carry every little reverberation home"
-  ];
-  var LINE_START = 2;
-  var LINE_LENGTH = 3;
-  var LINE_GAP = 0.45;
-  var LINE_COUNT = 80;
-  var timeWords = (words, start, end, prefix = "", suffix = "") => {
-    const weights = words.map((word) => Math.max(1, word.length));
-    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-    let cursor = start;
-    return words.map((word, index) => {
-      const duration = (end - start) * weights[index] / totalWeight;
-      const next = index === words.length - 1 ? end : cursor + duration;
-      const text = `${index === 0 ? prefix : ""}${word}${index === words.length - 1 ? suffix : " "}`;
-      const syllable = { Text: text, StartTime: cursor, EndTime: next };
-      cursor = next;
-      return syllable;
-    });
-  };
-  var content = [];
-  for (let index = 0; index < LINE_COUNT; index++) {
-    const start = LINE_START + index * (LINE_LENGTH + LINE_GAP);
-    const end = start + LINE_LENGTH;
-    const phrase = PHRASES[index % PHRASES.length];
-    const line = {
-      Lead: {
-        StartTime: start,
-        EndTime: end,
-        Syllables: timeWords(phrase.split(" "), start, end)
-      }
-    };
-    if (index % 4 === 3) {
-      const bgStart = start + 0.3;
-      const bgEnd = end - 0.25;
-      line.Background = [
-        {
-          StartTime: bgStart,
-          EndTime: bgEnd,
-          Syllables: timeWords(["(oh", "oh)"], bgStart, bgEnd)
-        }
-      ];
-    }
-    if (index % 7 === 3) line.OppositeAligned = true;
-    content.push(line);
-  }
-  var last = content[content.length - 1];
-  var sampleLyrics = {
-    Type: "Syllable",
-    StartTime: LINE_START,
-    SongWriters: ["Spicy Lyrics PoC"],
-    source: "spl",
-    Content: content
-  };
-  var SAMPLE_DURATION_MS = (last.Lead.EndTime + 2) * 1e3;
-  var SAMPLE_WORD_COUNT = content.reduce(
-    (sum, line) => sum + line.Lead.Syllables.length + (line.Background?.reduce((bgSum, bg) => bgSum + bg.Syllables.length, 0) ?? 0),
-    0
-  );
-
-  // src/spicy-poc/entry.ts
-  var embed = new URLSearchParams(location.search).get("embed") === "1";
-  document.documentElement.classList.toggle("poc-embed", embed);
-  document.body.classList.toggle("poc-embed", embed);
+  // src/spicy-lyrics-renderer/entry.ts
   var page = document.getElementById("SpicyLyricsPage");
-  if (!page) throw new Error("PoC page is missing #SpicyLyricsPage");
-  var fpsEl = document.getElementById("fps");
-  var positionEl = document.getElementById("position");
-  var activeEl = document.getElementById("active-line");
-  var statsEl = document.getElementById("stats");
-  var playButton = document.getElementById("play");
-  var seek = document.getElementById("seek");
-  var follow = document.getElementById("follow");
-  var jumpButton = document.getElementById("jump");
+  if (!page) throw new Error("Spicy Lyrics Renderer page is missing #SpicyLyricsPage");
   var scroller = page.querySelector(".LyricsContent");
   setPageContainer(page);
   page.style.setProperty("--SL-LyricsScale", "1");
@@ -3421,20 +3340,16 @@
   $lyricsContainerExists.set(true);
   var position2 = 0;
   var lyricsType = "Syllable";
-  var playing = !embed;
   var smoothScrolling = true;
   var scrollLeadEnabled = false;
   var scrollLeadMs = 0;
   var lyricsSize = 1;
   var fadeClassOn = false;
   var portraitFullscreen = false;
-  var lastFrame = performance.now();
   var lastActiveIndex = -2;
   var lastScrollTargetIndex = -2;
   var instantFollow = false;
   var lyricsLoaded = false;
-  var frames = 0;
-  var fpsWindowStart = performance.now();
   var nextDepthBlurAt = -1;
   var manualScrollActive = false;
   var ACTIVE_LINE_LIFT = 0.14;
@@ -3457,19 +3372,13 @@
   var smoothFraction = 0;
   var smoothMax = 0;
   var smoothLayer = null;
-  var setPlaying = (next) => {
-    playing = next;
-    lastFrame = performance.now();
-    if (playButton) playButton.textContent = playing ? "Pause" : "Play";
-  };
   var setJumpButtonVisible = (visible) => {
-    if (!jumpButton) return;
-    jumpButton.classList.toggle("hidden", !visible);
+    window.parent.postMessage({ type: "aurora-spicy:jump", visible: !!visible }, "*");
   };
   var noteManualScroll = (event) => {
-    if (!embed || !scroller) return;
+    if (!scroller) return;
     const target = event && event.target;
-    if (event && event.type === "pointerdown" && target instanceof Element && target.closest(".line, .ym-sl-credits, .poc-jump")) return;
+    if (event && event.type === "pointerdown" && target instanceof Element && target.closest(".line, .ym-sl-credits")) return;
     if (manualScrollActive) return;
     manualScrollActive = true;
     stopSmoothScroll();
@@ -3515,15 +3424,15 @@
       }
     }
     if (typeof data.fadePreviousLines === "boolean") {
-      const nextFade = embed && data.fadePreviousLines;
+      const nextFade = data.fadePreviousLines;
       if (nextFade !== fadeClassOn) {
         fadeClassOn = nextFade;
-        document.body.classList.toggle("poc-fade-previous-lines", nextFade);
+        document.body.classList.toggle("spicy-renderer-fade-previous", nextFade);
       }
     }
     if (typeof data.portraitFullscreen === "boolean" && data.portraitFullscreen !== portraitFullscreen) {
       portraitFullscreen = data.portraitFullscreen;
-      document.body.classList.toggle("poc-portrait-fullscreen", portraitFullscreen);
+      document.body.classList.toggle("spicy-renderer-portrait", portraitFullscreen);
       instantFollow = true;
     }
     if (typeof data.scrollLeadEnabled === "boolean" && data.scrollLeadEnabled !== scrollLeadEnabled) {
@@ -3604,7 +3513,7 @@
     smoothMax = smoothMaxScroll();
     const lines = activeLines();
     const line = index >= 0 ? lines[index]?.HTMLElement : null;
-    if (!follow?.checked || !line) {
+    if (!line) {
       stopSmoothScroll();
       return;
     }
@@ -3689,7 +3598,6 @@
     const scrollTarget = scrollTargetIndex(active);
     const scrollTargetChanged = scrollTarget !== lastScrollTargetIndex;
     const blurDue = position2 >= nextDepthBlurAt;
-    if (!follow?.checked && smoothActive) stopSmoothScroll();
     if (!activeChanged && !blurDue && !scrollTargetChanged && !instant) return;
     if (activeChanged) lastActiveIndex = active;
     if (scrollTargetChanged) lastScrollTargetIndex = scrollTarget;
@@ -3700,10 +3608,6 @@
     if (activeChanged || blurDue) {
       if (active >= 0) applyDepthBlur(lines, active);
       else nextDepthBlurAt = Infinity;
-    }
-    if (!follow?.checked) {
-      stopSmoothScroll();
-      return;
     }
     if (scrollTargetChanged || instant) retargetSmoothScroll(scrollTarget, instant);
   };
@@ -3886,15 +3790,15 @@
     scrollContainer.appendChild(tail);
   }
   function tagTranslationKeys(lyrics) {
-    const content2 = Array.isArray(lyrics && lyrics.Content) ? lyrics.Content : [];
+    const content = Array.isArray(lyrics && lyrics.Content) ? lyrics.Content : [];
     const lines = activeLines();
-    if (!content2.length || !lines.length) return;
+    if (!content.length || !lines.length) return;
     const setKey = (line, key) => {
       if (line && line.HTMLElement) line.HTMLElement.dataset.ymTransKey = key;
     };
     if (lyrics.Type === "Line") {
       const entries = lines.filter((line) => line && line.HTMLElement && !line.DotLine);
-      content2.forEach((line, index) => {
+      content.forEach((line, index) => {
         const entry = entries[index];
         if (entry) setKey(entry, `${line.__ymIndex != null ? line.__ymIndex : index}:-1`);
       });
@@ -3914,7 +3818,7 @@
       }
       return fallback;
     };
-    content2.forEach((line, index) => {
+    content.forEach((line, index) => {
       const lead = line && line.Lead;
       if (lead) {
         const match = findLine(lead.StartTime, lead.EndTime, false);
@@ -3981,7 +3885,6 @@
       lastScrollTargetIndex = -2;
       nextDepthBlurAt = -1;
       instantFollow = true;
-      if (statsEl) statsEl.textContent = `${lineCount} lines`;
       window.parent.postMessage({
         type: "aurora-spicy:ready",
         lines: lineCount
@@ -3993,81 +3896,39 @@
       }, "*");
     }
   };
-  if (embed) {
-    if (follow) follow.checked = true;
-    if (statsEl) statsEl.textContent = "waiting for lyrics";
-    window.addEventListener("message", (event) => {
-      if (event.source !== window.parent) return;
-      const data = event.data;
-      if (!data || typeof data !== "object") return;
-      if (data.type === "aurora-spicy:load") {
-        applyHostSettings(data);
-        loadIncomingLyrics(data.lyrics, data.credits, data.translations);
-      } else if (data.type === "aurora-spicy:translations") {
-        applyTranslations(data.translations);
-      } else if (data.type === "aurora-spicy:settings") {
-        applyHostSettings(data);
-      } else if (data.type === "aurora-spicy:time") {
-        applyHostSettings(data);
-        const ms = Number(data.positionMs);
-        if (!Number.isFinite(ms)) return;
-        const next = Math.max(0, ms);
-        if (Math.abs(next - position2) > 1e3) {
-          instantFollow = true;
-          manualScrollActive = false;
-          setJumpButtonVisible(false);
-        }
-        position2 = next;
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const data = event.data;
+    if (!data || typeof data !== "object") return;
+    if (data.type === "aurora-spicy:load") {
+      applyHostSettings(data);
+      loadIncomingLyrics(data.lyrics, data.credits, data.translations);
+    } else if (data.type === "aurora-spicy:translations") {
+      applyTranslations(data.translations);
+    } else if (data.type === "aurora-spicy:settings") {
+      applyHostSettings(data);
+    } else if (data.type === "aurora-spicy:time") {
+      applyHostSettings(data);
+      const ms = Number(data.positionMs);
+      if (!Number.isFinite(ms)) return;
+      const next = Math.max(0, ms);
+      if (Math.abs(next - position2) > 1e3) {
+        instantFollow = true;
+        manualScrollActive = false;
+        setJumpButtonVisible(false);
       }
-    });
-  } else {
-    ApplySyllableLyrics(sampleLyrics, false);
-    smoothLayer = page.querySelector(".VirtualLyricsContainer");
-    smoothMax = smoothMaxScroll();
-    if (statsEl) {
-      statsEl.textContent = `${sampleLyrics.Content.length} lines \xB7 ${SAMPLE_WORD_COUNT} words`;
+      position2 = next;
+    } else if (data.type === "aurora-spicy:jumpToCurrent") {
+      jumpToCurrent();
     }
-  }
-  playButton?.addEventListener("click", () => setPlaying(!playing));
-  if (seek) {
-    seek.max = String(SAMPLE_DURATION_MS);
-    seek.addEventListener("input", () => {
-      position2 = Number(seek.value);
-      lastFrame = performance.now();
-      lastActiveIndex = -2;
-    });
-  }
-  function clock(now) {
-    const elapsed = Math.min(100, now - lastFrame);
-    lastFrame = now;
-    if (playing) {
-      position2 += elapsed;
-      if (position2 >= SAMPLE_DURATION_MS) position2 = 0;
-    }
+  });
+  function frame2(now) {
     setPlaybackPosition(position2);
-    if (positionEl) positionEl.textContent = `${(position2 / 1e3).toFixed(2)}s`;
-    if (activeEl) {
-      const lines = activeLines();
-      const active = lineIndexAt(position2);
-      const text = active >= 0 ? (lines[active].HTMLElement.textContent ?? "").trim().slice(0, 56) : "\u2014";
-      activeEl.textContent = text || "\u2014";
-    }
-    if (seek && document.activeElement !== seek) seek.value = String(position2);
     followActiveLine();
     stepSmoothScroll(now);
-    requestAnimationFrame(clock);
+    requestAnimationFrame(frame2);
   }
-  function meter(now) {
-    frames++;
-    if (now - fpsWindowStart >= 500) {
-      const fps = frames * 1e3 / (now - fpsWindowStart);
-      if (fpsEl) fpsEl.textContent = fps.toFixed(0);
-      frames = 0;
-      fpsWindowStart = now;
-    }
-    requestAnimationFrame(meter);
-  }
-  if (embed && scroller) {
+  if (scroller) {
     scroller.addEventListener("wheel", noteManualScroll, { passive: true });
     scroller.addEventListener("touchstart", noteManualScroll, { passive: true });
     scroller.addEventListener("pointerdown", noteManualScroll);
@@ -4076,7 +3937,6 @@
         noteManualScroll(event);
       }
     });
-    jumpButton?.addEventListener("click", jumpToCurrent);
     scroller.addEventListener("click", (event) => {
       if (event.button !== 0) return;
       const target = event.target instanceof Element ? event.target : null;
@@ -4096,6 +3956,5 @@
       }, "*");
     });
   }
-  requestAnimationFrame(clock);
-  if (!embed) requestAnimationFrame(meter);
+  requestAnimationFrame(frame2);
 })();

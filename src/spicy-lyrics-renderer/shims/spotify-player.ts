@@ -12,8 +12,8 @@ export const SpotifyPlayer = {
 	Seek: (ms: number) => {
 		position = ms;
 	},
-	GetUri: () => "spotify:track:spicy-poc",
-	GetId: () => "spicy-poc",
+	GetUri: () => "spotify:track:spicy-lyrics-renderer",
+	GetId: () => "spicy-lyrics-renderer",
 	GetDuration: () => 300_000,
 	GetContentType: () => "track",
 	IsPlaying: () => true,

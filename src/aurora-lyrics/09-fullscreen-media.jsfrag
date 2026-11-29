@@ -38,6 +38,7 @@
     fsKawarpCanvas = null;
     fsKawarpArtUrl = "";
     fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
     fsKawarpSoftWarp = false;
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
   }
@@ -78,9 +79,12 @@
      owns the artwork <video> (inside a closed shadow root), so it hands the
      element over by reference and Kawarp samples it exactly like a music video.
      The perf gate lives here: video sampling stays an Ultra-only feature. */
-  window.__ymAuroraKawarp = { adopt: syncFullscreenKawarpVideo };
+  window.__ymAuroraKawarp = {
+    adopt: adoptFullscreenKawarpArt,
+    release: releaseFullscreenKawarpArt,
+  };
 
-  function loadFullscreenKawarpVideo(video) {
+  function loadFullscreenKawarpVideo(video, isArt) {
     fsKawarp.loadVideo(video, {
       sampleWidth: 72,
       sampleHeight: 128,
@@ -89,7 +93,59 @@
     });
     fsKawarp.setMaxFps(kawarpFpsForBackdrop(true));
     fsKawarpVideoEl = video;
+    fsKawarpVideoIsArt = !!isArt;
     fsKawarpArtUrl = "";
+  }
+
+  // The Animated Artwork add-on hands over its looping cover <video>. It is
+  // separate from a music video: when that add-on tears its surface down for a
+  // track without animated art, this reference has to go too or Kawarp keeps
+  // sampling the previous album's loop forever.
+  function adoptFullscreenKawarpArt(videoEl) {
+    if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
+    if (videoEl === fsKawarpVideoEl && fsKawarpVideoIsArt) return true;
+    try {
+      loadFullscreenKawarpVideo(videoEl, true);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function fsKawarpArtVideoAlive() {
+    const video = fsKawarpVideoEl;
+    if (!video || !fsKawarpVideoIsArt || !video.isConnected || !video.currentSrc) return false;
+    try {
+      const root = video.getRootNode ? video.getRootNode() : null;
+      const host = root && root.host;
+      // The add-on clears .is-live as soon as it stops a surface. Checking it
+      // catches the in-between where the host is still attached but its source
+      // has already been removed.
+      if (host && host.classList && !host.classList.contains("is-live")) return false;
+    } catch (_) { return false; }
+    return true;
+  }
+
+  // Drop an adopted artwork video and put the current track's still cover back
+  // into the same Kawarp instance (loadImage, never a restart). `artUrl` is
+  // optional so the add-on can release without knowing which URL is current.
+  function releaseFullscreenKawarpArt(videoEl, artUrl) {
+    if (!fsKawarpVideoEl || !fsKawarpVideoIsArt) return false;
+    if (videoEl && videoEl !== fsKawarpVideoEl) return false;
+    fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
+    fsKawarpArtUrl = "";
+    if (!fsKawarp || !fsKawarpActive) return true;
+    try { fsKawarp.unloadVideo(); } catch (_) {}
+    try { fsKawarp.setMaxFps(kawarpFpsForBackdrop(false)); } catch (_) {}
+    let hi = artUrl || "";
+    if (!hi) {
+      const track = getCurrentTrack();
+      const fallback = (track && track.artworkUrl) || getDomArtworkUrl();
+      hi = fallback ? hiResArt(fallback) : "";
+    }
+    if (!hi || isVideoThumbnailUrl(hi)) return true;
+    fsKawarpArtUrl = hi;
+    try { fsKawarp.loadImage(hi); } catch (_) {}
+    return true;
   }
 
   async function startFullscreenKawarp(artUrl, videoEl) {
@@ -134,7 +190,7 @@
         // Music videos: feed the LIVE <video> so the backdrop reacts to the
         // picture instead of a heavily blurred + dimmed copy of it. Kawarp samples a small colour map, so this is far
         // cheaper than the old full-viewport canvas blur.
-        loadFullscreenKawarpVideo(videoEl);
+        loadFullscreenKawarpVideo(videoEl, false);
       } else if (artUrl) {
         await fsKawarp.loadImage(artUrl);
         if (seq !== fsKawarpSeq) return false;
@@ -162,18 +218,22 @@
     if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
     if (videoEl === fsKawarpVideoEl) return true;
     try {
-      loadFullscreenKawarpVideo(videoEl);
+      loadFullscreenKawarpVideo(videoEl, false);
       return true;
     } catch (_) { return false; }
   }
 
   function syncFullscreenKawarpArt(artUrl) {
-    // Never replace a LIVE video feed with a still. The 2s artwork refresh used
-    // to do exactly that, so a music video's backdrop froze on the first frame
-    // it had sampled. The video path owns the instance until
-    // stopFullscreenKawarp() clears fsKawarpVideoEl.
-    if (fsKawarpVideoEl) return;
-    if (!fsKawarpActive || !fsKawarp || !artUrl || artUrl === fsKawarpArtUrl) return;
+    if (!fsKawarpActive || !fsKawarp) return;
+    // Never replace a LIVE music video with a still. An ADOPTED animated cover
+    // is different: once its host is stopped it is a dead source, and keeping
+    // the reference is what left the previous track's loop on the backdrop.
+    if (fsKawarpVideoEl) {
+      if (!fsKawarpVideoIsArt || fsKawarpArtVideoAlive()) return;
+      releaseFullscreenKawarpArt(null, artUrl);
+      return;
+    }
+    if (!artUrl || artUrl === fsKawarpArtUrl) return;
     fsKawarpArtUrl = artUrl;
     try { fsKawarp.loadImage(artUrl); } catch (_) {}
   }
@@ -1184,6 +1244,9 @@
     }
     const img = ensureFsArtImg();
     if (img) setFsArtSrc(img, hi);
+    // Cover -> cover skips update the backdrop on the same beat as the card,
+    // instead of leaving the previous still up for up to the 2s tick.
+    if (fsKawarpActive) syncFullscreenKawarpArt(hi);
     // Keep the backdrop in step with the track IMMEDIATELY. Only the 2s tick used
     // to update it, so a skip left the previous track's blurred art up for up to
     // two seconds — and with the card now hidden during the lookup that lag would

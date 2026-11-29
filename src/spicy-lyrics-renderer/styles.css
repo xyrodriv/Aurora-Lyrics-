@@ -4,10 +4,7 @@
 @import "./css/Lyrics/Mixed.css";
 
 :root {
-	color-scheme: dark;
-	--poc-bg: #0e0d13;
-	--poc-ink: #f5f2ff;
-	--poc-muted: rgba(245, 242, 255, 0.55);
+	color-scheme: normal;
 }
 
 * {
@@ -18,8 +15,8 @@ html,
 body {
 	height: 100%;
 	margin: 0;
-	background: var(--poc-bg);
-	color: var(--poc-ink);
+	background: transparent;
+	color: #f5f2ff;
 	font-family: Inter, "Segoe UI", system-ui, sans-serif;
 }
 
@@ -30,10 +27,7 @@ body {
 #SpicyLyricsPage {
 	position: fixed;
 	inset: 0;
-	background:
-		radial-gradient(circle at 20% 10%, rgba(121, 86, 255, 0.22), transparent 45%),
-		radial-gradient(circle at 80% 80%, rgba(255, 86, 178, 0.16), transparent 45%),
-		var(--poc-bg);
+	background: transparent;
 }
 
 #SpicyLyricsPage .ContentBox,
@@ -60,14 +54,14 @@ body {
 .VirtualLyricsContainer {
 	height: auto !important;
 	/* Upstream sets container-type:size because TanStack Virtual writes the
-	   list height in JS. The PoC list is normal flow, and size containment
+	   list height in JS. This list is normal flow, and size containment
 	   collapses its auto height to 0, which put the credits/tail at the top
 	   and removed the bottom scroll runway. .LyricsContent is already the
 	   size container that cqw/cqh resolves against. */
 	container-type: inline-size !important;
 }
 
-/* The virtualizer normally positions lines absolutely. The PoC appends them
+/* The virtualizer normally positions lines absolutely. This renderer appends them
    into normal flow instead, so no top/left overrides are needed. */
 .VirtualLyricsContainer > .line {
 	position: relative;
@@ -123,186 +117,31 @@ body {
 	text-shadow: inherit;
 }
 
-.poc-hud {
-	position: fixed;
-	top: 16px;
-	left: 16px;
-	z-index: 1000;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 10px 14px;
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	border-radius: 12px;
-	background: rgba(20, 18, 28, 0.82);
-	backdrop-filter: blur(16px);
-	font-size: 12px;
-	letter-spacing: 0.01em;
-	color: var(--poc-muted);
-	box-shadow: 0 12px 30px -18px #000;
-}
-
-.poc-hud strong {
-	color: var(--poc-ink);
-	font-size: 15px;
-	font-variant-numeric: tabular-nums;
-}
-
-.poc-hud .label {
-	color: var(--poc-muted);
-}
-
-.poc-hud .divider {
-	width: 1px;
-	height: 18px;
-	background: rgba(255, 255, 255, 0.12);
-}
-
-.poc-controls {
-	position: fixed;
-	right: 16px;
-	bottom: 16px;
-	left: 16px;
-	z-index: 1000;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 10px 14px;
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	border-radius: 14px;
-	background: rgba(20, 18, 28, 0.82);
-	backdrop-filter: blur(16px);
-	font-size: 12px;
-	color: var(--poc-muted);
-	box-shadow: 0 12px 30px -18px #000;
-}
-
-.poc-controls button {
-	appearance: none;
-	min-width: 64px;
-	height: 32px;
-	padding: 0 14px;
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	border-radius: 999px;
-	background: rgba(255, 255, 255, 0.1);
-	color: var(--poc-ink);
-	font: inherit;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.poc-controls button:hover {
-	background: rgba(255, 255, 255, 0.16);
-}
-
-.poc-controls input[type="range"] {
-	flex: 1;
-	accent-color: #a78bfa;
-}
-
-.poc-controls label {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	white-space: nowrap;
-}
-
-.poc-controls input[type="checkbox"] {
-	accent-color: #a78bfa;
-}
-
-.poc-note {
-	position: fixed;
-	top: 16px;
-	right: 16px;
-	z-index: 1000;
-	max-width: 320px;
-	padding: 10px 14px;
-	border: 1px solid rgba(255, 255, 255, 0.1);
-	border-radius: 12px;
-	background: rgba(20, 18, 28, 0.72);
-	backdrop-filter: blur(16px);
-	font-size: 11px;
-	line-height: 1.5;
-	color: var(--poc-muted);
-}
-
-.poc-active {
-	position: fixed;
-	top: 68px;
-	left: 16px;
-	z-index: 1000;
-	max-width: min(520px, calc(100vw - 32px));
-	font-size: 11px;
-	color: rgba(245, 242, 255, 0.42);
-}
-
 /* Embedded inside Aurora's YouTube Music panel. The panel owns the background,
-   playback controls and settings; only the renderer and a tiny FPS readout stay. */
-html.poc-embed {
+   playback controls and settings; only the lyric renderer stays. */
+html.spicy-renderer-embed {
 	background: transparent !important;
 	/* A dark color-scheme makes Chrome paint the iframe canvas #121212 even when
 	   the root is transparent. Normal lets the panel behind show through. */
 	color-scheme: normal;
 }
 
-body.poc-embed {
+body.spicy-renderer-embed {
 	background: transparent !important;
 }
 
-body.poc-embed #SpicyLyricsPage,
-body.poc-embed #SpicyLyricsPage .ContentBox,
-body.poc-embed #SpicyLyricsPage .LyricsContainer {
+body.spicy-renderer-embed #SpicyLyricsPage,
+body.spicy-renderer-embed #SpicyLyricsPage .ContentBox,
+body.spicy-renderer-embed #SpicyLyricsPage .LyricsContainer {
 	background: transparent !important;
 }
 
-body.poc-portrait-fullscreen #SpicyLyricsPage .LyricsContainer .LyricsContent {
+body.spicy-renderer-portrait #SpicyLyricsPage .LyricsContainer .LyricsContent {
 	-webkit-mask-image: none;
 	mask-image: none;
 }
 
-body.poc-embed .poc-note,
-body.poc-embed .poc-controls,
-body.poc-embed .poc-active {
-	display: none !important;
-}
-
-/* Diagnostics stay in the standalone harness; the panel gets the renderer only. */
-body.poc-embed .poc-hud {
-	display: none !important;
-}
-
-/* Jump back to the playing line. The host's own jump pill is hidden while the
-   Spicy frame owns the scroll, so this one is deliberately the same affordance. */
-.poc-jump {
-	position: fixed;
-	right: 18px;
-	bottom: 18px;
-	z-index: 1200;
-	min-height: 32px;
-	padding: 0 12px;
-	border: 1px solid rgba(255, 255, 255, 0.2);
-	border-radius: 8px;
-	background: rgba(0, 0, 0, 0.88);
-	color: rgba(255, 255, 255, 0.9);
-	font: inherit;
-	font-size: 11px;
-	font-weight: 600;
-	cursor: pointer;
-	opacity: 1;
-	transform: translateY(0);
-	transition: opacity 0.18s ease, background 0.15s ease, transform 0.18s ease;
-}
-
-.poc-jump:hover { background: rgba(0, 0, 0, 0.98); }
-.poc-jump:active { transform: scale(0.97); }
-.poc-jump.hidden {
-	opacity: 0;
-	pointer-events: none;
-	transform: translateY(6px);
-}
-
-/* The upstream virtualizer appends half a viewport of spacer. The PoC list is
+/* The upstream virtualizer appends half a viewport of spacer. This list is
    normal flow, so the caret follows the credits and gives the last sung line
    enough runway to reach the centre of the view. */
 .ym-spicy-tail {
@@ -954,73 +793,73 @@ body.poc-embed .poc-hud {
 }
 
 
-/* The source virtualizer zeroes row margins; the PoC's normal-flow list needs
+/* The source virtualizer zeroes row margins; this normal-flow list needs
    a little of that space back so the panel does not read as one solid block. */
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line {
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line {
 	margin-block: 0.36em !important;
 }
 
 /* Interpolating blur on several rows competes with the fade and scroll.
    Keep the outgoing line sharp until the opacity fade finishes. */
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line {
-	--poc-line-fade-time: 0.24s;
-	transition: opacity var(--poc-line-fade-time) ease-out !important;
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line {
+	--spicy-line-fade-time: 0.24s;
+	transition: opacity var(--spicy-line-fade-time) ease-out !important;
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Active {
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Active {
 	filter: none !important;
 }
 
 /* Keep the finished glyphs at their fully sung fill. The row's opacity
    transition provides all the dimming, with the same resting text brightness
    as the old 0.32 glyph fill multiplied by the Sung opacity. */
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line) {
-	--poc-sung-fill: 0.85;
-	--poc-sung-opacity: var(--Vocal-Sung-opacity);
-	opacity: calc(0.32 * var(--poc-sung-opacity) / var(--poc-sung-fill)) !important;
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line) {
+	--spicy-sung-fill: 0.85;
+	--spicy-sung-opacity: var(--Vocal-Sung-opacity);
+	opacity: calc(0.32 * var(--spicy-sung-opacity) / var(--spicy-sung-fill)) !important;
 	transition:
-		opacity var(--poc-line-fade-time) ease-out,
-		filter 0s var(--poc-line-fade-time) !important;
+		opacity var(--spicy-line-fade-time) ease-out,
+		filter 0s var(--spicy-line-fade-time) !important;
 	text-shadow: 0 0 var(--BlurAmount)
-		rgb(255 255 255 / calc(var(--poc-sung-fill) * var(--Vocal-Sung-opacity)));
+		rgb(255 255 255 / calc(var(--spicy-sung-fill) * var(--Vocal-Sung-opacity)));
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung.bg-line {
-	--poc-sung-fill: 0.6;
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung.bg-line {
+	--spicy-sung-fill: 0.6;
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line) :is(.word, .letter) {
-	--gradient-alpha: var(--poc-sung-fill);
-	--gradient-alpha-end: var(--poc-sung-fill);
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line) :is(.word, .letter) {
+	--gradient-alpha: var(--spicy-sung-fill);
+	--gradient-alpha-end: var(--spicy-sung-fill);
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Sung:not(.static, .musical-line) {
-	background-color: rgb(255 255 255 / var(--poc-sung-fill));
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Sung:not(.static, .musical-line) {
+	background-color: rgb(255 255 255 / var(--spicy-sung-fill));
 	text-shadow: none;
 }
 
-body.poc-embed:not(.poc-fade-previous-lines) #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Sung:not(.static, .musical-line) {
+body.spicy-renderer-embed:not(.spicy-renderer-fade-previous) #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Sung:not(.static, .musical-line) {
 	transition:
-		opacity var(--poc-line-fade-time) ease-out,
-		filter 0s var(--poc-line-fade-time),
+		opacity var(--spicy-line-fade-time) ease-out,
+		filter 0s var(--spicy-line-fade-time),
 		scale 0.2s cubic-bezier(0.37, 0, 0.63, 1) !important;
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line, .bg-line):hover {
-	--poc-sung-opacity: 1;
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line, .bg-line):hover {
+	--spicy-sung-opacity: 1;
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
 	opacity: 1;
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung .word,
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung .letter {
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung .word,
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung .letter {
 	--gradient-alpha: calc(0.4 * var(--Vocal-NotSung-opacity));
 	--gradient-alpha-end: calc(0.4 * var(--Vocal-NotSung-opacity));
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
 	text-shadow: 0 0 var(--BlurAmount)
 		rgba(255, 255, 255, calc(0.4 * var(--Vocal-NotSung-opacity) * var(--Vocal-NotSung-opacity)));
 }
@@ -1034,7 +873,7 @@ body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .l
    are shrinking instead of waiting for the Active class to disappear.
    Painting stays unclipped: the max-height animates layout, but the dots and
    their glow must be able to paint past that temporary box. */
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.musical-line {
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.musical-line {
 	height: auto !important;
 	max-height: 0;
 	line-height: var(--lyrics-line-height) !important;
@@ -1048,7 +887,7 @@ body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .l
 		opacity 0.14s !important;
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.musical-line.Active:not(.pre-hidden) {
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.musical-line.Active:not(.pre-hidden) {
 	max-height: 1em !important;
 	height: auto !important;
 	line-height: var(--lyrics-line-height) !important;
@@ -1065,25 +904,25 @@ body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .l
    scale left/right stops the full-width row from shrinking toward its centre,
    which read as the line sliding sideways. The line is still measured by the
    scroll code while hidden. */
-body.poc-embed.poc-fade-previous-lines
+body.spicy-renderer-embed.spicy-renderer-fade-previous
 	#SpicyLyricsPage.SpicyRenderer
 	.LyricsContainer
 	.LyricsContent
 	.line.Sung:not(.static, .musical-line) {
-	--poc-line-fade-time: 0.34s;
+	--spicy-line-fade-time: 0.34s;
 	opacity: 0 !important;
 	scale: 0.95;
 	transform-origin: left center !important;
 	filter: none !important;
 	visibility: hidden !important;
 	transition:
-		opacity var(--poc-line-fade-time) linear,
-		scale var(--poc-line-fade-time) ease-in-out,
-		visibility 0s linear var(--poc-line-fade-time) !important;
+		opacity var(--spicy-line-fade-time) linear,
+		scale var(--spicy-line-fade-time) ease-in-out,
+		visibility 0s linear var(--spicy-line-fade-time) !important;
 }
 
 /* Right-aligned and RTL rows shrink toward their right edge instead. */
-body.poc-embed.poc-fade-previous-lines
+body.spicy-renderer-embed.spicy-renderer-fade-previous
 	#SpicyLyricsPage.SpicyRenderer
 	.LyricsContainer
 	.LyricsContent
@@ -1091,7 +930,7 @@ body.poc-embed.poc-fade-previous-lines
 	transform-origin: right center !important;
 }
 
-body.poc-embed.poc-fade-previous-lines
+body.spicy-renderer-embed.spicy-renderer-fade-previous
 	#SpicyLyricsPage.SpicyRenderer
 	.LyricsContainer
 	.LyricsContent
@@ -1101,7 +940,7 @@ body.poc-embed.poc-fade-previous-lines
 }
 
 /* Keep the invisible row's hitbox available, matching Aurora's stock renderer. */
-body.poc-embed.poc-fade-previous-lines
+body.spicy-renderer-embed.spicy-renderer-fade-previous
 	#SpicyLyricsPage.SpicyRenderer
 	.LyricsContainer
 	.LyricsContent
@@ -1111,7 +950,7 @@ body.poc-embed.poc-fade-previous-lines
 }
 
 @media (prefers-reduced-motion: reduce) {
-	body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer[data-lyrics-type] .line.Sung:not(.static, .musical-line) {
+	body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer[data-lyrics-type] .line.Sung:not(.static, .musical-line) {
 		transition: none !important;
 	}
 }

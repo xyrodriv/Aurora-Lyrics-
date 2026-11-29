@@ -20,7 +20,7 @@
   // The page world has no chrome.runtime, so this sibling URL is the only way to
   // address the extension's iframe page.
   const spicyLiveExtensionUrl = SCRIPT_URL
-    ? new URL("../spicy-poc/index.html?embed=1", SCRIPT_URL).href
+    ? new URL("../spicy-lyrics-renderer/renderer.html", SCRIPT_URL).href
     : "";
 
   function spicyLiveEnsureStyle() {
@@ -36,7 +36,9 @@
       // from paint without taking the frame's positioning context with it.
       "#ym-sl-panel.ym-sl-spicy-live .LyricsContainer { position: relative; }",
       "#ym-sl-panel.ym-sl-spicy-live .LyricsContent { display: none !important; }",
-      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-jump { display: none !important; }",
+      // The host jump pill stays in use while the frame owns the scroll: the
+      // frame reports when it should show, and the host's cleared position sits
+      // beside Next up instead of behind it.
       // Transparent so the stock renderer shows through while the frame loads;
       // it stops taking pointer events until it is the active surface.
       "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; pointer-events: none; }",
@@ -222,6 +224,7 @@
       spicyLiveHost = null;
     }
     if (panelEl) panelEl.classList.remove("ym-sl-spicy-live");
+    setJumpButtonVisible(false);
   }
 
   function spicyLiveHide() {
@@ -366,6 +369,10 @@
       // message; send the current map once the frame can receive it.
       spicyLiveTranslationsChanged();
       spicyLiveSync(spicyLivePositionMs, true);
+    } else if (data.type === "aurora-spicy:jump") {
+      // The frame owns the scroll, but the host owns the pill: its fullscreen
+      // clearance rule is the one that keeps Next up from covering it.
+      setJumpButtonVisible(data.visible === true);
     } else if (data.type === "aurora-spicy:seek") {
       const ms = Number(data.positionMs);
       if (!Number.isFinite(ms)) return;

@@ -261,6 +261,13 @@
 
   function stopSurface(surface) {
     if (!surface) return;
+    // Let fullscreen Kawarp drop this loop before its source disappears. On a
+    // track with no animated cover the surface is simply stopped, so without
+    // this the backdrop stayed on the previous album's frames indefinitely.
+    const bridge = window.__ymAuroraKawarp;
+    if (bridge && typeof bridge.release === "function") {
+      try { bridge.release(surface.video); } catch (_) {}
+    }
     if (surface.controller) {
       try {
         surface.controller.abort();

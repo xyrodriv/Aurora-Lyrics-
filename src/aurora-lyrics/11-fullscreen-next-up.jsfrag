@@ -252,6 +252,73 @@
     }, FS_TITLE_SWAP_MS);
   }
 
+  /* The stage dock owns the title while the chrome is up. On idle it moves to
+     the bottom corner on the artwork's side, using the SAME node so its font,
+     writers and track-change animation all carry over. */
+  function fsStageTitleCanFloat() {
+    return !!(
+      fsOverlay && fsTitleEl && fsPlayerControls &&
+      fsOverlay.classList.contains("ym-sl-fs-stage") &&
+      !fsOverlay.classList.contains("ym-sl-fs-has-video") &&
+      !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
+      !fsOverlay.classList.contains("ym-sl-fs-mode-hits") &&
+      fsTitleEl.parentElement === fsPlayerControls
+    );
+  }
+
+  function stopFsTitleCornerAnim() {
+    if (!fsTitleCornerAnim) return;
+    try { fsTitleCornerAnim.cancel(); } catch (_) {}
+    fsTitleCornerAnim = null;
+  }
+
+  function animateFsTitleCorner(from) {
+    if (!fsTitleEl) return;
+    const to = fsTitleEl.getBoundingClientRect();
+    if (!from || !from.width || !from.height || !to.width || !to.height) return;
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < .5 && Math.abs(dy) < .5) return;
+    try {
+      const anim = fsTitleEl.animate(
+        [
+          { translate: dx + "px " + dy + "px" },
+          { translate: "0px 0px" },
+        ],
+        { duration: 420, easing: "cubic-bezier(.22,.61,.36,1)" }
+      );
+      fsTitleCornerAnim = anim;
+      anim.finished.then(() => {
+        if (fsTitleCornerAnim === anim) fsTitleCornerAnim = null;
+      }, () => {});
+    } catch (_) {
+      fsTitleCornerAnim = null;
+    }
+  }
+
+  function moveFsTitleToIdleCorner() {
+    if (!fsStageTitleCanFloat() || !fsTitleEl.textContent.trim()) return false;
+    const from = fsTitleEl.getBoundingClientRect();
+    if (!from.width || !from.height) return false;
+    stopFsTitleCornerAnim();
+    fsTitleEl.classList.add("ym-sl-fs-title-corner");
+    fsOverlay.appendChild(fsTitleEl);
+    animateFsTitleCorner(from);
+    updateFsTitleMarquee();
+    return true;
+  }
+
+  function restoreFsTitleToDock() {
+    if (!fsTitleEl || !fsPlayerControls) return;
+    if (!fsTitleEl.classList.contains("ym-sl-fs-title-corner")) return;
+    const from = fsTitleEl.getBoundingClientRect();
+    stopFsTitleCornerAnim();
+    fsTitleEl.classList.remove("ym-sl-fs-title-corner");
+    fsPlayerControls.insertBefore(fsTitleEl, fsPlayerControls.firstChild);
+    animateFsTitleCorner(from);
+    updateFsTitleMarquee();
+  }
+
   // Writers can arrive after the title was painted (the lyrics fetch usually
   // lands after fullscreen entry), so update the existing writer track in place
   // instead of rebuilding the credit. The key prevents the 500ms refresh from

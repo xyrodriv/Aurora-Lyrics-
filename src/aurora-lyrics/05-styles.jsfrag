@@ -4611,6 +4611,14 @@
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-hits) .ym-sl-jump {
       right: calc(22px + min(340px, 42vw) + 26px);
     }
+    /* Stage with the artwork on the RIGHT mirrors Next up to the BOTTOM-left,
+       so the pill must clear it on that side instead. The pane itself starts at
+       2vw, and this rule is positioned inside the pane: subtract that inset so
+       the resulting screen x is the queue's right edge plus the same gap. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-jump {
+      left: calc(22px + min(340px, 42vw) + 26px - 2vw);
+      right: auto;
+    }
     .ym-sl-import-mode {
       flex: 0 0 auto;
       min-height: 30px;
@@ -10142,10 +10150,58 @@
         border-color .15s ease;
     }
     /* Idle (the existing "pointer stopped" state that already hides the queue and
-       the chrome): the buttons stay put but recede, and any movement brings them
-       back on the same .4s curve. */
+       the chrome): the buttons recede, and any movement brings them back on the
+       same .4s curve. */
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
       opacity: .28;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui {
+      opacity: 0;
+      pointer-events: none;
+    }
+    /* Stage idle: clear the dock's controls, but NOT the dock itself — the
+       title is lifted out of it by JS and moved to the free corner. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls {
+      pointer-events: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .28s ease;
+    }
+    /* The real title element, reparented out of the dock on idle. It lands on
+       the artwork's side, so it flips with ym-sl-fs-cover-left; the dock title
+       is unchanged whenever the chrome returns. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+      position: absolute;
+      top: auto;
+      bottom: clamp(22px, 4vh, 48px);
+      left: clamp(22px, 3.5vw, 52px);
+      right: auto;
+      width: auto;
+      max-width: min(540px, 42vw);
+      margin: 0;
+      text-align: left;
+      z-index: 22;
+      pointer-events: none;
+      transform: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+      align-items: flex-start;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+      justify-content: flex-start;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+      left: auto;
+      right: clamp(22px, 3.5vw, 52px);
+      text-align: right;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+      align-items: flex-end;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+      justify-content: flex-end;
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap:hover,
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap:focus-visible {

@@ -155,6 +155,7 @@
   let fsKawarpModulePromise = null;
   let fsKawarpArtUrl = ""; // artwork currently loaded into the Kawarp instance
   let fsKawarpVideoEl = null; // live <video> currently feeding the Kawarp instance
+  let fsKawarpVideoIsArt = false; // ...and it is the Animated Artwork loop, not the MV
   let fsKawarpSeq = 0; // guards async module/loadImage races
   let fsKawarpActive = false;
   // Music videos push a full frame of motion through the warp; even a little
@@ -186,6 +187,9 @@
   // "Artist Track" overlay title. Rendered in BOTH fullscreen variants; the
   // no-video variant gets it larger (see the CSS and refreshFsTitle()).
   let fsTitleEl = null;
+  // In-flight FLIP when the stage's title moves between its dock and the
+  // idle corner.
+  let fsTitleCornerAnim = null;
   // Fullscreen "Next up" list (bottom-left). Its OWN element, separate from the
   // next-up add-on's pill (which hides in fullscreen).
   let fsNextUp = null;
@@ -579,6 +583,7 @@
     const track = getCurrentTrack();
     const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
     fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
     // Artwork is back in charge, so the backdrop may paint at the mode's rate
     // again (the 30 cap exists only for the live-video path).
     if (fsKawarp) {

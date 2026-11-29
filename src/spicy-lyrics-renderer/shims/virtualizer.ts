@@ -1,7 +1,7 @@
 /**
- * The PoC does not virtualize: all lines are appended once, in normal flow,
+ * This renderer does not virtualize: all lines are appended once, in normal flow,
  * so the renderer can be measured without TanStack Virtual in the picture.
- * This is also the one place where the PoC intentionally differs from Spicy's
+ * This is also the one place where the renderer intentionally differs from Spicy's
  * scrolling behavior.
  */
 export function initLyricsVirtualizer(

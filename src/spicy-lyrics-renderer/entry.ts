@@ -5,11 +5,6 @@ import { ApplyLineLyrics } from "@spicy/utils/Lyrics/Applyer/Synced/Line.ts";
 import { ApplySyllableLyrics } from "@spicy/utils/Lyrics/Applyer/Synced/Syllable.ts";
 import { LyricsObject } from "@spicy/utils/Lyrics/lyrics.ts";
 import { Spring } from "@spicy/modules/Spring.ts";
-import {
-	SAMPLE_DURATION_MS,
-	SAMPLE_WORD_COUNT,
-	sampleLyrics,
-} from "./sample.ts";
 import { setPageContainer } from "./shims/page-view.ts";
 import { setPlaybackPosition } from "./shims/spotify-player.ts";
 import {
@@ -21,21 +16,9 @@ import {
 	$syllablePace,
 } from "./shims/stores.ts";
 
-const embed = new URLSearchParams(location.search).get("embed") === "1";
-document.documentElement.classList.toggle("poc-embed", embed);
-document.body.classList.toggle("poc-embed", embed);
-
 const page = document.getElementById("SpicyLyricsPage");
-if (!page) throw new Error("PoC page is missing #SpicyLyricsPage");
+if (!page) throw new Error("Spicy Lyrics Renderer page is missing #SpicyLyricsPage");
 
-const fpsEl = document.getElementById("fps");
-const positionEl = document.getElementById("position");
-const activeEl = document.getElementById("active-line");
-const statsEl = document.getElementById("stats");
-const playButton = document.getElementById("play") as HTMLButtonElement | null;
-const seek = document.getElementById("seek") as HTMLInputElement | null;
-const follow = document.getElementById("follow") as HTMLInputElement | null;
-const jumpButton = document.getElementById("jump") as HTMLButtonElement | null;
 const scroller = page.querySelector<HTMLElement>(".LyricsContent");
 
 setPageContainer(page);
@@ -50,20 +33,16 @@ $lyricsContainerExists.set(true);
 
 let position = 0;
 let lyricsType: "Syllable" | "Line" = "Syllable";
-let playing = !embed;
 let smoothScrolling = true;
 let scrollLeadEnabled = false;
 let scrollLeadMs = 0;
 let lyricsSize = 1;
 let fadeClassOn = false;
 let portraitFullscreen = false;
-let lastFrame = performance.now();
 let lastActiveIndex = -2;
 let lastScrollTargetIndex = -2;
 let instantFollow = false;
 let lyricsLoaded = false;
-let frames = 0;
-let fpsWindowStart = performance.now();
 let nextDepthBlurAt = -1;
 let manualScrollActive = false;
 
@@ -94,25 +73,20 @@ let smoothFraction = 0;
 let smoothMax = 0;
 let smoothLayer: HTMLElement | null = null;
 
-const setPlaying = (next: boolean) => {
-	playing = next;
-	lastFrame = performance.now();
-	if (playButton) playButton.textContent = playing ? "Pause" : "Play";
-};
-
 const setJumpButtonVisible = (visible: boolean) => {
-	if (!jumpButton) return;
-	jumpButton.classList.toggle("hidden", !visible);
+	// The host draws the pill: it sits outside the frame, where the fullscreen
+	// Next up clearance rule can position it.
+	window.parent.postMessage({ type: "aurora-spicy:jump", visible: !!visible }, "*");
 };
 
 const noteManualScroll = (event?: Event) => {
-	if (!embed || !scroller) return;
+	if (!scroller) return;
 	const target = event && event.target;
 	// A pointerdown on a lyric is a click-to-seek, not a scroll. The scrollbar,
 	// padding, wheel and keyboard are the paths that actually take the view away
 	// from the playing line.
 	if (event && event.type === "pointerdown" && target instanceof Element &&
-		target.closest(".line, .ym-sl-credits, .poc-jump")) return;
+		target.closest(".line, .ym-sl-credits")) return;
 	if (manualScrollActive) return;
 	manualScrollActive = true;
 	stopSmoothScroll();
@@ -165,15 +139,15 @@ const applyHostSettings = (data: any) => {
 		}
 	}
 	if (typeof data.fadePreviousLines === "boolean") {
-		const nextFade = embed && data.fadePreviousLines;
+		const nextFade = data.fadePreviousLines;
 		if (nextFade !== fadeClassOn) {
 			fadeClassOn = nextFade;
-			document.body.classList.toggle("poc-fade-previous-lines", nextFade);
+			document.body.classList.toggle("spicy-renderer-fade-previous", nextFade);
 		}
 	}
 	if (typeof data.portraitFullscreen === "boolean" && data.portraitFullscreen !== portraitFullscreen) {
 		portraitFullscreen = data.portraitFullscreen;
-		document.body.classList.toggle("poc-portrait-fullscreen", portraitFullscreen);
+		document.body.classList.toggle("spicy-renderer-portrait", portraitFullscreen);
 		instantFollow = true;
 	}
 	if (typeof data.scrollLeadEnabled === "boolean" && data.scrollLeadEnabled !== scrollLeadEnabled) {
@@ -270,7 +244,7 @@ function retargetSmoothScroll(index: number, instant: boolean) {
 	smoothMax = smoothMaxScroll();
 	const lines = activeLines();
 	const line = index >= 0 ? lines[index]?.HTMLElement : null;
-	if (!follow?.checked || !line) {
+	if (!line) {
 		stopSmoothScroll();
 		return;
 	}
@@ -373,7 +347,6 @@ const followActiveLine = () => {
 	// lead index has not moved, so the blur has to be revisited at its own
 	// boundary, not only on active-line changes.
 	const blurDue = position >= nextDepthBlurAt;
-	if (!follow?.checked && smoothActive) stopSmoothScroll();
 	if (!activeChanged && !blurDue && !scrollTargetChanged && !instant) return;
 	if (activeChanged) lastActiveIndex = active;
 	if (scrollTargetChanged) lastScrollTargetIndex = scrollTarget;
@@ -390,10 +363,6 @@ const followActiveLine = () => {
 	if (activeChanged || blurDue) {
 		if (active >= 0) applyDepthBlur(lines, active);
 		else nextDepthBlurAt = Infinity;
-	}
-	if (!follow?.checked) {
-		stopSmoothScroll();
-		return;
 	}
 	if (scrollTargetChanged || instant) retargetSmoothScroll(scrollTarget, instant);
 };
@@ -571,7 +540,7 @@ function appendSpicyFooter(credits: any) {
 	const footer = buildSpicyCredits(credits);
 	if (footer) scrollContainer.appendChild(footer);
 	// The original virtualizer appends half a viewport of spacer so the last line
-	// can reach the centre. The PoC runs a normal-flow list, so it has to add
+	// can reach the centre. This renderer runs a normal-flow list, so it has to add
 	// that runway itself, after the credits.
 	const tail = document.createElement("div");
 	tail.className = "ym-spicy-tail";
@@ -678,7 +647,6 @@ const loadIncomingLyrics = (lyrics: any, credits: any, translations: any) => {
 		lastScrollTargetIndex = -2;
 		nextDepthBlurAt = -1;
 		instantFollow = true;
-		if (statsEl) statsEl.textContent = `${lineCount} lines`;
 		window.parent.postMessage({
 			type: "aurora-spicy:ready",
 			lines: lineCount,
@@ -691,91 +659,43 @@ const loadIncomingLyrics = (lyrics: any, credits: any, translations: any) => {
 	}
 };
 
-if (embed) {
-	if (follow) follow.checked = true;
-	if (statsEl) statsEl.textContent = "waiting for lyrics";
-	window.addEventListener("message", (event) => {
-		if (event.source !== window.parent) return;
-		const data = event.data as any;
-		if (!data || typeof data !== "object") return;
-		if (data.type === "aurora-spicy:load") {
-			applyHostSettings(data);
-			loadIncomingLyrics(data.lyrics, data.credits, data.translations);
-		} else if (data.type === "aurora-spicy:translations") {
-			applyTranslations(data.translations);
-		} else if (data.type === "aurora-spicy:settings") {
-			applyHostSettings(data);
-		} else if (data.type === "aurora-spicy:time") {
-			applyHostSettings(data);
-			const ms = Number(data.positionMs);
-			if (!Number.isFinite(ms)) return;
-			const next = Math.max(0, ms);
-			if (Math.abs(next - position) > 1000) {
-				// A host seek (timeline, fullscreen scrub, keyboard) is a deliberate
-				// request to show the playing line again, unlike a wheel scroll.
-				instantFollow = true;
-				manualScrollActive = false;
-				setJumpButtonVisible(false);
-			}
-			position = next;
+window.addEventListener("message", (event) => {
+	if (event.source !== window.parent) return;
+	const data = event.data as any;
+	if (!data || typeof data !== "object") return;
+	if (data.type === "aurora-spicy:load") {
+		applyHostSettings(data);
+		loadIncomingLyrics(data.lyrics, data.credits, data.translations);
+	} else if (data.type === "aurora-spicy:translations") {
+		applyTranslations(data.translations);
+	} else if (data.type === "aurora-spicy:settings") {
+		applyHostSettings(data);
+	} else if (data.type === "aurora-spicy:time") {
+		applyHostSettings(data);
+		const ms = Number(data.positionMs);
+		if (!Number.isFinite(ms)) return;
+		const next = Math.max(0, ms);
+		if (Math.abs(next - position) > 1000) {
+			// A host seek (timeline, fullscreen scrub, keyboard) is a deliberate
+			// request to show the playing line again, unlike a wheel scroll.
+			instantFollow = true;
+			manualScrollActive = false;
+			setJumpButtonVisible(false);
 		}
-	});
-	} else {
-		ApplySyllableLyrics(sampleLyrics, false);
-		smoothLayer = page.querySelector<HTMLElement>(".VirtualLyricsContainer");
-		smoothMax = smoothMaxScroll();
-		if (statsEl) {
-			statsEl.textContent = `${sampleLyrics.Content.length} lines · ${SAMPLE_WORD_COUNT} words`;
-		}
+		position = next;
+	} else if (data.type === "aurora-spicy:jumpToCurrent") {
+		jumpToCurrent();
 	}
+});
 
-playButton?.addEventListener("click", () => setPlaying(!playing));
-
-if (seek) {
-	seek.max = String(SAMPLE_DURATION_MS);
-	seek.addEventListener("input", () => {
-		position = Number(seek.value);
-		lastFrame = performance.now();
-		lastActiveIndex = -2;
-	});
-}
-
-function clock(now: number) {
-	const elapsed = Math.min(100, now - lastFrame);
-	lastFrame = now;
-	if (playing) {
-		position += elapsed;
-		if (position >= SAMPLE_DURATION_MS) position = 0;
-	}
+function frame(now: number) {
 	setPlaybackPosition(position);
-	if (positionEl) positionEl.textContent = `${(position / 1000).toFixed(2)}s`;
-	if (activeEl) {
-		const lines = activeLines();
-		const active = lineIndexAt(position);
-		const text =
-			active >= 0
-				? (lines[active].HTMLElement.textContent ?? "").trim().slice(0, 56)
-				: "—";
-		activeEl.textContent = text || "—";
-	}
-	if (seek && document.activeElement !== seek) seek.value = String(position);
 	followActiveLine();
 	stepSmoothScroll(now);
-	requestAnimationFrame(clock);
+	requestAnimationFrame(frame);
 }
 
-function meter(now: number) {
-	frames++;
-	if (now - fpsWindowStart >= 500) {
-		const fps = (frames * 1000) / (now - fpsWindowStart);
-		if (fpsEl) fpsEl.textContent = fps.toFixed(0);
-		frames = 0;
-		fpsWindowStart = now;
-	}
-	requestAnimationFrame(meter);
-}
-
-if (embed && scroller) {
+if (scroller) {
 	// The user owns the scroll while they browse. Without these listeners the
 	// next line retargets the spring back to the playhead mid-scroll, which reads
 	// as the panel fighting the wheel.
@@ -787,8 +707,6 @@ if (embed && scroller) {
 			noteManualScroll(event);
 		}
 	});
-	jumpButton?.addEventListener("click", jumpToCurrent);
-
 	// Spicy's own click listener only moves its local shim. Route the click to
 	// the real player; the host adds the current sync offset before seeking.
 	scroller.addEventListener("click", (event) => {
@@ -811,6 +729,4 @@ if (embed && scroller) {
 	});
 }
 
-requestAnimationFrame(clock);
-// The FPS readout is a harness-only diagnostic; don't even run its loop in the panel.
-if (!embed) requestAnimationFrame(meter);
+requestAnimationFrame(frame);

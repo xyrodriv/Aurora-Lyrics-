@@ -522,6 +522,7 @@
     fsTitleInner = null;
     // The title node lives inside fsOverlay, which was just removed above.
     fsTitleEl = null;
+    fsTitleCornerAnim = null;
     fsNextUp = null;
     // Same for the "no lyrics" notice: its node went with the overlay, so this
     // only has to drop the ref and any pending dismiss timer.
