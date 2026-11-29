@@ -3629,8 +3629,9 @@
   /* ===== player bar icons =================================
      YouTube Music draws its player bar from Material glyphs. These are ours, in
      the same thick rounded language as the fullscreen transport: solid heads and
-     triangles where Apple Music uses them, a 2.2 round-capped stroke for the
-     line work, all on the 24x24 grid YTM's own <svg> already uses. Only the
+     triangles where Apple Music uses them, a 2.4 round-capped stroke for the
+     line work (2.6 for the shuffle/repeat pair), all on the 24x24 grid YTM's own
+     <svg> already uses. Only the
      svg's CHILDREN are replaced, so the button, its size, its colour, its
      hover/press states and its aria-label stay exactly YTM's — the icon is the
      only thing that changes.
@@ -3646,6 +3647,9 @@
      exception is repeat-one, which YTM publishes only in the button's localized
      title; in a non-English UI the numeral falls back to the plain loop. */
   const YT_ICON_STROKE = 2.4;
+  // 2.6 is the fullscreen transport's stroke. Only the shuffle / repeat toggle
+  // pair uses it in the bar; the solid transport glyphs keep their own weight.
+  const YT_ICON_THICK_STROKE = 2.6;
   function ytIconStroke(d, extra) {
     return {
       tag: "path",
@@ -3659,63 +3663,236 @@
       }, extra || {}),
     };
   }
-  function ytIconSolid(d, extra) {
-    return {
-      tag: "path",
+  function ytIconThick(parts) {
+    return parts.map((part) => ({
+      tag: part.tag,
       attrs: Object.assign({
-        d,
-        fill: "currentColor",
+        fill: "none",
         stroke: "currentColor",
-        "stroke-width": "2",
+        "stroke-width": String(YT_ICON_THICK_STROKE),
+        "stroke-linecap": "round",
         "stroke-linejoin": "round",
-      }, extra || {}),
-    };
+      }, part.attrs),
+      children: part.children,
+    }));
   }
-  function ytIconHead(d) {
-    return { tag: "path", attrs: { d, fill: "currentColor", stroke: "none" } };
-  }
-  // Two solid triangles, a hair apart at the tips. This is the Apple Music
-  // skip shape, and the 2-unit stroke rounds the corners without closing the
-  // gap. The triangles grow OUTWARD from the tips (the bases moved, the tips
-  // barely did), so a bigger skip reads heavier without pushing its edge into
-  // the play button's air.
-  // Previous points LEFT and next points RIGHT. They shipped swapped, so each
-  // button's arrows pointed the opposite way to its own name.
+  // Skip / play / pause now use the fullscreen transport's geometry verbatim.
+  // The fullscreen icons live on a 35x20 (skip) or 18x20 (play) grid, so the
+  // painter wraps them in a transform that fits that grid into YTM's 24x24 svg.
+  // Keeping the wrapper separate means turning the switch off can restore the
+  // stock viewBox and paths without any rounding drift.
+  const YT_NEXT_PATH = "M 19.467 19.905 C 20.008 19.905 20.463 19.746 21.005 19.426 L 33.61 12.023 C 34.533 11.482 35 10.817 35 9.993 C 35 9.158 34.545 8.53 33.61 7.977 L 21.005 0.574 C 20.463 0.254 19.998 0.094 19.456 0.094 C 18.374 0.094 17.475 0.917 17.475 2.418 L 17.475 9.49 C 17.315 8.898 16.873 8.408 16.135 7.977 L 3.529 0.574 C 3 0.254 2.533 0.094 1.993 0.094 C 0.911 0.094 0 0.917 0 2.418 L 0 17.582 C 0 19.083 0.91 19.906 1.993 19.906 C 2.533 19.906 3 19.746 3.529 19.426 L 16.135 12.023 C 16.861 11.593 17.315 11.088 17.475 10.485 L 17.475 17.582 C 17.475 19.083 18.386 19.906 19.467 19.906 L 19.467 19.905 Z";
   const YT_ICON_PREV = [
-    ytIconSolid("M12.2 12 22 4.2v15.6L12.2 12Z"),
-    ytIconSolid("M2 12 11.8 4.2v15.6L2 12Z"),
+    { tag: "path", attrs: { d: YT_NEXT_PATH, fill: "currentColor", "fill-rule": "nonzero", transform: "rotate(180 17.5 10)" } },
   ];
   const YT_ICON_NEXT = [
-    ytIconSolid("M11.8 12 2 4.2v15.6L11.8 12Z"),
-    ytIconSolid("M22 12 12.2 4.2v15.6L22 12Z"),
+    { tag: "path", attrs: { d: YT_NEXT_PATH, fill: "currentColor", "fill-rule": "nonzero" } },
   ];
-  // The play button's svg is 40px, not 24: the same 24-grid geometry draws at
-  // 1.67x, so this triangle is sized for that box, not for the 24px row. It is
-  // deliberately a touch smaller than YTM's (5..22) now that the skips carry
-  // the weight.
-  const YT_ICON_PLAY = [ytIconSolid("M4.8 4.8 19.2 12 4.8 19.2Z", { "stroke-width": "2.4" })];
-  // Round caps extend each bar by half its stroke, so the 6..18 line paints
-  // 3.6..20.4 tall: the same 16.8 the play triangle occupies. The bars are 4.8
-  // wide and 2.4 apart, so the pair grew outward without closing the gap
-
-  const YT_ICON_PAUSE = [
-    ytIconStroke("M8.3 6v12", { "stroke-width": "4.8" }),
-    ytIconStroke("M15.7 6v12", { "stroke-width": "4.8" }),
+  // The fullscreen play/pause morph's two endpoints. At rest the player bar
+  // shows the same rounded triangle / rounded pause bars, not a second icon set.
+  const YT_PLAY_PAUSE_SHAPES = [
+    { p: [2, 0, 8, 0, 8, 20, 2, 20], r: [2, 2, 2, 2] },
+    { p: [10, 0, 16, 0, 16, 20, 10, 20], r: [2, 2, 2, 2] },
   ];
-  // The fullscreen transport's shuffle and repeat, at the bar's 24px.
-  const YT_ICON_SHUFFLE = [
-    ytIconStroke("M3 7h3.6l9.4 10h0.8"),
-    ytIconStroke("M3 17h3.6l9.4-10h0.8"),
-    ytIconHead("M16.9 13.8 21.6 17 16.9 20.2Z"),
-    ytIconHead("M16.9 3.8 21.6 7 16.9 10.2Z"),
+  const YT_PLAY_TRIANGLE_SHAPES = [
+    { p: [2, 0, 9.5, 5, 9.5, 15, 2, 20], r: [2.2, 0, 0, 2.2] },
+    { p: [6, 2.67, 17, 10, 6, 17.33, 6, 10], r: [0, 3.2, 0, 0] },
   ];
+  function ytRoundedQuadPath(points, radii) {
+    let d = "";
+    for (let i = 0; i < 4; i++) {
+      const pi = ((i + 3) % 4) * 2;
+      const ci = i * 2;
+      const ni = ((i + 1) % 4) * 2;
+      const px = points[pi], py = points[pi + 1];
+      const cx = points[ci], cy = points[ci + 1];
+      const nx = points[ni], ny = points[ni + 1];
+      const r = radii[i] || 0;
+      const prevLen = Math.hypot(cx - px, cy - py);
+      const nextLen = Math.hypot(nx - cx, ny - cy);
+      const prevR = prevLen > 0 ? Math.min(r, prevLen / 2) : 0;
+      const nextR = nextLen > 0 ? Math.min(r, nextLen / 2) : 0;
+      const sx = prevLen > 0 ? cx + (px - cx) * (prevR / prevLen) : cx;
+      const sy = prevLen > 0 ? cy + (py - cy) * (prevR / prevLen) : cy;
+      const ex = nextLen > 0 ? cx + (nx - cx) * (nextR / nextLen) : cx;
+      const ey = nextLen > 0 ? cy + (ny - cy) * (nextR / nextLen) : cy;
+      d += (i === 0 ? "M" : "L") + sx.toFixed(2) + " " + sy.toFixed(2);
+      d += "Q" + cx.toFixed(2) + " " + cy.toFixed(2) +
+        " " + ex.toFixed(2) + " " + ey.toFixed(2);
+    }
+    return d + " Z";
+  }
+  const YT_PLAY_MORPH_MS = 260;
+  function ytPlayMorphEase(t) {
+    return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+  // Both endpoints are always in the SVG. The state moves their points, so
+  // play/pause is one shape changing rather than two glyphs swapping.
+  const YT_ICON_PLAY_PAUSE = YT_PLAY_TRIANGLE_SHAPES.map((shape) => ({
+    tag: "path",
+    attrs: {
+      class: "ym-pb-play-morph",
+      d: ytRoundedQuadPath(shape.p, shape.r),
+      fill: "currentColor",
+      "fill-rule": "nonzero",
+    },
+  }));
+  function ytDrawPlayMorph(svg, t) {
+    const paths = svg.querySelectorAll(".ym-pb-play-morph");
+    if (paths.length < 2) return;
+    for (let i = 0; i < 2; i++) {
+      const from = YT_PLAY_PAUSE_SHAPES[i];
+      const to = YT_PLAY_TRIANGLE_SHAPES[i];
+      const points = [];
+      const radii = [];
+      for (let j = 0; j < 8; j++) {
+        points.push(from.p[j] + (to.p[j] - from.p[j]) * t);
+      }
+      for (let j = 0; j < 4; j++) {
+        radii.push(from.r[j] + (to.r[j] - from.r[j]) * t);
+      }
+      paths[i].setAttribute("d", ytRoundedQuadPath(points, radii));
+    }
+  }
+  // The allocation-free state lives on the host/button, not the SVG: YTM can
+  // replace the whole svg when playback starts, and the next one has to pick up
+  // the morph where the old one left off.
+  function ytSetPlayMorph(svg, action, immediate) {
+    if (!svg) return;
+    const paths = svg.querySelectorAll(".ym-pb-play-morph");
+    if (paths.length < 2) return;
+    const layer = svg.closest("yt-icon-button") || svg.closest("button") || svg;
+    const target = action === "play" ? 1 : 0;
+    if (layer.__ymPlayMorphRaf) {
+      cancelAnimationFrame(layer.__ymPlayMorphRaf);
+      layer.__ymPlayMorphRaf = 0;
+    }
+    const from = typeof layer.__ymPlayMorphT === "number" ? layer.__ymPlayMorphT : target;
+    if (immediate === true || !ytMotionOK() || Math.abs(target - from) < .001) {
+      layer.__ymPlayMorphT = target;
+      ytDrawPlayMorph(svg, target);
+      return;
+    }
+    const start = performance.now();
+    const step = (now) => {
+      if (!svg.isConnected) {
+        layer.__ymPlayMorphRaf = 0;
+        return;
+      }
+      const progress = Math.min(1, (now - start) / YT_PLAY_MORPH_MS);
+      const t = from + (target - from) * ytPlayMorphEase(progress);
+      layer.__ymPlayMorphT = t;
+      ytDrawPlayMorph(svg, t);
+      if (progress < 1) {
+        layer.__ymPlayMorphRaf = requestAnimationFrame(step);
+      } else {
+        layer.__ymPlayMorphT = target;
+        layer.__ymPlayMorphRaf = 0;
+      }
+    };
+    layer.__ymPlayMorphRaf = requestAnimationFrame(step);
+  }
+  function ytInitPlayMorph(svg, action, host, control) {
+    const layer = host || control || svg;
+    if (layer.__ymPlayMorphRaf) {
+      cancelAnimationFrame(layer.__ymPlayMorphRaf);
+      layer.__ymPlayMorphRaf = 0;
+    }
+    const target = action === "play" ? 1 : 0;
+    const carry = typeof layer.__ymPlayMorphT === "number" ? layer.__ymPlayMorphT : target;
+    ytDrawPlayMorph(svg, carry);
+    if (Math.abs(carry - target) < .001) {
+      layer.__ymPlayMorphT = target;
+      return;
+    }
+    ytSetPlayMorph(svg, action, false);
+  }
+  function ytCancelPlayMorph(layer) {
+    if (!layer) return;
+    if (layer.__ymPlayMorphRaf) {
+      cancelAnimationFrame(layer.__ymPlayMorphRaf);
+      layer.__ymPlayMorphRaf = 0;
+    }
+    delete layer.__ymPlayMorphT;
+    delete layer.__ymPlayIntent;
+  }
+  // Fit the fullscreen icon grids into YTM's 24-unit box without touching the
+  // stock viewBox (which has to survive the custom-icon switch).
+  const YT_ICON_TRANSFORM = {
+    prev: "translate(0 5.142857) scale(0.685714)",
+    next: "translate(0 5.142857) scale(0.685714)",
+    // Keep the transport's geometry, but don't let it fill the bar's taller
+    // 40px play button: 0.84 gives the icon a 28px height, just above the
+    // 24px skips, instead of the old 40px slab.
+    play: "translate(4.44 3.6) scale(0.84)",
+    pause: "translate(4.44 3.6) scale(0.84)",
+  };
+  // The fullscreen transport's shuffle and repeat, byte-for-byte from
+  // FS_ICON_SHUFFLE / FS_ICON_REPEAT in 08-fullscreen-controls.jsfrag. Keep the
+  // two in sync: the bar and the fullscreen chip should read as one icon set.
+  const YT_ICON_SHUFFLE = ytIconThick([
+    { tag: "path", attrs: { d: "M3 17h2.4c2.1 0 3.4-1.2 4.6-3l3.1-4c1.2-1.8 2.5-3 4.6-3H20" } },
+    { tag: "path", attrs: { d: "M3 7h2.4c2.1 0 3.4 1.2 4.6 3l3.1 4c1.2 1.8 2.6 3 4.6 3H20" } },
+    { tag: "path", attrs: { d: "M17.2 4.3 20.2 7l-3 2.7" } },
+    { tag: "path", attrs: { d: "M17.2 14.3 20.2 17l-3 2.7" } },
+  ]);
+  // The two rails are separate groups so the click can move each one around the
+  // loop on its own. The numeral always exists and is crossfaded by the
+  // data-ym-repeat-one flag, so repeat-one never swaps the glyph.
+  const YT_REPEAT_ONE_PARTS = ytIconThick([
+    { tag: "path", attrs: { d: "M11.1 10.4 12.8 9.2v5.9" } },
+    { tag: "path", attrs: { d: "M10.9 15.1h3.8" } },
+  ]);
   const YT_ICON_REPEAT = [
-    ytIconStroke("M4 11.5V9.5A4.5 4.5 0 0 1 8.5 5h7.3"),
-    ytIconHead("M15.2 1.9 19.6 5 15.2 8.1Z"),
-    ytIconStroke("M20 12.5v2a4.5 4.5 0 0 1-4.5 4.5H8.2"),
-    ytIconHead("M8.8 15.9 4.4 19 8.8 22.1Z"),
+    {
+      tag: "path",
+      attrs: {
+        class: "ym-pb-repeat-track",
+        d: "M3 9.5V8.5A3.5 3.5 0 0 1 6.5 5H20.2A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8A1.6 1.6 0 0 1 2.2 17.4V9.5H3Z",
+        pathLength: "100",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": "2.6",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      },
+    },
+    {
+      tag: "g",
+      attrs: { class: "ym-pb-repeat-rail ym-pb-repeat-rail-top" },
+      children: ytIconThick([
+        { tag: "path", attrs: { d: "M3 9.5V8.5A3.5 3.5 0 0 1 6.5 5H20" } },
+        { tag: "path", attrs: { d: "M17.2 2.3 20.2 5l-3 2.7" } },
+      ]),
+    },
+    {
+      tag: "g",
+      attrs: { class: "ym-pb-repeat-rail ym-pb-repeat-rail-bottom" },
+      children: ytIconThick([
+        { tag: "path", attrs: { d: "M21 14.5v1A3.5 3.5 0 0 1 17.5 19H4" } },
+        { tag: "path", attrs: { d: "M6.8 16.3 3.8 19l3 2.7" } },
+      ]),
+    },
+    {
+      tag: "g",
+      attrs: { class: "ym-pb-repeat-one" },
+      children: YT_REPEAT_ONE_PARTS,
+    },
+    {
+      tag: "g",
+      attrs: { class: "ym-pb-repeat-head ym-pb-repeat-head-top" },
+      children: ytIconThick([
+        { tag: "path", attrs: { d: "M17.2 2.3 20.2 5l-3 2.7" } },
+      ]),
+    },
+    {
+      tag: "g",
+      attrs: { class: "ym-pb-repeat-head ym-pb-repeat-head-bottom" },
+      children: ytIconThick([
+        { tag: "path", attrs: { d: "M6.8 16.3 3.8 19l3 2.7" } },
+      ]),
+    },
   ];
-  const YT_ICON_REPEAT_ONE = YT_ICON_REPEAT.concat([ytIconStroke("M10.6 10.6 12.5 9.3V15")]);
   // Speaker with the waves the volume level deserves. The body is solid, like
   // the system glyph; only the waves are strokes so they stay one weight.
   const YT_VOLUME_BODY = {
@@ -3765,11 +3942,10 @@
   const YT_ICON_PARTS = {
     prev: YT_ICON_PREV,
     next: YT_ICON_NEXT,
-    play: YT_ICON_PLAY,
-    pause: YT_ICON_PAUSE,
+    play: YT_ICON_PLAY_PAUSE,
+    pause: YT_ICON_PLAY_PAUSE,
     shuffle: YT_ICON_SHUFFLE,
     repeat: YT_ICON_REPEAT,
-    repeatOne: YT_ICON_REPEAT_ONE,
     "volume-high": YT_ICON_VOLUME_HIGH,
     "volume-low": YT_ICON_VOLUME_LOW,
     "volume-mute": YT_ICON_VOLUME_MUTE,
@@ -3790,23 +3966,57 @@
   function ytIsMiniBar(bar) {
     return !!bar && bar.tagName.toLowerCase() === "ytmusic-miniplayer";
   }
-  // The media element is the truth for play vs pause; the button's label is the
-  // fallback for the rare frame before a track has loaded.
+  // Prefer the button's label: YTM flips it in the same click task, so the
+  // microtask repaint sees the new state. The media element can still report the
+  // old paused value for a frame, which used to leave the wrong icon until the
+  // next track if the repaint happened before playback actually changed.
   function ytPlayerPaused() {
-    const video = document.querySelector("ytmusic-player video, #movie_player video, video");
-    if (video) return video.paused === true;
     const bar = ytPlayerBar();
     const btn = bar && (bar.querySelector("yt-icon-button.play-pause-button") ||
       bar.querySelector("button[aria-label='Pause'], button[aria-label='Play'], button[aria-label='pause'], button[aria-label='play']"));
     const inner = btn && btn.querySelector("button");
     const label = (btn && (btn.getAttribute("title") || btn.getAttribute("aria-label"))) ||
       (inner && inner.getAttribute("aria-label")) || "";
+    if (/\bplay\b/i.test(label)) return true;
+    if (/\bpause\b/i.test(label)) return false;
+    const video = document.querySelector("ytmusic-player video, #movie_player video, video");
+    if (video) return video.paused === true;
     return !/pause/i.test(label);
   }
-  function ytRepeatIsOne(btn) {
+  function ytRepeatLabel(btn) {
+    if (!btn) return "";
     const inner = btn.querySelector("button");
-    const label = btn.getAttribute("title") || (inner && inner.getAttribute("aria-label")) || "";
-    return /\bone\b|\b1\b/i.test(label);
+    return btn.getAttribute("title") ||
+      btn.getAttribute("aria-label") ||
+      (inner && (inner.getAttribute("aria-label") || inner.getAttribute("title"))) || "";
+  }
+  function ytRepeatIsOne(btn) {
+    return /\bone\b|\b1\b/i.test(ytRepeatLabel(btn));
+  }
+  function ytRepeatIsOn(btn) {
+    const label = ytRepeatLabel(btn);
+    return !!label && !/\boff\b/i.test(label);
+  }
+  function ytShuffleIsOn(btn) {
+    if (!btn) return false;
+    const inner = btn.matches("button") ? null : btn.querySelector("button");
+    const controls = [btn, inner].filter(Boolean);
+    for (const el of controls) {
+      const pressed = el.getAttribute("aria-pressed");
+      if (pressed === "true") return true;
+      if (pressed === "false") return false;
+    }
+    const label = ytRepeatLabel(btn).toLowerCase();
+    const suffix = label.replace(/^shuffle\b/, "").trim();
+    if (suffix) return !/\boff\b/.test(suffix);
+    // YTM leaves the shuffle label alone and signals the mode by brightening
+    // the control from grey to white. Read the button's own colour, not the
+    // SVG's (the custom glyph is force-white).
+    for (const el of controls) {
+      const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(getComputedStyle(el).color || "");
+      if (m) return Number(m[1]) + Number(m[2]) + Number(m[3]) > 600;
+    }
+    return false;
   }
   function ytVolumeLevel() {
     // Muting does not always zero the slider: YTM remembers the volume it will
@@ -3828,14 +4038,131 @@
     ["yt-icon-button.play-pause-button", () => (ytPlayerPaused() ? "play" : "pause")],
     ["yt-icon-button.shuffle", () => "shuffle"],
     ["yt-icon-button.expand-shuffle", () => "shuffle"],
-    ["yt-icon-button.repeat", (btn) => (ytRepeatIsOne(btn) ? "repeatOne" : "repeat")],
+    ["yt-icon-button.repeat", () => "repeat"],
     ["yt-icon-button.volume", () => "volume-" + ytVolumeLevel()],
     ["yt-icon-button.expand-volume", () => "volume-" + ytVolumeLevel()],
   ];
 
+  function ytAppendIconPart(parent, part) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", part.tag);
+    const attrs = part.attrs || {};
+    for (const name in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, name)) el.setAttribute(name, attrs[name]);
+    }
+    el.setAttribute("data-ym-part", "1");
+    parent.appendChild(el);
+    for (const child of part.children || []) ytAppendIconPart(el, child);
+  }
+
+  // YTM replaces the repeat SVG when the mode changes, which would make an SVG
+  // numeral pop in instead of crossfading. Keep the numeral on a small overlay
+  // owned by the button/host; it survives those SVG swaps, so the same opacity
+  // and scale transition as the fullscreen chip can run in place.
+  function ytEnsureRepeatBadge(target) {
+    let badge = null;
+    for (const child of target.children) {
+      if (child.classList && child.classList.contains("ym-pb-repeat-badge")) {
+        badge = child;
+        break;
+      }
+    }
+    if (badge) return badge;
+    badge = document.createElement("span");
+    badge.className = "ym-pb-repeat-badge";
+    badge.setAttribute("aria-hidden", "true");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("focusable", "false");
+    for (const part of YT_REPEAT_ONE_PARTS) ytAppendIconPart(svg, part);
+    badge.appendChild(svg);
+    target.appendChild(badge);
+    return badge;
+  }
+
+  function ytRemoveRepeatBadge(target) {
+    if (!target) return;
+    for (const child of Array.from(target.children)) {
+      if (child.classList && child.classList.contains("ym-pb-repeat-badge")) {
+        target.removeChild(child);
+      }
+    }
+  }
+
   function ytPaintIcon(svg, key) {
+    if (!svg) return;
+    const control = svg.closest("button");
+    const host = svg.closest("yt-icon-button");
+    // A click starts the morph immediately, but YTM can take a few hundred ms
+    // before it flips the label (and replaces the svg) while it starts the
+    // stream. Keep painting the clicked target until that catches up, so an
+    // unrelated repaint cannot snap the play triangle back mid-morph.
+    if (key === "play" || key === "pause") {
+      const layer = host || control;
+      const intent = layer && layer.__ymPlayIntent;
+      if (intent) {
+        const actual = key;
+        if (performance.now() - intent.at < 900) {
+          if (intent.action === actual) {
+            delete layer.__ymPlayIntent;
+          } else {
+            key = intent.action;
+          }
+        } else {
+          delete layer.__ymPlayIntent;
+        }
+      }
+    }
     const parts = YT_ICON_PARTS[key];
-    if (!svg || !parts) return;
+    if (!parts) return;
+    // The wrapper is where YTM paints its circular hover fill and where the
+    // Smooth Motion add-on applies its scale. Mark both layers so the custom
+    // glyph can opt out of those surfaces without touching the stock set.
+    if (host) host.classList.add("ym-pb-icon");
+    if (control) control.classList.add("ym-pb-icon");
+    // The repeat glyph always ships both rails and the numeral. The state rides
+    // on the wrapper and button so the numeral overlay can crossfade in place
+    // instead of the whole glyph being replaced when YTM fills repeat-one.
+    const repeat = key === "repeat";
+    const shuffle = key === "shuffle";
+    const layers = [host, control].filter(Boolean);
+    for (const layer of layers) {
+      layer.classList.toggle("ym-pb-repeat", repeat);
+      layer.classList.toggle("ym-pb-shuffle", shuffle);
+      if (!repeat) {
+        delete layer.dataset.ymRepeatOne;
+        delete layer.dataset.ymRepeatOn;
+        ytRemoveRepeatBadge(layer);
+      }
+    }
+    if (repeat) {
+      const source = host || control;
+      const one = ytRepeatIsOne(source);
+      const on = ytRepeatIsOn(source);
+      for (const layer of layers) {
+        layer.dataset.ymRepeatOne = String(one);
+        layer.dataset.ymRepeatOn = String(on);
+      }
+      // The button is the stable layer here: YTM swaps the repeat SVG, but the
+      // button itself survives the mode change, and it is always visible even
+      // when the host uses a slotted custom-element template.
+      const badgeTarget = control || host;
+      if (badgeTarget) ytEnsureRepeatBadge(badgeTarget);
+    }
+    if (shuffle) {
+      const on = ytShuffleIsOn(host || control);
+      for (const layer of layers) layer.dataset.ymShuffleOn = String(on);
+    } else {
+      for (const layer of layers) delete layer.dataset.ymShuffleOn;
+    }
+    // Play/pause keeps its morph paths across state changes. Only the two
+    // points move; replacing the glyph here would kill the transition.
+    if ((key === "play" || key === "pause") &&
+        svg.querySelectorAll(".ym-pb-play-morph").length === 2) {
+      const current = svg.getAttribute("data-ym-icon");
+      svg.setAttribute("data-ym-icon", key);
+      if (current !== key) ytSetPlayMorph(svg, key, false);
+      return;
+    }
     // Ours, and the right state: nothing to do. This is what stops the
     // observer from repainting its own work on every pass.
     if (svg.getAttribute("data-ym-icon") === key && svg.querySelector("[data-ym-part]")) return;
@@ -3846,16 +4173,14 @@
     for (const node of Array.from(svg.children)) {
       if (node.getAttribute("data-ym-part")) svg.removeChild(node);
     }
-    for (const part of parts) {
-      const el = document.createElementNS("http://www.w3.org/2000/svg", part.tag);
-      const attrs = part.attrs || {};
-      for (const name in attrs) {
-        if (Object.prototype.hasOwnProperty.call(attrs, name)) el.setAttribute(name, attrs[name]);
-      }
-      el.setAttribute("data-ym-part", "1");
-      svg.appendChild(el);
-    }
+    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    group.setAttribute("data-ym-part", "1");
+    const transform = YT_ICON_TRANSFORM[key];
+    if (transform) group.setAttribute("transform", transform);
+    svg.appendChild(group);
+    for (const part of parts) ytAppendIconPart(group, part);
     svg.setAttribute("data-ym-icon", key);
+    if (key === "play" || key === "pause") ytInitPlayMorph(svg, key, host, control);
   }
 
   // The mini-player bar has no `yt-icon-button` wrappers: each control is a Wiz
@@ -3864,7 +4189,7 @@
   // Rewind 10, Fast forward 30) keep YouTube's own icons.
   const YT_MINI_ICON_JOBS = [
     [/^shuffle$/i, () => "shuffle"],
-    [/^repeat/i, (btn) => (ytRepeatIsOne(btn) ? "repeatOne" : "repeat")],
+    [/^repeat/i, () => "repeat"],
     [/^(play|pause)$/i, () => (ytPlayerPaused() ? "play" : "pause")],
     [/^previous$/i, () => "prev"],
     [/^next$/i, () => "next"],
@@ -3891,11 +4216,124 @@
   }
 
   function ytUnpaintIcon(svg) {
-    if (!svg || !svg.getAttribute("data-ym-icon")) return;
+    if (!svg) return;
+    const control = svg.closest("button");
+    const host = svg.closest("yt-icon-button");
+    // Clean the markers even when YTM already stripped data-ym-icon. Otherwise
+    // an unpainted mini-bar like/dislike button keeps .ym-pb-icon, and the rule
+    // that hides stock paths paints an empty button on the next custom pass.
+    if (host) {
+      host.classList.remove("ym-pb-icon", "ym-pb-repeat", "ym-pb-shuffle");
+      delete host.dataset.ymRepeatOne;
+      delete host.dataset.ymRepeatOn;
+      delete host.dataset.ymShuffleOn;
+      ytRemoveRepeatBadge(host);
+      ytCancelPlayMorph(host);
+    }
+    if (control) {
+      control.classList.remove("ym-pb-icon", "ym-pb-repeat", "ym-pb-shuffle", "is-looping");
+      delete control.dataset.ymRepeatOne;
+      delete control.dataset.ymRepeatOn;
+      delete control.dataset.ymShuffleOn;
+      ytRemoveRepeatBadge(control);
+      ytCancelPlayMorph(control);
+      if (control.__ymIconTimer) {
+        window.clearTimeout(control.__ymIconTimer);
+        control.__ymIconTimer = 0;
+      }
+    }
+    if (!svg.getAttribute("data-ym-icon")) return;
     for (const node of Array.from(svg.children)) {
       if (node.getAttribute("data-ym-part")) svg.removeChild(node);
     }
     svg.removeAttribute("data-ym-icon");
+  }
+
+  function ytMotionOK() {
+    return !(window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  // One-shot click feedback: repeat walks its two rails around the loop. The
+  // class is temporary; the resting state always stays the plain glyph.
+  function ytAnimateBarToggle(button, cls) {
+    if (!button || !ytMotionOK()) return;
+    if (button.__ymIconTimer) {
+      window.clearTimeout(button.__ymIconTimer);
+      button.__ymIconTimer = 0;
+    }
+    button.classList.remove(cls);
+    void button.offsetWidth;
+    button.classList.add(cls);
+    button.__ymIconTimer = window.setTimeout(() => {
+      button.classList.remove(cls);
+      button.__ymIconTimer = 0;
+    }, 820);
+  }
+
+  // If YTM never actually starts (or the click lands while it is busy), the
+  // optimistic morph has to return to the real state instead of staying on the
+  // shape the user asked for.
+  let ytPlayReconcileTimer = 0;
+  function ytSchedulePlayReconcile() {
+    if (ytPlayReconcileTimer) window.clearTimeout(ytPlayReconcileTimer);
+    ytPlayReconcileTimer = window.setTimeout(() => {
+      ytPlayReconcileTimer = 0;
+      if (!ytIconObserver) return;
+      const bar = ytPlayerBar();
+      if (!bar) return;
+      const button = bar.querySelector("yt-icon-button.play-pause-button button") ||
+        bar.querySelector("button[aria-label='Play' i], button[aria-label='Pause' i]");
+      if (!button) return;
+      const svg = button.querySelector("svg[data-ym-icon='play'], svg[data-ym-icon='pause']");
+      if (!svg) return;
+      const layer = button.closest("yt-icon-button") || button;
+      delete layer.__ymPlayIntent;
+      const video = document.querySelector("ytmusic-player video, #movie_player video, video");
+      const action = video ? (video.paused ? "play" : "pause") :
+        (ytPlayerPaused() ? "play" : "pause");
+      if (svg.getAttribute("data-ym-icon") === action) return;
+      svg.setAttribute("data-ym-icon", action);
+      ytSetPlayMorph(svg, action, false);
+    }, 900);
+  }
+
+  // Delegated from the bar so YTM can replace the button/svg without us having
+  // to reattach a listener inside the painter's hot path.
+  function ytInstallIconInteractions(bar) {
+    if (bar.__ymIconClick) return;
+    const onClick = (event) => {
+      const target = event.target;
+      if (!target || !target.closest) return;
+      const clicked = target.closest("button");
+      if (clicked && bar.contains(clicked)) {
+        const playSvg = clicked.querySelector("svg[data-ym-icon='play'], svg[data-ym-icon='pause']");
+        if (playSvg) {
+          const layer = clicked.closest("yt-icon-button") || clicked;
+          const action = playSvg.getAttribute("data-ym-icon") === "pause" ? "play" : "pause";
+          layer.__ymPlayIntent = { action: action, at: performance.now() };
+          playSvg.setAttribute("data-ym-icon", action);
+          ytSetPlayMorph(playSvg, action, false);
+          ytSchedulePlayReconcile();
+          return;
+        }
+      }
+      const button = target.closest("button.ym-pb-repeat, button.ym-pb-shuffle");
+      if (!button || !bar.contains(button)) return;
+      if (button.classList.contains("ym-pb-repeat")) {
+        ytAnimateBarToggle(button, "is-looping");
+        return;
+      }
+      // Shuffle has no label state to observe; YTM only changes the control's
+      // colour. Flip the local state for instant feedback, then re-read the real
+      // colour once YTM has handled the click.
+      button.dataset.ymShuffleOn = String(button.dataset.ymShuffleOn !== "true");
+      const syncShuffle = () => { if (ytIconObserver) ytPaintPlayerIcons(); };
+      window.setTimeout(syncShuffle, 0);
+      window.setTimeout(syncShuffle, 120);
+    };
+    bar.addEventListener("click", onClick, true);
+    bar.__ymIconClick = onClick;
   }
 
   function ytPaintPlayerIcons() {
@@ -3928,22 +4366,87 @@
 
   let ytIconObserver = null;
   let ytIconTimer = 0;
+  let ytSpinnerObserver = null;
+  let ytSpinnerTimer = 0;
+  let ytSpinnerWasVisible = false;
+  const YT_SPINNER_DELAY_MS = 2000;
+
+  // YTM flashes its buffering spinner while the play command is still being
+  // accepted, then swaps it for the pause icon. A short spin is not information;
+  // keep the morph visible and only reveal the spinner if the wait is real.
+  function ytSpinnerWanted(bar) {
+    const container = bar && bar.querySelector(".spinner-container");
+    if (!container) return false;
+    const spinner = container.querySelector("#buffering-spinner");
+    return container.hidden !== true && (!spinner || spinner.hidden !== true);
+  }
+  function ytClearSpinnerGrace(bar) {
+    if (ytSpinnerTimer) {
+      window.clearTimeout(ytSpinnerTimer);
+      ytSpinnerTimer = 0;
+    }
+    if (bar) delete bar.dataset.ymSpinnerHold;
+  }
+  function ytSyncSpinnerGrace() {
+    const bar = ytPlayerBar();
+    if (!bar || !ytSpinnerObserver) return;
+    const wanted = ytSpinnerWanted(bar);
+    if (!wanted) {
+      ytSpinnerWasVisible = false;
+      ytClearSpinnerGrace(bar);
+      return;
+    }
+    if (ytSpinnerWasVisible) return;
+    ytSpinnerWasVisible = true;
+    bar.dataset.ymSpinnerHold = "true";
+    if (ytSpinnerTimer) window.clearTimeout(ytSpinnerTimer);
+    ytSpinnerTimer = window.setTimeout(() => {
+      ytSpinnerTimer = 0;
+      const current = ytPlayerBar();
+      if (!current || !ytSpinnerObserver) return;
+      if (!ytSpinnerWanted(current)) {
+        ytSpinnerWasVisible = false;
+      }
+      delete current.dataset.ymSpinnerHold;
+    }, YT_SPINNER_DELAY_MS);
+  }
+  function ytAttachSpinnerGrace(bar) {
+    if (ytSpinnerObserver || !bar) return;
+    ytSpinnerWasVisible = ytSpinnerWanted(bar);
+    ytSpinnerObserver = new MutationObserver(ytSyncSpinnerGrace);
+    ytSpinnerObserver.observe(bar, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden", "aria-hidden"],
+    });
+  }
 
   function ytSchedulePlayerIcons(records) {
     if (ytIconTimer) return;
-    // The phone play/pause morph updates its own SVG paths.
+    // Both play/pause morphs update their own SVG paths.
     if (records.every((record) => record.attributeName === "d" &&
-      record.target.parentElement?.classList.contains("ym-sl-phone-transport-icon"))) return;
-    ytIconTimer = window.setTimeout(() => {
+      (record.target.parentElement?.classList.contains("ym-sl-phone-transport-icon") ||
+       record.target.classList.contains("ym-pb-play-morph")))) return;
+    // Repaint in the SAME microtask turn as YTM's DOM change. The old 60ms
+    // timeout let YouTube's stock glyph paint for a few frames before ours
+    // came back — the flash on play/pause and repeat. Microtasks run before
+    // the next paint, so the stock icon never gets a frame to show.
+    ytIconTimer = 1;
+    queueMicrotask(() => {
       ytIconTimer = 0;
+      if (!ytIconObserver) return;
       ytPaintPlayerIcons();
-    }, 60);
+    });
   }
 
   function ytAttachIconObserver() {
     if (ytIconObserver) return true;
     const bar = ytPlayerBar();
     if (!bar) return false;
+    ytInstallIconInteractions(bar);
+    ytAttachSpinnerGrace(bar);
+    ytIconTimer = 0;
     ytIconObserver = new MutationObserver(ytSchedulePlayerIcons);
     // Scoped to the bar, not <body>: the lyrics repaint every frame, and an
     // observer there would wake this module on every word.
@@ -3951,7 +4454,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-pressed", "aria-valuenow", "title", "d"],
+      attributeFilter: ["aria-pressed", "aria-valuenow", "title", "aria-label", "d"],
     });
     ytPaintPlayerIcons();
     return true;
@@ -3979,21 +4482,38 @@
   function ytStopPlayerIcons() {
     if (ytIconObserver) ytIconObserver.disconnect();
     ytIconObserver = null;
-    if (ytIconTimer) {
-      if (window.clearTimeout) window.clearTimeout(ytIconTimer);
-      ytIconTimer = 0;
-    }
+    // The repaint flag is a queued microtask guard, not a timeout id. The
+    // queued callback checks ytIconObserver and bails once the switch is off.
+    ytIconTimer = 0;
     if (ytIconPoll) {
       window.clearInterval(ytIconPoll);
       ytIconPoll = 0;
     }
+    if (ytSpinnerObserver) ytSpinnerObserver.disconnect();
+    ytSpinnerObserver = null;
+    if (ytSpinnerTimer) {
+      window.clearTimeout(ytSpinnerTimer);
+      ytSpinnerTimer = 0;
+    }
+    if (ytPlayReconcileTimer) {
+      window.clearTimeout(ytPlayReconcileTimer);
+      ytPlayReconcileTimer = 0;
+    }
+    ytSpinnerWasVisible = false;
     const bar = ytPlayerBar();
+    if (bar) delete bar.dataset.ymSpinnerHold;
     if (!bar) return;
-    for (const svg of bar.querySelectorAll("svg[data-ym-icon]")) {
-      for (const node of Array.from(svg.children)) {
-        if (node.getAttribute("data-ym-part")) svg.removeChild(node);
-      }
-      svg.removeAttribute("data-ym-icon");
+    for (const svg of bar.querySelectorAll("svg[data-ym-icon]")) ytUnpaintIcon(svg);
+    // YTM can rebuild an SVG between our marker and the switch. Sweep the
+    // overlay and wrapper markers too, so turning custom icons off never
+    // leaves a bare numeral span behind.
+    for (const badge of bar.querySelectorAll(".ym-pb-repeat-badge")) badge.remove();
+    for (const layer of bar.querySelectorAll(".ym-pb-icon")) {
+      layer.classList.remove("ym-pb-icon", "ym-pb-repeat", "ym-pb-shuffle", "is-looping");
+      delete layer.dataset.ymRepeatOne;
+      delete layer.dataset.ymRepeatOn;
+      delete layer.dataset.ymShuffleOn;
+      ytCancelPlayMorph(layer);
     }
   }
 

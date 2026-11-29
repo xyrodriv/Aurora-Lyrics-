@@ -2776,6 +2776,24 @@ html.ym-yt-custom-icons ytmusic-player-bar .left-controls-buttons > yt-icon-butt
   height: 48px !important;
 }
 
+/* YTM flashes its buffering spinner for a moment after Play, then swaps it for
+   the pause icon. Hold that first two seconds so a quick start shows the morph
+   instead; if the spinner is still wanted then, it appears normally. */
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer)[data-ym-spinner-hold="true"] .spinner-container,
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer)[data-ym-spinner-hold="true"] #buffering-spinner {
+  display: none !important;
+}
+html.ym-yt-custom-icons ytmusic-player-bar[data-ym-spinner-hold="true"] #play-pause-button {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+html.ym-yt-custom-icons ytmusic-player-bar[data-ym-spinner-hold="true"] #play-pause-button > button {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
 /* The painter adds its parts beside YouTube's own paths instead of deleting
    them, so the switch can hand the stock glyph back. While the set is on those
    paths are still in the svg — and still getting YouTube's state updates — but
@@ -2789,6 +2807,221 @@ html.ym-yt-custom-icons ytmusic-player-bar svg[data-ym-icon] > :not([data-ym-par
    there too, or both glyphs draw on top of each other. */
 html.ym-yt-custom-icons ytmusic-miniplayer svg[data-ym-icon] > :not([data-ym-part]) {
   display: none;
+}
+
+/* The wrapper class is applied before the painter walks away, so YTM's
+   replacement SVG never paints a stock glyph in the microtask between its
+   re-render and our repaint. The parts themselves always carry data-ym-part. */
+html.ym-yt-custom-icons ytmusic-player-bar .ym-pb-icon svg > :not([data-ym-part]),
+html.ym-yt-custom-icons ytmusic-miniplayer .ym-pb-icon svg > :not([data-ym-part]) {
+  display: none;
+}
+
+/* ---- fullscreen transport parity -----------------------------------------
+   The bar's shuffle and repeat now use the same geometry, loop animation and
+   repeat-one numeral as the fullscreen transport chip (see
+   08-fullscreen-controls.jsfrag and 05-styles.jsfrag). These rules are gated on
+   the custom-icon switch so YouTube's stock glyphs keep their own behaviour
+   when the set is off. */
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) svg[data-ym-icon] {
+  overflow: visible;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  color: #fff !important;
+  transition: color .22s ease, filter .22s ease;
+}
+/* A faint glyph-shaped halo, not a button surface. */
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button:hover svg[data-ym-icon] {
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .4));
+}
+
+/* The custom glyphs are the affordance: no circular YTM fill (rest or hover)
+   and no Smooth Motion hover scale on the wrapper. Press feedback stays intact. */
+html.ym-yt-custom-icons ytmusic-player-bar .ym-pb-icon,
+html.ym-yt-custom-icons ytmusic-miniplayer .ym-pb-icon {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html.ym-yt-custom-icons ytmusic-player-bar .ym-pb-icon:hover,
+html.ym-yt-custom-icons ytmusic-player-bar .ym-pb-icon:active,
+html.ym-yt-custom-icons ytmusic-miniplayer .ym-pb-icon:hover,
+html.ym-yt-custom-icons ytmusic-miniplayer .ym-pb-icon:active {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html.ym-yt-custom-icons ytmusic-player-bar .ym-pb-icon yt-interaction,
+html.ym-yt-custom-icons ytmusic-miniplayer .ym-pb-icon yt-interaction {
+  display: none !important;
+}
+html.ym-yt-custom-icons ytmusic-player-bar yt-icon-button.ym-pb-icon:hover:not(:active),
+html.ym-yt-custom-icons ytmusic-player-bar tp-yt-paper-icon-button.ym-pb-icon:hover:not(:active),
+html.ym-yt-custom-icons ytmusic-player-bar [class*="ytSpecButtonShapeNextHost"].ym-pb-icon:hover:not(:active),
+html.ym-yt-custom-icons ytmusic-miniplayer .ym-pb-icon:hover:not(:active) {
+  scale: 1 !important;
+}
+
+/* The repeat glyph's two resting rails are replaced for one click by two dashes
+   on a single rounded track. The base track and both moving heads are always in
+   the SVG; only their opacity changes, so repeat-all <-> repeat-one never swaps
+   the glyph. */
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-track {
+  opacity: 0;
+  stroke-dasharray: 32.15 17.85;
+  stroke-dashoffset: 0;
+  transition: opacity .06s linear;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-rail {
+  transition: opacity .06s linear;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-head {
+  opacity: 0;
+  transform-box: fill-box;
+  offset-distance: 0%;
+  transition: opacity .06s linear;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-head-top {
+  offset-path: path("M20.2 5A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2Z");
+  offset-anchor: 100% 50%;
+  offset-rotate: auto;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-head-bottom {
+  offset-path: path("M3.8 19A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8Z");
+  offset-anchor: 0% 50%;
+  offset-rotate: auto -180deg;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat.is-looping .ym-pb-repeat-rail {
+  opacity: 0;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat.is-looping svg[data-ym-icon] {
+  color: #fff;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat.is-looping :is(.ym-pb-repeat-track, .ym-pb-repeat-head) {
+  opacity: 1;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat.is-looping .ym-pb-repeat-track {
+  animation: ym-pb-repeat-track .62s cubic-bezier(.65, 0, .35, 1) both;
+  will-change: stroke-dashoffset;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat.is-looping .ym-pb-repeat-head {
+  animation: ym-pb-repeat-head .62s cubic-bezier(.65, 0, .35, 1) both;
+  will-change: offset-distance;
+}
+@keyframes ym-pb-repeat-track {
+  from { stroke-dashoffset: 0; }
+  to   { stroke-dashoffset: -100; }
+}
+@keyframes ym-pb-repeat-head {
+  from { offset-distance: 0%; }
+  to   { offset-distance: 100%; }
+}
+
+/* The numeral is always present and crossfades with the mode. The halo stays
+   underneath it while repeat-one is engaged, including on hover. */
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat .ym-pb-repeat-one {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform: scale(.55);
+  transition: opacity .28s ease,
+    transform .36s cubic-bezier(.34, 1.56, .64, 1);
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat[data-ym-repeat-one="true"] .ym-pb-repeat-one {
+  opacity: 1;
+  transform: scale(1);
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat[data-ym-repeat-one="true"] svg[data-ym-icon] {
+  color: #fff;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, .38));
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat[data-ym-repeat-one="true"]:hover svg[data-ym-icon] {
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, .38)) drop-shadow(0 0 5px rgba(255, 255, 255, .4));
+}
+
+/* The SVG numeral is hidden because YTM rebuilds the SVG when repeat changes.
+   The adjacent overlay owns the same numeral paths, survives that rebuild, and
+   can therefore crossfade like the fullscreen control. */
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) svg[data-ym-icon] .ym-pb-repeat-one {
+  display: none;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat {
+  position: relative;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-badge {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(.55);
+  transform-origin: 50% 50%;
+  transition: opacity .28s ease,
+    transform .36s cubic-bezier(.34, 1.56, .64, 1);
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-badge svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat[data-ym-repeat-one="true"] .ym-pb-repeat-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* YTM's engaged dot, under repeat-all and repeat-one alike. It is part of the
+   host outside the repeat SVG, so a repeat-mode rebuild cannot remove it. */
+html.ym-yt-custom-icons ytmusic-player-bar yt-icon-button.ym-pb-repeat::after,
+html.ym-yt-custom-icons ytmusic-player-bar tp-yt-paper-icon-button.ym-pb-repeat::after,
+html.ym-yt-custom-icons ytmusic-miniplayer button.ym-pb-repeat::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease;
+  z-index: 3;
+}
+html.ym-yt-custom-icons ytmusic-player-bar yt-icon-button.ym-pb-repeat[data-ym-repeat-on="true"]::after,
+html.ym-yt-custom-icons ytmusic-player-bar tp-yt-paper-icon-button.ym-pb-repeat[data-ym-repeat-on="true"]::after,
+html.ym-yt-custom-icons ytmusic-miniplayer button.ym-pb-repeat[data-ym-repeat-on="true"]::after {
+  opacity: 1;
+}
+
+/* Shuffle uses the same idea, but its state is the glow rather than a dot. */
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-shuffle[data-ym-shuffle-on="true"] svg[data-ym-icon] {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .6)) drop-shadow(0 0 7px rgba(255, 255, 255, .35));
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-shuffle[data-ym-shuffle-on="true"]:hover svg[data-ym-icon] {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .7)) drop-shadow(0 0 9px rgba(255, 255, 255, .42));
+}
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-shuffle[data-ym-shuffle-on="false"] svg[data-ym-icon],
+html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-shuffle[data-ym-shuffle-on="false"]:hover svg[data-ym-icon] {
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat.is-looping :is(.ym-pb-repeat-track, .ym-pb-repeat-head) {
+    animation: none;
+  }
+  html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) button.ym-pb-repeat .ym-pb-repeat-one,
+  html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) .ym-pb-repeat-badge,
+  html.ym-yt-custom-icons :is(ytmusic-player-bar, ytmusic-miniplayer) svg[data-ym-icon] {
+    transition: none;
+  }
 }
 
 /* The 2026 bar fills play/pause with a tonal circle — the only transport button
