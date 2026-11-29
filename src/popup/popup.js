@@ -380,6 +380,49 @@ function refreshDiagnostics() {
 // message to the page.
 let whatsNewState = "idle";
 
+// Same small Markdown subset as the in-page update card: **bold**, *italic*,
+// `code` and [label](https://url) links. DOM nodes only, never innerHTML.
+function appendRichText(parent, raw, depth) {
+  const text = typeof raw === "string" ? raw : "";
+  if (!text) return;
+  if ((depth || 0) > 3) {
+    parent.appendChild(document.createTextNode(text));
+    return;
+  }
+  const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*\n]+)\*/g;
+  let last = 0;
+  let match;
+  while ((match = re.exec(text))) {
+    if (match.index > last) {
+      parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+    }
+    if (match[1]) {
+      const link = document.createElement("a");
+      link.href = match[2];
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      appendRichText(link, match[1], (depth || 0) + 1);
+      parent.appendChild(link);
+    } else if (match[3]) {
+      const strong = document.createElement("strong");
+      appendRichText(strong, match[3], (depth || 0) + 1);
+      parent.appendChild(strong);
+    } else if (match[4]) {
+      const code = document.createElement("code");
+      code.textContent = match[4];
+      parent.appendChild(code);
+    } else if (match[5]) {
+      const em = document.createElement("em");
+      appendRichText(em, match[5], (depth || 0) + 1);
+      parent.appendChild(em);
+    }
+    last = re.lastIndex;
+  }
+  if (last < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+}
+
 function bulletList(label, entries) {
   const items = (entries || [])
     .map((e) => (typeof e === "string" ? e : (e && (e.text || e.title)) || ""))
@@ -392,7 +435,7 @@ function bulletList(label, entries) {
   list.className = "wn-list";
   items.forEach((text) => {
     const li = document.createElement("li");
-    li.textContent = text;
+    appendRichText(li, text);
     list.appendChild(li);
   });
   return [sub, list];

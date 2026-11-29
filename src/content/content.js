@@ -6063,6 +6063,65 @@
     } catch (_) {}
   }
 
+  /* ---- update-notice previews (diagnostics) -------------------------------
+     The two update cards are normally triggered by the update state in storage.
+     These controls open the same component with the bundled release notes and
+     no state writes, so either card can be inspected without waiting for a
+     release or pretending an update exists. */
+  function resetYtToggle(row, on) {
+    const input = row.querySelector('input[type="checkbox"]');
+    const out = row.querySelector("output");
+    if (input) input.checked = on;
+    if (out) out.textContent = on ? "On" : "Off";
+  }
+
+  function previewNextVersion(version) {
+    const parts = String(version || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+    return (parts[0] || 0) + "." + ((parts[1] || 0) + 1) + ".0";
+  }
+
+  async function previewUpdateNotice(mode, done) {
+    const reset = typeof done === "function" ? done : () => {};
+    const fail = () => {
+      reset();
+      toast("No release notes available to preview.");
+    };
+    try {
+      const changelog = await readBundledChangelog();
+      const version = runningVersion() || "";
+      const latest = newestRelease(changelog);
+      const release = mode === "updated" ? (findRelease(changelog, version) || latest) : latest;
+      if (!release) { fail(); return; }
+
+      let previewVersion = mode === "updated" ? (version || release.version) : release.version;
+      let previewRelease = release;
+      // "Updating soon" only makes sense for a version newer than the build in
+      // the tab. If the bundled changelog is older, preview the next minor so
+      // the heading, chip and footer all read like a real pending release.
+      if (mode !== "updated" && compareVersions(previewVersion, version) <= 0) {
+        previewVersion = previewNextVersion(version);
+        previewRelease = Object.assign({}, release, { version: previewVersion });
+      }
+
+      if (!showUpdateModal({
+        mode: mode === "updated" ? "updated" : "available",
+        version: previewVersion,
+        release: previewRelease,
+        onClose: reset,
+      })) reset();
+    } catch (_) {
+      fail();
+    }
+  }
+
+  function previewNoticeRow(key, label, mode) {
+    const row = ytToggleRow(key, label, false, (on) => {
+      if (!on) return;
+      previewUpdateNotice(mode, () => resetYtToggle(row, false));
+    });
+    return row;
+  }
+
   /* ---- changelogs ---------------------------------------------------------
      The notes the extension already ships: changelog.json, the same file the
      website and the update notice read. Bundled first so it works offline, the
@@ -6082,6 +6141,18 @@
       class: "ym-mk-lead",
       text: "What changed in each version, taken from the release notes themselves. The version you are running may not be the newest one here.",
     }));
+
+    const previews = ytPanel("Preview update notices", null, "ym-mk-clpreview");
+    previews.appendChild(h("p", {
+      class: "ym-mk-clpreview-note",
+      text: "Open the post-update and update-available cards without waiting for a release. Each switch resets when its card closes.",
+    }));
+    const formatNote = h("p", { class: "ym-mk-clpreview-note ym-mk-clpreview-format" });
+    appendUpdateText(formatNote, "Release items support **bold**, *italic*, `code` and [links](https://discord.gg/wsZxTSnaMa).");
+    previews.appendChild(formatNote);
+    previews.appendChild(previewNoticeRow("ytPreviewUpdated", "Updated notice", "updated"));
+    previews.appendChild(previewNoticeRow("ytPreviewAvailable", "Updating soon notice", "available"));
+    wrap.appendChild(previews);
 
     const list = h("div", { class: "ym-mk-clist" });
     wrap.appendChild(list);
@@ -6112,7 +6183,11 @@
           .filter((line) => typeof line === "string" && line.trim());
         if (items.length) {
           const ul = h("ul", { class: "ym-mk-clitems" });
-          for (const line of items) ul.appendChild(h("li", { text: line }));
+          for (const line of items) {
+            const li = h("li");
+            appendUpdateText(li, line);
+            ul.appendChild(li);
+          }
           card.appendChild(ul);
         }
         list.appendChild(card);
@@ -7002,13 +7077,66 @@
     }
   }
 
+  /* Release notes use a deliberately small Markdown subset: **bold**,
+     *italic*, `code` and [label](https://url) links. It is parsed into DOM
+     nodes rather than HTML, so a release note still cannot inject markup into
+     YouTube Music. The same helper paints the modal and the Changelogs page. */
+  function appendUpdateText(parent, raw, depth) {
+    const text = typeof raw === "string" ? raw : "";
+    if (!text) return;
+    if ((depth || 0) > 3) {
+      parent.appendChild(document.createTextNode(text));
+      return;
+    }
+    const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*\n]+)\*/g;
+    let last = 0;
+    let match;
+    while ((match = re.exec(text))) {
+      if (match.index > last) {
+        parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+      }
+      if (match[1]) {
+        const link = h("a", {
+          href: match[2],
+          target: "_blank",
+          rel: "noopener noreferrer",
+        });
+        appendUpdateText(link, match[1], (depth || 0) + 1);
+        parent.appendChild(link);
+      } else if (match[3]) {
+        const strong = h("strong");
+        appendUpdateText(strong, match[3], (depth || 0) + 1);
+        parent.appendChild(strong);
+      } else if (match[4]) {
+        parent.appendChild(h("code", { text: match[4] }));
+      } else if (match[5]) {
+        const em = h("em");
+        appendUpdateText(em, match[5], (depth || 0) + 1);
+        parent.appendChild(em);
+      }
+      last = re.lastIndex;
+    }
+    if (last < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(last)));
+    }
+  }
+
+  function updateReleaseDate(value) {
+    if (typeof value !== "string" || !value) return "";
+    const date = new Date(value + "T00:00:00");
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  }
+
   let updateModalOpen = false;
   function showUpdateModal(opts) {
-    if (updateModalOpen) return;
+    if (updateModalOpen) return false;
     const release = opts.release || {};
     const version = opts.version || release.version || "";
     const isUpdated = opts.mode === "updated";
     const dismiss = typeof opts.onDismiss === "function" ? opts.onDismiss : null;
+    const onClose = typeof opts.onClose === "function" ? opts.onClose : null;
+    let closed = false;
 
     let overlay = null;
     const previousFocus = document.activeElement;
@@ -7035,6 +7163,8 @@
       }
     };
     const close = () => {
+      if (closed) return;
+      closed = true;
       document.removeEventListener("keydown", onKey);
       if (overlay && overlay.isConnected) {
         const cardEl = overlay.querySelector(".ym-upd-card");
@@ -7048,66 +7178,83 @@
       if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") {
         try { previousFocus.focus({ preventScroll: true }); } catch (_) {}
       }
+      if (onClose) onClose();
     };
     const dismissAndClose = () => {
       close();
       if (dismiss) Promise.resolve(dismiss()).catch(() => {});
     };
 
-    // The mark, small and inline. The blurred logo that used
-    // to fill the card made the notice read as its own product; a 30px tile in
-    // the header is the same chip the top-bar banner uses.
-    const mark = h("div", { class: "ym-upd-mark", "aria-hidden": "true" });
-    try {
-      const logoSrc = chrome.runtime.getURL("assets/manifest-logo.webp");
-      const preload = new Image();
-      preload.onload = () => { mark.style.backgroundImage = 'url("' + logoSrc + '")'; };
-      preload.onerror = () => {
-        alDebug("update check: manifest logo failed to load from " + logoSrc);
-      };
-      preload.src = logoSrc;
-    } catch (err) {
-      alDebug("update check: logo preload threw " + ((err && err.message) || err));
-    }
-
     const body = h("div", { class: "ym-upd-body" });
-    // Title and date share one meta stack above the notes, so the first thing
-    // read is what the release IS, not a pair of loose paragraphs.
-    if (release.title || release.date) {
-      body.appendChild(h("div", { class: "ym-upd-meta" },
-        release.title ? h("p", { class: "ym-upd-sub", text: release.title }) : null,
-        release.date ? h("p", { class: "ym-upd-date", text: release.date }) : null
+    const sections = [["New", release.features], ["Fixed", release.fixes]]
+      .map((entry) => ({
+        title: entry[0],
+        items: Array.isArray(entry[1])
+          ? entry[1].filter((item) => typeof item === "string" && item.trim())
+          : [],
+      }))
+      .filter((section) => section.items.length);
+
+    const aside = h("aside", { class: "ym-upd-aside" });
+    if (version) {
+      aside.appendChild(h("div", { class: "ym-upd-vmeta" },
+        h("span", { class: "ym-upd-vlabel", text: isUpdated ? "Installed version" : "Available version" }),
+        h("strong", { class: "ym-upd-ver", text: "v" + version }),
+        release.date ? h("span", { class: "ym-upd-date", text: updateReleaseDate(release.date) }) : null
       ));
     }
-    const sections = [["New", release.features], ["Fixed", release.fixes]];
-    for (const entry of sections) {
-      const items = entry[1];
-      if (!Array.isArray(items) || !items.length) continue;
-      const ul = h("ul", { class: "ym-upd-list" });
-      for (const item of items) {
-        if (typeof item !== "string" || !item) continue;
-        ul.appendChild(h("li", { text: item }));
-      }
-      // One card per section, like the panel's settings blocks: heading row,
-      // then hairline-separated rows rather than a bullet list on the card.
-      body.appendChild(h("div", { class: "ym-upd-block" },
-        h("p", { class: "ym-upd-sect", text: entry[0] }), ul));
-    }
+    const links = h("div", { class: "ym-upd-links" });
+    links.appendChild(h("a", {
+      class: "ym-upd-link ym-upd-discord",
+      href: REPORT_DISCORD_URL,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: "Join the Aurora Lyrics Discord",
+    }, svgIcon(MK_DISCORD_PATH), h("span", { text: "Join the Discord" })));
+    links.appendChild(h("a", {
+      class: "ym-upd-link",
+      href: UPDATE_REPO_URL,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: isUpdated ? "Read the release notes on GitHub" : "View this release on GitHub",
+    }, svgIcon(ICON_GITHUB), h("span", { text: isUpdated ? "Release notes on GitHub" : "View on GitHub" })));
+    aside.appendChild(links);
+
     if (!isUpdated) {
-      body.appendChild(h("p", { class: "ym-upd-hint", text:
+      aside.appendChild(h("p", { class: "ym-upd-hint", text:
         "Chrome installs updates on its own, usually within a few hours. " +
         "There's nothing to install yourself." }));
     }
+    body.appendChild(aside);
 
-    const foot = h("div", { class: "ym-upd-foot" });
-    if (!isUpdated) {
-      foot.appendChild(h("a", { class: "ym-upd-btn", href: UPDATE_REPO_URL,
-        target: "_blank", rel: "noopener noreferrer", text: "View on GitHub" }));
+    const notes = h("div", { class: "ym-upd-notes" });
+    if (sections.length) {
+      for (const section of sections) {
+        const ul = h("ul", { class: "ym-upd-list" });
+        for (const item of section.items) {
+          const li = h("li");
+          appendUpdateText(li, item);
+          ul.appendChild(li);
+        }
+        notes.appendChild(h("section", { class: "ym-upd-block" },
+          h("div", { class: "ym-upd-blockhead" },
+            h("p", { class: "ym-upd-sect", text: section.title })
+          ), ul));
+      }
+    } else {
+      notes.appendChild(h("p", { class: "ym-upd-empty", text: "No release notes for this version yet." }));
     }
+    body.appendChild(notes);
+
     const ok = h("button", { class: "ym-upd-btn primary", type: "button",
       text: isUpdated ? "Got it" : "OK" });
     ok.addEventListener("click", dismissAndClose);
-    foot.appendChild(ok);
+    const foot = h("div", { class: "ym-upd-foot" },
+      h("p", { class: "ym-upd-foot-note", text: isUpdated
+        ? "Thanks for using Aurora Lyrics."
+        : "You can keep listening while Chrome updates." }),
+      ok
+    );
 
     const x = h("button", { class: "ym-upd-close", type: "button", title: "Close", "aria-label": "Close" });
     x.appendChild(svgIcon(ICON_CLOSE));
@@ -7115,12 +7262,12 @@
 
     const heading = h("div", { class: "ym-upd-heading" },
       h("h2", { class: "ym-upd-title", text: isUpdated ? "Aurora Lyrics updated" : "Updating soon" }),
-      version ? h("span", { class: "ym-upd-ver", text: "v" + version }) : null
+      release.title ? h("p", { class: "ym-upd-sub", text: release.title }) : null
     );
     ensurePanelFont();
-    const card = h("div", { class: "ym-upd-card", role: "dialog", "aria-modal": "true",
+    const card = h("div", { class: "ym-upd-card " + (isUpdated ? "is-updated" : "is-available"), role: "dialog", "aria-modal": "true",
       "aria-label": isUpdated ? "Aurora Lyrics updated" : "A newer version of Aurora Lyrics is on the way" },
-      h("div", { class: "ym-upd-head" }, mark, heading, x),
+      h("div", { class: "ym-upd-head" }, heading, x),
       body,
       foot
     );
@@ -7133,6 +7280,7 @@
     updateModalOpen = true;
     document.addEventListener("keydown", onKey);
     ok.focus();
+    return true;
   }
 
   async function runUpdateCheck() {

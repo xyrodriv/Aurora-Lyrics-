@@ -733,8 +733,9 @@
 }
 
 /* ---- update notice (what's new / update available) ----
-   YouTube Music stays visible behind a dimmed, blurred scrim. The logo is not
-   on the scrim — it fills the card, blurred, behind the card's own text. */
+   YouTube Music stays visible behind a dimmed, blurred scrim. The card is a
+   wide two-column surface: version and links on the left, release notes on the
+   right, with the header carrying the release title. */
 .ym-upd-overlay {
   position: fixed;
   inset: 0;
@@ -751,13 +752,13 @@
 .ym-upd-card {
   position: relative;
   z-index: 1;
-  width: 460px;
+  width: 760px;
   max-width: calc(100vw - 48px);
   max-height: calc(100vh - 64px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 22px;
   /* Opaque graphite on a hairline, like the panel: the glass
      card was the last surface still reading as the pre-redesign UI. */
   border: 0;
@@ -769,35 +770,44 @@
   font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   animation: ym-upd-pop-in .26s cubic-bezier(.22,.61,.36,1);
 }
-/* The mark: a 30px tile in the header, the same chip the top-bar banner uses.
-   No blurred wash behind the card: on the panel's graphite the
-   notice should read as one of the panel's own surfaces, not a separate ad. */
-.ym-upd-mark {
-  width: 30px; height: 30px;
-  flex: 0 0 auto;
-  border-radius: 8px;
-  background-size: cover;
-  background-position: center;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
-}
 .ym-upd-head {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 20px 22px 16px;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px 26px 18px;
   border-bottom: 1px solid rgba(255,255,255,.06);
 }
-.ym-upd-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.ym-upd-title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; color: #fff; }
+.ym-upd-heading {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.ym-upd-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  color: #fff;
+}
+.ym-upd-sub {
+  margin: 2px 0 0;
+  max-width: 560px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: rgba(255,255,255,.58);
+}
 .ym-upd-ver {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(224,16,64,.16);
-  color: rgba(255,255,255,.82);
+  font-size: 29px;
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  color: #fff;
   white-space: nowrap;
 }
 .ym-upd-close {
@@ -820,58 +830,159 @@
 .ym-upd-close svg { fill: currentColor; }
 .ym-upd-body {
   flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  overflow: hidden;
+}
+.ym-upd-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 20px 22px;
+  border-right: 1px solid rgba(255,255,255,.06);
+  overflow-y: auto;
+}
+.ym-upd-vmeta { display: flex; flex-direction: column; gap: 3px; }
+.ym-upd-vlabel {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,.38);
+}
+.ym-upd-date { margin: 0; font-size: 12px; color: rgba(255,255,255,.4); }
+.ym-upd-links { display: flex; flex-direction: column; gap: 8px; }
+.ym-upd-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.045);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  color: rgba(255,255,255,.76);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.ym-upd-link svg { width: 15px; height: 15px; flex: 0 0 auto; fill: currentColor; }
+.ym-upd-link:hover {
+  background: rgba(255,255,255,.085);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.14);
+  color: #fff;
+}
+.ym-upd-link:focus-visible { outline: 2px solid rgba(224,16,64,.55); outline-offset: 2px; }
+.ym-upd-discord {
+  background: rgba(88,101,242,.14);
+  box-shadow: inset 0 0 0 1px rgba(88,101,242,.3);
+  color: rgba(255,255,255,.86);
+}
+.ym-upd-discord:hover {
+  background: rgba(88,101,242,.22);
+  box-shadow: inset 0 0 0 1px rgba(88,101,242,.45);
+}
+.ym-upd-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(255,255,255,.52);
+  background: rgba(255,255,255,.035);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 12px;
+}
+.ym-upd-notes {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px 22px 20px;
+  padding: 20px 24px 24px;
   overflow-y: auto;
 }
-.ym-upd-sub { margin: 0; font-size: 14px; font-weight: 600; color: #fff; }
-.ym-upd-date { margin: 0; font-size: 12px; color: rgba(255,255,255,.4); }
-.ym-upd-meta { display: flex; flex-direction: column; gap: 3px; }
 .ym-upd-block {
-  padding: 2px 14px 4px;
+  padding: 14px 16px 8px;
   border-radius: 14px;
   background: rgba(255,255,255,.028);
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
 }
-.ym-upd-sect { margin: 12px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em;
-  text-transform: uppercase; color: rgba(255,255,255,.42); }
+.ym-upd-block + .ym-upd-block { margin-top: 0; }
+.ym-upd-blockhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+.ym-upd-sect {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,.44);
+}
 .ym-upd-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .ym-upd-list li {
   position: relative;
-  padding: 9px 0 9px 16px;
-  font-size: 13.5px; line-height: 1.55; color: rgba(255,255,255,.78);
+  padding: 10px 0 10px 17px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: rgba(255,255,255,.78);
+  white-space: pre-line;
 }
 .ym-upd-list li + li { border-top: 1px solid rgba(255,255,255,.06); }
 .ym-upd-list li::before {
   content: "";
   position: absolute;
-  left: 1px; top: 16px;
+  left: 1px; top: 17px;
   width: 5px; height: 5px;
   border-radius: 50%;
   background: rgba(224,16,64,.7);
 }
-.ym-upd-hint {
+.ym-upd-list strong { color: #fff; font-weight: 700; }
+.ym-upd-list em { color: rgba(255,255,255,.9); }
+.ym-upd-list a {
+  color: #ff8aa5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.ym-upd-list a:hover { color: #ffb3c4; }
+.ym-upd-list code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255,255,255,.075);
+  color: rgba(255,255,255,.9);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .92em;
+}
+.ym-upd-empty {
   margin: 0;
+  padding: 22px 4px;
   font-size: 13px;
-  line-height: 1.55;
-  color: rgba(255,255,255,.6);
-  background: rgba(255,255,255,.04);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.07);
-  border: 0;
-  border-radius: 12px;
-  padding: 12px 14px;
+  color: rgba(255,255,255,.42);
 }
 .ym-upd-foot {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 16px 22px 20px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 26px 20px;
   border-top: 1px solid rgba(255,255,255,.06);
 }
+.ym-upd-foot-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(255,255,255,.36);
+}
+
 .ym-upd-btn {
   padding: 10px 18px;
   font-size: 13.5px;
@@ -898,6 +1009,30 @@
   box-shadow: none;
 }
 .ym-upd-btn.primary:hover { filter: brightness(1.1); }
+@media (max-width: 700px) {
+  .ym-upd-card {
+    width: calc(100vw - 28px);
+    max-height: calc(100vh - 28px);
+  }
+  .ym-upd-head { padding: 20px 20px 15px; }
+  .ym-upd-title { font-size: 21px; }
+  .ym-upd-body {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .ym-upd-aside {
+    gap: 14px;
+    padding: 16px 20px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(255,255,255,.06);
+    overflow: visible;
+  }
+  .ym-upd-links { flex-direction: row; flex-wrap: wrap; }
+  .ym-upd-link { flex: 1 1 150px; }
+  .ym-upd-notes { padding: 16px 20px 20px; overflow: visible; }
+  .ym-upd-foot { padding: 14px 20px 18px; }
+}
 @keyframes ym-upd-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ym-upd-pop-in {
   from { opacity: 0; transform: translateY(8px) scale(.97); }

@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "1.7.0",
+      "date": "2026-11-29",
+      "title": "Native Spicy Lyrics and new update cards.",
+      "features": [
+        "Added native Spicy Lyrics for higher performance.",
+        "New update notice cards with a wider layout, Discord and GitHub links, and richer notes."
+      ],
+      "fixes": []
+    },
+    {
       "version": "1.6.1",
       "date": "2026-11-19",
       "title": "Smoother fullscreen playback and a fixed TTML sync export.",

@@ -888,6 +888,16 @@ body.mk-detail-open .pages { height: 340px !important; }
   color: var(--text);
 }
 .wn-list li::marker { color: var(--red-soft); }
+.wn-list strong { color: var(--ink); font-weight: 700; }
+.wn-list em { color: var(--ink); }
+.wn-list a { color: var(--red-soft); text-decoration: underline; text-underline-offset: 2px; }
+.wn-list code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(255,255,255,.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .92em;
+}
 .wn-empty { margin: 0; font-size: 12px; color: var(--dim); }
 
 /* A catalogue row that is not installed yet: dim, but still switchable. */
