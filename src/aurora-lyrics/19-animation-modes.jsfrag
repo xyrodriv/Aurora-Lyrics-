@@ -985,6 +985,7 @@
       window.YTMod.player.refreshMedia();
     }
     refreshVideoOffsetControl();
+    syncPhoneTransportIcons();
     syncMvSyncNotice();
     adBreakSync();
     recordCommunitySyncView();

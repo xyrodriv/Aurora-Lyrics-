@@ -1069,9 +1069,7 @@
     /* ===== no-lyrics fullscreen composition ===============
        Nothing to read means nothing for the cover to sit beside: the lyrics
        column fades out, the composition centres, and the Search CTA appears.
-       Hits centres its whole block (header + dock) as one unit, because the
-       dock is inside .ym-sl-fs-hits; the side layouts centre the media pane
-       instead, since there the cover IS the composition. No backticks here: the
+       Hits centres its header; the side layouts centre the media pane. No backticks here: the
        sheet is a template literal. */
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics-shade {
       opacity: 0 !important;
@@ -1932,18 +1930,22 @@
        the left triangle grows into the slot it vacated. The SVG clips the
        departing triangle at its right edge; the button never moves. Prev uses
        the same local animation on a 180deg-rotated glyph, so it runs left. */
-    .ym-sl-fs-player-controls .ym-sl-fs-skip-icon { overflow: hidden; }
-    .ym-sl-fs-player-controls .ym-sl-fs-skip-new {
+    .ym-sl-fs-player-controls .ym-sl-fs-skip-icon,
+    .ym-sl-phone-transport-icon.ym-sl-fs-skip-icon { overflow: hidden; }
+    .ym-sl-fs-player-controls .ym-sl-fs-skip-new,
+    .ym-sl-phone-transport-icon .ym-sl-fs-skip-new {
       opacity: 0;
       transform-box: fill-box;
       transform-origin: left center;
     }
     .ym-sl-fs-player-controls .ym-sl-fs-player-next.is-skipping .ym-sl-fs-skip-shift,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-shift {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-shift,
+    .ym-sl-phone-transport.is-skipping .ym-sl-fs-skip-shift {
       animation: ym-sl-fs-skip-shift .34s cubic-bezier(.22,.61,.36,1) both;
     }
     .ym-sl-fs-player-controls .ym-sl-fs-player-next.is-skipping .ym-sl-fs-skip-new,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-new {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-new,
+    .ym-sl-phone-transport.is-skipping .ym-sl-fs-skip-new {
       animation: ym-sl-fs-skip-new .24s cubic-bezier(.22,.61,.36,1) .12s both;
     }
     @keyframes ym-sl-fs-skip-shift {
@@ -1953,6 +1955,29 @@
     @keyframes ym-sl-fs-skip-new {
       from { opacity: 0; transform: scaleX(.2); }
       to   { opacity: 1; transform: scaleX(1); }
+    }
+    .ym-yt-custom-icons button.ym-sl-phone-transport { position: relative; }
+    .ym-yt-custom-icons .ym-sl-phone-transport > yt-icon { visibility: hidden; }
+    .ym-sl-phone-transport-icon { display: none; }
+    .ym-yt-custom-icons .ym-sl-phone-transport > .ym-sl-phone-transport-icon {
+      display: block;
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+    }
+    .ym-yt-custom-icons .ym-sl-phone-transport > .ym-sl-fs-skip-icon { width: 24px; }
+    .ym-sl-phone-transport-prev { transform: rotate(180deg); }
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle > .ym-sl-phone-transport-icon {
+      width: 24px;
+      height: 24px;
+      overflow: visible;
+      transition: filter .25s ease, color .25s ease;
+    }
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle.is-looping > .ym-sl-phone-transport-icon {
+      transform: translateZ(0);
     }
     /* Shuffle / repeat are redrawn as thick strokes, so they need a little more
        room than the old solid 22px glyphs to carry the same weight beside the
@@ -1981,43 +2006,42 @@
     .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping > svg {
       color: #fff;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-track {
+    .ym-sl-fs-repeat-track {
       opacity: 0;
       stroke-dasharray: 32.15 17.85;
       stroke-dashoffset: 0;
       transition: opacity .06s linear;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-rail {
+    .ym-sl-fs-repeat-rail {
       transition: opacity .06s linear;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-head {
+    .ym-sl-fs-repeat-head {
       opacity: 0;
       transform-box: fill-box;
       offset-distance: 0%;
       transition: opacity .06s linear;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-head-top {
+    .ym-sl-fs-repeat-head-top {
       offset-path: path("M20.2 5A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2Z");
       offset-anchor: 100% 50%;
       offset-rotate: auto;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-head-bottom {
+    .ym-sl-fs-repeat-head-bottom {
       offset-path: path("M3.8 19A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8Z");
       offset-anchor: 0% 50%;
       offset-rotate: auto -180deg;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-rail {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping .ym-sl-fs-repeat-rail {
       opacity: 0;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping :is(.ym-sl-fs-repeat-track, .ym-sl-fs-repeat-head) {
       opacity: 1;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping .ym-sl-fs-repeat-track {
       animation: ym-sl-fs-repeat-track .62s cubic-bezier(.65, 0, .35, 1) both;
       will-change: stroke-dashoffset;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping .ym-sl-fs-repeat-head {
       animation: ym-sl-fs-repeat-head .62s cubic-bezier(.65, 0, .35, 1) both;
       will-change: offset-distance;
     }
@@ -2031,7 +2055,7 @@
     }
     /* The numeral is always present and crossfades with the repeat mode, so
        entering and leaving repeat-one never swaps the icon. */
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-one {
+    .ym-sl-fs-repeat-one {
       opacity: 0;
       transform-box: fill-box;
       transform-origin: 50% 50%;
@@ -2039,12 +2063,14 @@
       transition: opacity .28s ease,
         transform .36s cubic-bezier(.34, 1.56, .64, 1);
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] .ym-sl-fs-repeat-one {
+    .ym-sl-fs-player-repeat[data-repeat-one="true"] .ym-sl-fs-repeat-one,
+    ytmusic-player-controls[repeat-mode="ONE"] .repeat > .ym-sl-phone-transport-toggle .ym-sl-fs-repeat-one {
       opacity: 1;
       transform: scale(1);
     }
     /* Repeat-one keeps a quiet halo after the loop lands. */
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] > svg {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] > svg,
+    ytmusic-player-controls[repeat-mode="ONE"] .repeat > .ym-sl-phone-transport-toggle > .ym-sl-phone-transport-icon {
       color: #fff;
       filter: drop-shadow(0 0 4px rgba(255, 255, 255, .38));
     }
@@ -2067,14 +2093,16 @@
     }
     /* Shuffle keeps the simple, readable idea: the engaged dot fades in and
        the icon gives one soft glow pulse. No spinning picture. */
-    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active > svg {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active > svg,
+    ytmusic-player-controls[shuffle-on] .shuffle > .ym-sl-phone-transport-toggle > .ym-sl-phone-transport-icon {
       color: #fff;
       filter: drop-shadow(0 0 3px rgba(255, 255, 255, .32));
     }
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active:hover > svg {
       filter: drop-shadow(0 0 5px rgba(255, 255, 255, .4));
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg,
+    .ym-sl-phone-transport-toggle.is-glowing > .ym-sl-phone-transport-icon {
       animation: ym-sl-fs-shuffle-glow .52s ease-in-out both;
     }
     @keyframes ym-sl-fs-shuffle-glow {
@@ -2107,7 +2135,8 @@
        glyph, so it needs no extra cue). The dot is always present but
        opacity-gated so it fades in/out instead of popping. */
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle::after,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat::after {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat::after,
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle::after {
       content: "";
       position: absolute;
       bottom: 2px;
@@ -2118,18 +2147,24 @@
       border-radius: 50%;
       background: #fff;
       opacity: 0;
+      pointer-events: none;
       transition: opacity .2s ease;
     }
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle::after { bottom: -5px; }
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active::after,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active::after {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active::after,
+    .ym-yt-custom-icons ytmusic-player-controls[shuffle-on] .shuffle > .ym-sl-phone-transport-toggle::after,
+    .ym-yt-custom-icons ytmusic-player-controls:is([repeat-mode="ALL"], [repeat-mode="ONE"]) .repeat > .ym-sl-phone-transport-toggle::after {
       opacity: 1;
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track,
-      .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head,
-      .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg {
+      :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping :is(.ym-sl-fs-repeat-track, .ym-sl-fs-repeat-head),
+      .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg,
+      .ym-sl-phone-transport-toggle.is-glowing > .ym-sl-phone-transport-icon {
         animation: none;
       }
+      .ym-yt-custom-icons .ym-sl-phone-transport-toggle::after,
+      .ym-sl-phone-transport-icon .ym-sl-fs-repeat-one { transition: none; }
     }
     /* Like / Dislike are OUR OWN buttons. Inactive = outline thumb; active =
        the GLYPH itself fills (CSS fills the path) — there is NO background pill
@@ -7160,6 +7195,7 @@
         /* One number drives both the card and the chrome's left inset, so the
            two can never drift apart. */
         --ym-sl-fs-portrait-art: clamp(96px, 14vh, 176px);
+        --ym-sl-fs-portrait-controls-inset: 24px;
       }
       /* Lyrics first: full width, and the pane STOPS above the bottom band so
          no line can be painted under the transport (the other half of the
@@ -7196,6 +7232,18 @@
           transparent 100%
         );
       }
+      /* The pane mask reaches both scroll edges when the panel fills its height. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-lyrics {
+        --ym-sl-fs-portrait-fade-top: clamp(56px, 9vh, 140px);
+        --ym-sl-fs-portrait-fade-bottom: clamp(72px, 10vh, 144px);
+        bottom: calc(var(--ym-sl-fs-portrait-controls-inset) + 16px + var(--ym-sl-fs-portrait-controls-height, clamp(150px, 16vh, 280px)));
+        padding-block: 0;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-lyrics #ym-sl-panel.SpicyRenderer .LyricsContent {
+        --ym-sl-lyrics-offset: 0px !important;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
       /* The artwork, demoted to a small square card. top:auto matters: the base
          pane is stretched top-to-bottom, and leaving that in place would keep
          a full-height flex box behind the card. */
@@ -7222,16 +7270,21 @@
          bottom as the card, so the two sit on one line. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
         top: auto;
-        bottom: 24px;
+        bottom: var(--ym-sl-fs-portrait-controls-inset);
         left: calc(48px + var(--ym-sl-fs-portrait-art));
         right: clamp(24px, 5vw, 72px);
         width: auto;
         height: auto;
       }
-      /* A full-band volume slider reads as a stray line at this width; cap it
-         and keep it with the transport. */
+      /* Keep the cover's heart out of the portrait transport stack. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls > .ym-sl-fs-art-like {
+        position: absolute;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls > .ym-sl-fs-title {
+        margin-bottom: 14px;
+      }
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-volume-group {
-        max-width: 320px;
+        max-width: none;
         align-self: flex-start;
       }
 
@@ -8044,11 +8097,8 @@
       pointer-events: none;
     }
 
-    /* Classic top chrome is replaced by the Hits header. The player-controls
-       layer is hidden too: the header owns the track details, while a dedicated
-       dock carries the transport, seek, volume and utility controls. */
+    /* The Hits header takes over the regular top chrome. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-controls,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-player-controls,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-title,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-nextup {
       display: none !important;
@@ -8089,6 +8139,7 @@
       align-items: flex-start;
       gap: clamp(16px, 2vw, 28px);
     }
+    .ym-sl-fs-hits-art-column { display: contents; }
     .ym-sl-fs-hits-artwrap {
       position: relative;
       flex: 0 0 auto;
@@ -8473,131 +8524,193 @@
       width: 16px;
       height: 16px;
     }
-    /* ---- Hits control dock (retired) -------------------------------------
-       The nodes stay in the tree for the live state sync, but cover-art Hits
-       hides the dock: no seek, transport or volume row. Playback is driven by
-       the keyboard, and the header carries only the track details. */
-    .ym-sl-fs-hits-dock {
-      display: none;
-      margin-top: 14px;
-      padding: 0;
-      box-sizing: border-box;
-      border: 0;
-      border-radius: 0;
-      background: none;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      color: #fff;
-      font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
-        "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
-        BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-      pointer-events: auto;
+    .ym-sl-fs-mode-hits {
+      --ym-sl-hits-corner-right: clamp(16px, 2vw, 34px);
+      --ym-sl-hits-corner-bottom: clamp(16px, 2.7vh, 34px);
+      --ym-sl-hits-pill-height: 48px;
+      --ym-sl-hits-pill-width: 120px;
     }
-    .ym-sl-fs-hits-seek {
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-search-cta {
+      right: calc(var(--ym-sl-hits-corner-right) + var(--ym-sl-hits-pill-width) + 10px);
+      bottom: var(--ym-sl-hits-corner-bottom);
+    }
+    .ym-sl-fs-hits-pill {
+      position: absolute;
+      right: var(--ym-sl-hits-corner-right);
+      bottom: var(--ym-sl-hits-corner-bottom);
+      z-index: 24;
+      display: none;
+      align-items: center;
+      width: var(--ym-sl-hits-pill-width);
+      height: var(--ym-sl-hits-pill-height);
+      box-sizing: border-box;
+      padding: 2px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 999px;
+      background: #151215;
+      color: #fff;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) .ym-sl-fs-hits-pill {
+      display: flex;
+    }
+    .ym-sl-fs-hits-pill button {
       display: flex;
       align-items: center;
-      gap: 9px;
-      width: 100%;
-      min-width: 0;
-    }
-    .ym-sl-fs-hits-time {
-      flex: 0 0 auto;
-      min-width: 32px;
-      color: rgba(255, 255, 255, .5);
-      font-family: inherit;
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: .02em;
-      user-select: none;
-    }
-    .ym-sl-fs-hits-time[data-time="total"] { text-align: right; }
-    .ym-sl-fs-hits-range {
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 3px;
-      margin: 0;
+      justify-content: center;
+      height: 100%;
+      padding: 0;
       border: 0;
       border-radius: 999px;
-      background: transparent;
-      outline: none;
-      appearance: none;
-      -webkit-appearance: none;
+      background: none;
+      color: inherit;
+      font: inherit;
       cursor: pointer;
+      transition: background-color .14s ease;
     }
-    .ym-sl-fs-hits-range:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, .5);
-      outline-offset: 4px;
+    .ym-sl-fs-hits-pill button:hover { background: rgba(255, 255, 255, .08); }
+    .ym-sl-fs-hits-pill button:active { background: rgba(255, 255, 255, .14); }
+    .ym-sl-fs-hits-pill .ym-sl-fs-hits-pill-play { flex: 0 0 42px; }
+    .ym-sl-fs-hits-pill-play svg { display: block; width: 17px; height: 17px; }
+    .ym-sl-fs-hits-pill .ym-sl-fs-hits-pill-expand {
+      flex: 1;
+      gap: 6px;
+      padding-right: 4px;
     }
-    /* The classic seek skin supplies the fill gradient; these make the thumb
-       visible without the hidden classic scrubber's hover class. */
-    .ym-sl-fs-hits-range::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 10px;
-      height: 10px;
-      margin-top: -3.5px;
-      border: 0;
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
-      opacity: .65;
+    .ym-sl-fs-hits-pill-time {
+      color: rgba(255, 255, 255, .75);
+      font-family: "SpicyLyrics", "Segoe UI", sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
-    .ym-sl-fs-hits-range::-moz-range-thumb {
-      width: 10px;
-      height: 10px;
-      border: 0;
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
-      opacity: .65;
+    .ym-sl-fs-hits-pill-expand svg {
+      width: 15px;
+      height: 15px;
+      transition: transform .22s cubic-bezier(.23, 1, .32, 1);
     }
-    .ym-sl-fs-hits-dock:hover .ym-sl-fs-hits-range::-webkit-slider-thumb { opacity: 1; }
-    .ym-sl-fs-hits-dock:hover .ym-sl-fs-hits-range::-moz-range-thumb { opacity: 1; }
-    .ym-sl-fs-hits-dock-row {
+    .ym-sl-fs-hits-pill-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+    /* The shared fullscreen layer becomes a compact player in Hits. The
+       layout stays put while the panel moves and fades around the pill. */
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls {
+      inset: auto var(--ym-sl-hits-corner-right)
+        calc(var(--ym-sl-hits-corner-bottom) + var(--ym-sl-hits-pill-height) + 10px) auto;
+      z-index: 23;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin-top: 8px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      width: min(420px, calc(100% - var(--ym-sl-hits-corner-right) * 2));
+      height: auto;
+      box-sizing: border-box;
+      padding: 13px clamp(12px, 2.2vw, 19px) 12px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 18px;
+      background: #191619;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, .28);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      translate: none;
+      transform-origin: calc(100% - 38px) calc(100% + 10px);
+      transform: translate(5px, 13px) scale(.91);
+      transition: none;
     }
-    .ym-sl-fs-hits-transport {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      flex: 0 0 auto;
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.has-opened-popout {
+      transition: transform .195s cubic-bezier(.36, 0, .55, 1),
+        opacity .165s cubic-bezier(.36, 0, .55, 1), visibility 0s .195s;
     }
-    .ym-sl-fs-hits-dock .ym-sl-fs-hits-btn.is-icon {
-      width: 34px;
-      min-height: 34px;
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.is-popout-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: none;
+      transition: transform .245s cubic-bezier(.23, 1, .32, 1),
+        opacity .17s ease-out, visibility 0s;
+    }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-play-chip,
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-scrubber,
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-volume-group {
+      pointer-events: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-scrubber {
+      order: 1;
+      position: static;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 22px auto;
+      gap: 1px 8px;
+      width: auto;
       padding: 0;
+      opacity: 1;
+      transform: none;
     }
-    .ym-sl-fs-hits-transport .ym-sl-fs-hits-btn svg,
-    .ym-sl-fs-hits-transport .ym-sl-fs-hits-btn .ym-sl-fs-hits-icon {
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-time {
+      color: rgba(255, 255, 255, .72);
+      font-size: 12px;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-play-chip {
+      order: 2;
+      position: static;
+      width: auto;
+      /* The seek timestamps add height above transport. Balance it against the volume rail. */
+      margin: -6px 0 6px;
+      padding: 0;
+      opacity: 1;
+      transform: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-transport {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(3, auto) minmax(0, 1fr);
+      gap: clamp(0px, 1.5vw, 13px);
+      width: 100%;
+    }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-repeat { justify-self: end; }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-like--edge,
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-dislike--edge { display: none; }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-volume-group {
+      order: 3;
+      display: flex;
+      align-self: stretch;
+      width: auto;
+      padding: 0;
+      margin: 0;
+      gap: 10px;
+      transform: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-volume-icon {
+      display: block;
       width: 17px;
       height: 17px;
+      color: rgba(255, 255, 255, .75);
     }
-    .ym-sl-fs-hits-volume-group {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      flex: 1 1 100px;
-      min-width: 82px;
-      max-width: 160px;
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls {
+      --ym-am-bar: 4px;
+      --ym-am-bar-hover: 6px;
     }
-    .ym-sl-fs-hits-volume-icon {
-      width: 16px;
-      height: 16px;
-      flex: 0 0 auto;
-      display: block;
-      color: rgba(255, 255, 255, .58);
-      fill: none;
-      stroke: currentColor;
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-player-seek {
+      width: 100%;
+      height: 22px;
     }
-    .ym-sl-fs-hits-volume-icon.is-muted { opacity: .45; }
-    .ym-sl-fs-hits-volume { max-width: 150px; }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-player-volume {
+      flex: 1;
+      height: 22px;
+    }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-volume:focus-visible::after {
+      content: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls :focus-visible,
+    .ym-sl-fs-hits-pill button:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .86);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.has-opened-popout,
+      .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.is-popout-open,
+      .ym-sl-fs-hits-pill button, .ym-sl-fs-hits-pill-expand svg {
+        transition: none;
+      }
+    }
     .ym-sl-fs-hits-btn {
       -webkit-appearance: none;
       appearance: none;
@@ -8732,6 +8845,7 @@
     .ym-sl-fs-hits-top-utils:focus-within {
       opacity: 1;
     }
+    .ym-sl-fs-hits-top-utils > .ym-sl-fs-hits-portrait-control { display: none; }
     /* Keep the cluster compact once the header column starts to reach it. */
     @media (max-width: 1400px) {
       .ym-sl-fs-hits-top-utils .ym-sl-fs-hits-layout .ym-sl-fs-hits-btn-label {
@@ -8743,14 +8857,34 @@
         justify-content: center;
       }
     }
+    /* Portrait Hits controls sit directly below the cover. */
+    @media (max-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-art-column {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils {
+        position: static;
+        margin-top: 6px;
+      }
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils > .ym-sl-fs-hits-btn {
+        display: inline-flex;
+        width: 34px;
+        min-height: 38px;
+        padding: 0;
+      }
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils .ym-sl-fs-hits-btn-label,
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-actions > .ym-sl-fs-hits-options {
+        display: none;
+      }
+    }
     /* ---- lyrics column --------------------------------------------------- */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics {
       left: 50% !important;
       top: calc(var(--ym-sl-fs-hits-head-h, 360px) + clamp(16px, 2.6vh, 28px)) !important;
-      /* No reserved bottom band: the dock lives in the header flow (or the
-         left column for MV), so the column runs all the way to the screen
-         edge and only the top mask fades. The old 52px inset + 48px padding
-         stacked into ~100px of dead air that read as clipped lyrics. */
+      /* The playback pill floats over the corner while the lyrics run to the bottom edge. */
       bottom: 0 !important;
       /* The base pane is height:100%; with top+bottom set, that height would
          beat the insets and stop the column ending cleanly at the bottom. */
@@ -8934,8 +9068,6 @@
       .ym-sl-fs-hits-actions { margin-top: 12px; gap: 6px; }
       .ym-sl-fs-hits-btn { min-height: 34px; padding: 0 11px; font-size: 12px; }
       .ym-sl-fs-hits-btn.is-icon { width: 34px; padding: 0; }
-      .ym-sl-fs-hits-dock { margin-top: 12px; }
-      .ym-sl-fs-hits-dock .ym-sl-fs-hits-btn.is-icon { width: 32px; min-height: 32px; }
     }
     @media (max-height: 760px) {
       .ym-sl-fs-hits-inner { padding-top: 20px; }
@@ -8943,7 +9075,6 @@
       .ym-sl-fs-hits-title { font-size: clamp(26px, 3vw, 38px); }
       .ym-sl-fs-hits-credits { margin-top: 8px; }
       .ym-sl-fs-hits-actions { margin-top: 10px; }
-      .ym-sl-fs-hits-dock { margin-top: 12px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .ym-sl-fs-hits-btn,
@@ -10195,6 +10326,11 @@
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle {
       display: block;
+    }
+    @media (max-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-overlay :is(.ym-sl-fs-media, .ym-sl-fs-hits-artwrap) > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle:disabled {
+        display: none;
+      }
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
       left: auto;

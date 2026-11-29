@@ -3427,6 +3427,7 @@
   var scrollLeadMs = 0;
   var lyricsSize = 1;
   var fadeClassOn = false;
+  var portraitFullscreen = false;
   var lastFrame = performance.now();
   var lastActiveIndex = -2;
   var lastScrollTargetIndex = -2;
@@ -3520,6 +3521,11 @@
         document.body.classList.toggle("poc-fade-previous-lines", nextFade);
       }
     }
+    if (typeof data.portraitFullscreen === "boolean" && data.portraitFullscreen !== portraitFullscreen) {
+      portraitFullscreen = data.portraitFullscreen;
+      document.body.classList.toggle("poc-portrait-fullscreen", portraitFullscreen);
+      instantFollow = true;
+    }
     if (typeof data.scrollLeadEnabled === "boolean" && data.scrollLeadEnabled !== scrollLeadEnabled) {
       scrollLeadEnabled = data.scrollLeadEnabled;
       targetConfigChanged = true;
@@ -3563,11 +3569,13 @@
     if (!scroller) return 0;
     const lineRect = line.getBoundingClientRect();
     const scrollRect = scroller.getBoundingClientRect();
+    const height = scroller.clientHeight;
+    const lift = portraitFullscreen ? Math.min(64, height * 0.08) : Math.min(ACTIVE_LINE_LIFT_MAX_PX, height * ACTIVE_LINE_LIFT);
     return Math.min(
       smoothMax,
       Math.max(
         0,
-        scroller.scrollTop + (lineRect.top - scrollRect.top) + smoothFraction - (scroller.clientHeight - lineRect.height) / 2 + Math.min(ACTIVE_LINE_LIFT_MAX_PX, scroller.clientHeight * ACTIVE_LINE_LIFT)
+        scroller.scrollTop + (lineRect.top - scrollRect.top) + smoothFraction - (height - lineRect.height) / 2 + lift
       )
     );
   }

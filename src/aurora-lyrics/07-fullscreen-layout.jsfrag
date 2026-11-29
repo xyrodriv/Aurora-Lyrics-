@@ -1,3 +1,10 @@
+  const fsPortraitViewport = window.matchMedia("(max-aspect-ratio: 1 / 1)");
+
+  function fsUsesPortraitCoverLayout() {
+    return fsActive && fsPortraitViewport.matches && fsLayoutMode === "side" &&
+      !fsSavedVideo && !fsStage;
+  }
+
   function findPlayerVideo() {
     // NEVER fall back to a document-wide `document.querySelector("video")`.
     // While fullscreen is open, YTM's video has been reparented into
@@ -669,6 +676,7 @@
   }
 
   function animateFsChromeFlip(start) {
+    const animations = [];
     for (const { el, rect } of start) {
       if (!el.isConnected) continue;
       const end = el.getBoundingClientRect();
@@ -680,15 +688,16 @@
       const dy = rect.top - end.top;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
       try {
-        el.animate(
+        animations.push(el.animate(
           [
             { translate: dx + "px " + dy + "px", opacity: .25 },
             { translate: "0px 0px", opacity: 1 },
           ],
           { duration: 520, easing: "cubic-bezier(.22, .61, .36, 1)" }
-        );
+        ));
       } catch (_) {}
     }
+    return animations;
   }
 
   function applyFullscreenLayout(mode, persist) {
@@ -822,6 +831,7 @@
     // The column's left/width are CSS-transitioned (no frost re-measure needed).
     fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
+    if (wasHits !== (fsLayoutMode === "hits")) setFsHitsPopoutOpen(false);
     refreshFullscreenPlayerState();
     placeFsArtUi();
     if (lyricsFlipStart && fsLyricsHost) {
@@ -875,9 +885,6 @@
     // Runs AFTER the chrome re-homing, so the measured end rect is the one the
     // switch actually settles on.
     if (chromeFlipStart) animateFsChromeFlip(chromeFlipStart);
-    // The Hits dock stays in the cover-art header flow; music videos never use
-    // this composition, so there is no bottom-left placement any more.
-    placeFsHitsDock();
     if (fsLayoutSelect) {
       // Now a button rather than a <select>, so the mode rides on the dataset
       // instead of .value, and the tooltip is refreshed so the announced
@@ -1017,15 +1024,13 @@
     return svg;
   }
 
-  /* ---- stage layout -------------------------------------------------------
-     The cover stops being a card: it runs the full height of the overlay on its
-     side and feathers into the Kawarp backdrop, the way Spicy's canvas stage
-     does. COVER ART ONLY — a music video owns its own layout and its own side,
-     so every CSS rule for this is gated on :not(.ym-sl-fs-has-video) and the
-     class is simply ignored while a video is attached. */
+  /* Stage feathers the media into the backdrop in landscape fullscreen. */
   const FS_STAGE_KEY = "aurora.fs.stage";
   let fsStage = false;
-  let fsStageBtn = null;
+  let fsStagePreferred = false;
+  let fsStageAnimTimer = 0;
+  let restoreFsStageMedia = null;
+  let fsStageChromeAnimations = [];
 
   function readStoredFsStage() {
     try {
@@ -1045,22 +1050,28 @@
      measured identical in and out of stage), so nothing else is touched. */
   const FS_STAGE_ANIM_MS = 520;
 
-  function applyFsStage(on, persist) {
-    const next = !!on;
-    const animate = next !== fsStage && !!fsOverlay && fsLayoutApplied &&
-      !!fsMediaHost &&
-      !(window.matchMedia &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function stopFsStageAnimation() {
+    restoreFsStageMedia?.();
+    for (const animation of fsStageChromeAnimations) animation.cancel();
+    fsStageChromeAnimations = [];
+    if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
+    fsStageAnimTimer = 0;
+    fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
+  }
+
+  function applyFsStage(animateChange = false) {
+    const available = !fsPortraitViewport.matches;
+    const next = available && fsStagePreferred;
+    const animate = animateChange && next !== fsStage && fsOverlay &&
+      fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
     const chromeStart = animate ? captureFsChromeFlip() : null;
+    stopFsStageAnimation();
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
-    if (persist) {
-      try {
-        localStorage.setItem(FS_STAGE_KEY, fsStage ? "1" : "0");
-      } catch (_) {}
-    }
+    const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
+      fsStageBtn.disabled = !available;
       fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
       fsStageBtn.classList.toggle("is-on", fsStage);
     }
@@ -1068,17 +1079,23 @@
     // The pane's corner radius is the one piece CSS can animate on its own; it
     // lives on the <video>, so arm it for the length of the switch.
     fsOverlay.classList.add("ym-sl-fs-stage-anim");
-    if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = window.setTimeout(() => {
       fsStageAnimTimer = 0;
+      fsStageChromeAnimations = [];
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-stage-anim");
     }, FS_STAGE_ANIM_MS + 100);
     void fsOverlay.offsetWidth;
     animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    if (chromeStart) animateFsChromeFlip(chromeStart);
+    if (chromeStart) fsStageChromeAnimations = animateFsChromeFlip(chromeStart);
   }
 
-  let fsStageAnimTimer = 0;
+  function syncFsStageViewport() {
+    applyFsStage();
+    if (fsLayoutMode !== "side") return;
+    syncFsChromeStructure();
+    spicyLiveSyncSettings();
+    recentreActiveLine();
+  }
 
   const FS_MEDIA_ANIM_PROPS = [
     "left", "top", "right", "bottom", "width", "height", "max-height",
@@ -1140,6 +1157,8 @@
       anim = null;
     }
     const restore = () => {
+      if (restoreFsStageMedia !== restore) return;
+      restoreFsStageMedia = null;
       if (anim) { try { anim.cancel(); } catch (_) {} }
       for (const prop of FS_MEDIA_ANIM_PROPS) {
         const pair = saved[prop];
@@ -1147,6 +1166,7 @@
         else el.style.removeProperty(prop);
       }
     };
+    restoreFsStageMedia = restore;
     if (anim) anim.finished.then(restore, restore);
     else restore();
   }
@@ -1266,19 +1286,19 @@
     const stageBtn = h("button", {
       type: "button",
       class: "ym-sl-fs-art-swap ym-sl-fs-stage-toggle",
-      "aria-pressed": fsStage ? "true" : "false",
       title: "Stage layout",
       "aria-label": "Stage layout",
     }, fsStageIcon());
-    fsStageBtn = stageBtn;
     stageBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      const turningOn = !fsStage;
-      applyFsStage(turningOn, true);
+      if (fsPortraitViewport.matches) return;
+      fsStagePreferred = !fsStagePreferred;
+      try { localStorage.setItem(FS_STAGE_KEY, fsStagePreferred ? "1" : "0"); } catch (_) {}
+      applyFsStage(true);
       // Stage is a side-layout composition; from Hits it has to leave the
       // header behind or the toggle would flip state with nothing on screen.
-      if (turningOn && fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
+      if (fsStage && fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
         applyFullscreenLayout("side", true);
       }
     });
@@ -1289,7 +1309,8 @@
     placeFsArtUi();
     applyFsRatingToButtons(getCurrentFsVideoId());
     // Restore the saved choice before the first paint.
-    applyFsStage(readStoredFsStage(), false);
+    fsStagePreferred = readStoredFsStage();
+    applyFsStage();
   }
 
   // The shade changes sides on its OWN clock, after it has faded out. Flipping
@@ -1437,17 +1458,28 @@
     }
     const actual = fsVolumeActualFromUi(v);
     fsPlayerVolumeActual = actual;
+    if (fsLayoutMode === "hits") {
+      const player = window.YTMod?.player;
+      if (player?.getVolume?.()?.muted) player.setMuted?.(false);
+      if (!findPlayerVolumeRange()) {
+        player?.setVolume?.(actual / 100);
+        return;
+      }
+    }
     setPlayerVolume(actual);
   }
 
   function syncFullscreenVolumeControl() {
     if (!fsPlayerVolumeRange) return;
     const source = findPlayerVolumeRange();
-    if (!source) return;
-    const sourceValue = Number(source.value);
-    const sourceMax = Number(source.max);
-    if (!Number.isFinite(sourceValue) || !Number.isFinite(sourceMax) || sourceMax <= 0) return;
-    const actual = clamp((sourceValue / sourceMax) * 100, 0, 100);
+    const max = Number(source?.max);
+    let percent = max > 0 ? (Number(source.value) / max) * 100 : NaN;
+    if (!Number.isFinite(percent) && fsLayoutMode === "hits") {
+      const info = window.YTMod?.player?.getVolume?.();
+      percent = info?.slider ?? (info?.media ?? NaN) * 100;
+    }
+    if (!Number.isFinite(percent)) return;
+    const actual = clamp(percent, 0, 100);
     if (actual === fsPlayerVolumeActual) return;
     // The track is a <div> (no .value). Skip while the user is driving it so the
     // 500ms refresh loop doesn't fight an in-progress drag/focus.
@@ -1485,7 +1517,7 @@
     if (label && label.textContent !== text) label.textContent = text;
   }
 
-  function syncFullscreenSeekControl() {
+  function syncFullscreenSeekControl(clockOnly = false) {
     if (!fsPlayerSeekRange || !window.YTMod || !window.YTMod.player) return;
     const position = Number(window.YTMod.player.getPositionMs());
     const duration = Number(window.YTMod.player.getDurationMs());
@@ -1494,11 +1526,16 @@
     const driving = fsSeekDragging ||
       performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
     if (!driving) {
+      const clock = formatClock(position);
+      if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
+      if (!clockOnly) setFsClockText(fsTimeCurrent, clock);
+    }
+    if (clockOnly) return;
+    if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
+    if (!driving) {
       fsPlayerSeekRange.value = String(position);
       fsPlayerSeekRange.style.setProperty("--slider-fill", percent + "%");
-      setFsClockText(fsTimeCurrent, formatClock(position));
     }
-    if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
     setFsClockText(fsTimeTotal, formatClock(duration));
   }
 

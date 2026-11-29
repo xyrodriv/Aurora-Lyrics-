@@ -3929,8 +3929,11 @@
   let ytIconObserver = null;
   let ytIconTimer = 0;
 
-  function ytSchedulePlayerIcons() {
+  function ytSchedulePlayerIcons(records) {
     if (ytIconTimer) return;
+    // The phone play/pause morph updates its own SVG paths.
+    if (records.every((record) => record.attributeName === "d" &&
+      record.target.parentElement?.classList.contains("ym-sl-phone-transport-icon"))) return;
     ytIconTimer = window.setTimeout(() => {
       ytIconTimer = 0;
       ytPaintPlayerIcons();
@@ -5994,7 +5997,7 @@
   // URL the page can actually load. Absolute URLs pass straight through.
   function extArtUrl(p) {
     if (!p) return "";
-    if (/^(https?:|data:|blob:|chrome-extension:)/.test(p)) return p;
+    if (/^(https?:|data:|blob:|chrome-extension:|moz-extension:)/.test(p)) return p;
     try { return chrome.runtime.getURL(p); } catch (_) { return p; }
   }
 

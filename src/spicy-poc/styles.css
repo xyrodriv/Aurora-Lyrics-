@@ -256,6 +256,11 @@ body.poc-embed #SpicyLyricsPage .LyricsContainer {
 	background: transparent !important;
 }
 
+body.poc-portrait-fullscreen #SpicyLyricsPage .LyricsContainer .LyricsContent {
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+
 body.poc-embed .poc-note,
 body.poc-embed .poc-controls,
 body.poc-embed .poc-active {
@@ -955,20 +960,58 @@ body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .S
 	margin-block: 0.36em !important;
 }
 
-/* Depth blur is written per row from entry.ts, matching Aurora's 1px-per-line
-   falloff (capped at 5px). The transition keeps a line from popping when the
-   active row advances. */
+/* Interpolating blur on several rows competes with the fade and scroll.
+   Keep the outgoing line sharp until the opacity fade finishes. */
 body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line {
-	transition: opacity 0.2s cubic-bezier(0.61, 1, 0.88, 1), filter 0.25s ease !important;
+	--poc-line-fade-time: 0.24s;
+	transition: opacity var(--poc-line-fade-time) ease-out !important;
 }
 
-/* Background rows are clipped-gradient text like every other row. Fading the
-   whole row with group opacity can blank those glyphs for a frame when their
-   state flips; paint the dim state into the gradient instead and keep the row
-   itself opaque. The effective brightness is unchanged. */
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line {
-	opacity: 1 !important;
-	transition: filter 0.25s ease !important;
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Active {
+	filter: none !important;
+}
+
+/* Keep the finished glyphs at their fully sung fill. The row's opacity
+   transition provides all the dimming, with the same resting text brightness
+   as the old 0.32 glyph fill multiplied by the Sung opacity. */
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line) {
+	--poc-sung-fill: 0.85;
+	--poc-sung-opacity: var(--Vocal-Sung-opacity);
+	opacity: calc(0.32 * var(--poc-sung-opacity) / var(--poc-sung-fill)) !important;
+	transition:
+		opacity var(--poc-line-fade-time) ease-out,
+		filter 0s var(--poc-line-fade-time) !important;
+	text-shadow: 0 0 var(--BlurAmount)
+		rgb(255 255 255 / calc(var(--poc-sung-fill) * var(--Vocal-Sung-opacity)));
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung.bg-line {
+	--poc-sung-fill: 0.6;
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line) :is(.word, .letter) {
+	--gradient-alpha: var(--poc-sung-fill);
+	--gradient-alpha-end: var(--poc-sung-fill);
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Sung:not(.static, .musical-line) {
+	background-color: rgb(255 255 255 / var(--poc-sung-fill));
+	text-shadow: none;
+}
+
+body.poc-embed:not(.poc-fade-previous-lines) #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Sung:not(.static, .musical-line) {
+	transition:
+		opacity var(--poc-line-fade-time) ease-out,
+		filter 0s var(--poc-line-fade-time),
+		scale 0.2s cubic-bezier(0.37, 0, 0.63, 1) !important;
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung:not(.static, .musical-line, .bg-line):hover {
+	--poc-sung-opacity: 1;
+}
+
+body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
+	opacity: 1;
 }
 
 body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung .word,
@@ -977,20 +1020,9 @@ body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .l
 	--gradient-alpha-end: calc(0.4 * var(--Vocal-NotSung-opacity));
 }
 
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.Sung .word,
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.Sung .letter {
-	--gradient-alpha: calc(0.32 * var(--Vocal-Sung-opacity));
-	--gradient-alpha-end: calc(0.32 * var(--Vocal-Sung-opacity));
-}
-
 body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
 	text-shadow: 0 0 var(--BlurAmount)
 		rgba(255, 255, 255, calc(0.4 * var(--Vocal-NotSung-opacity) * var(--Vocal-NotSung-opacity)));
-}
-
-body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.Sung {
-	text-shadow: 0 0 var(--BlurAmount)
-		rgba(255, 255, 255, calc(0.32 * var(--Vocal-Sung-opacity) * var(--Vocal-Sung-opacity)));
 }
 
 /* The interlude dots are a real row in the normal-flow list: Spicy collapses
@@ -1038,15 +1070,16 @@ body.poc-embed.poc-fade-previous-lines
 	.LyricsContainer
 	.LyricsContent
 	.line.Sung:not(.static, .musical-line) {
+	--poc-line-fade-time: 0.34s;
 	opacity: 0 !important;
 	scale: 0.95;
 	transform-origin: left center !important;
 	filter: none !important;
 	visibility: hidden !important;
 	transition:
-		opacity 0.4s linear,
-		scale 0.4s ease-in-out,
-		visibility 0s linear 0.4s !important;
+		opacity var(--poc-line-fade-time) linear,
+		scale var(--poc-line-fade-time) ease-in-out,
+		visibility 0s linear var(--poc-line-fade-time) !important;
 }
 
 /* Right-aligned and RTL rows shrink toward their right edge instead. */
@@ -1075,4 +1108,10 @@ body.poc-embed.poc-fade-previous-lines
 	.line.Sung:not(.static, .musical-line)::before {
 	visibility: visible !important;
 	pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	body.poc-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer[data-lyrics-type] .line.Sung:not(.static, .musical-line) {
+		transition: none !important;
+	}
 }

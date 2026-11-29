@@ -505,10 +505,9 @@
     // Side-by-side and background keep the true centre. Hits lifts the active
     // line above it, because reading near the bottom of a tall column makes the
     // eye travel down on every line change.
-    const focal = fsActive && fsOverlay &&
-      fsOverlay.classList.contains("ym-sl-fs-mode-hits")
-      ? FS_HITS_ALIGN_POSITION
-      : 0.5;
+    const hitsLayout = fsActive && fsOverlay &&
+      fsOverlay.classList.contains("ym-sl-fs-mode-hits");
+    const focal = hitsLayout ? FS_HITS_ALIGN_POSITION : fsUsesPortraitCoverLayout() ? 0.45 : 0.5;
     const target = lineScrollEl.scrollTop + lineCenter -
       (viewportRect.top + viewportRect.height * focal);
     // `force` only means "ignore manualScrollActive" — it is NOT a request to skip

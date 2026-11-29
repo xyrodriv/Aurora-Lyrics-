@@ -1006,7 +1006,9 @@ function mkOpenPanel() {
   mkWithTab((tab) => {
     if (tab) {
       chrome.tabs.update(tab.id, { active: true });
-      if (tab.windowId != null) chrome.windows.update(tab.windowId, { focused: true });
+      if (tab.windowId != null && chrome.windows?.update) {
+        chrome.windows.update(tab.windowId, { focused: true });
+      }
       mkSend(tab, { type: "ytmod-open" });
       window.setTimeout(() => window.close(), 110);
       return;

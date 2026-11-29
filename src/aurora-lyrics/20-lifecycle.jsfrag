@@ -131,6 +131,7 @@
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     stopHousekeeping();
+    clearPhoneTransportIcons();
     stopScrollGlide();
     if (mountTabTimer) clearTimeout(mountTabTimer);
     mountTabTimer = 0;

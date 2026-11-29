@@ -697,6 +697,18 @@
     .ym-dynamic-page-bg-root ytmusic-app-layout[player-page-open] ytmusic-search-page {
       display: none !important;
     }
+    /* The phone Lyrics sheet sits over YouTube Music's blurred artwork.
+       Let the existing page canvas show through once it has a frame. */
+    .ym-dynamic-page-bg-root:has(> .ym-dynamic-page-bg-host > .ym-dynamic-kawarp-bg.ready)
+      ytmusic-player-page[is-mweb-modernization-enabled][player-page-ui-state="TABS_VIEW"]
+      > .content > #side-panel:has(> #tab-renderer.ym-sl-panel-active) {
+      background: rgba(10, 10, 12, .28) !important;
+    }
+    .ym-dynamic-page-bg-root:has(> .ym-dynamic-page-bg-host > .ym-dynamic-kawarp-bg.ready)
+      ytmusic-player-page[is-mweb-modernization-enabled][player-page-ui-state="TABS_VIEW"]
+      > .content:has(> #side-panel > #tab-renderer.ym-sl-panel-active) > .background-image {
+      display: none !important;
+    }
     .ym-dynamic-page-bg-root.ym-dynamic-home-mode
       ytmusic-search-page > ytmusic-tabbed-search-results-renderer > ytmusic-tabs {
       background: rgba(6,6,10,.18) !important;
@@ -1176,11 +1188,11 @@
       }
       if (sourceUrl !== kawarpArtworkUrl) {
         try { kawarpInstance.unloadVideo(); } catch (e) {}
-        await kawarpInstance.loadImage(sourceUrl);
-        if (requestId !== kawarpRequestSeq || artworkUrl !== requestedKawarpArtworkUrl) {
-          if (requestedKawarpArtworkUrl) updateKawarpBackground({ artworkUrl: requestedKawarpArtworkUrl });
-          return;
-        }
+        const isCurrentRequest = () => requestId === kawarpRequestSeq;
+        await kawarpInstance.loadImage(sourceUrl, isCurrentRequest);
+        // A newer request already owns the canvas. Restarting it here can
+        // make two overlapping loads invalidate each other indefinitely.
+        if (!isCurrentRequest()) return;
         kawarpArtworkUrl = sourceUrl;
       }
       syncKawarpPlaybackState();

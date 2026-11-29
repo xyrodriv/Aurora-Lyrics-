@@ -620,7 +620,7 @@ export class Kawarp {
         };
     }
     // Image loading methods
-    async loadImage(src) {
+    async loadImage(src, isCurrentRequest) {
         if (!src)
             return;
         const videoLoadsAtStart = this.videoLoadCount;
@@ -644,7 +644,8 @@ export class Kawarp {
                 img.src = src;
             });
         }
-        if (this.disposed || this.shownVideoLoad > videoLoadsAtStart) {
+        if (this.disposed || this.shownVideoLoad > videoLoadsAtStart ||
+            (isCurrentRequest && !isCurrentRequest())) {
             if ("close" in bitmap)
                 bitmap.close();
             return;

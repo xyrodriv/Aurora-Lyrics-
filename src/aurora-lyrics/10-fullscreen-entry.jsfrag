@@ -128,11 +128,16 @@
     // (viewport resize, pane resize, font swap). updateFsTitleMarquee() itself
     // is idempotent — when the text fits it removes the class and leaves the
     // injected <style> tag in place for the next overflow.
-    fsTitleRO = new ResizeObserver(() => updateFsTitleMarquee());
+    fsTitleRO = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === fsPlayerControls) {
+          const height = Math.ceil(entry.borderBoxSize[0].blockSize);
+          if (height > 0) fsOverlay?.style.setProperty("--ym-sl-fs-portrait-controls-height", height + "px");
+        }
+      }
+      if (entries.some(({ target }) => target === fsTitleEl)) updateFsTitleMarquee();
+    });
     fsTitleRO.observe(fsTitleEl);
-    // The font-size transitionend re-measure that used to live here is gone
-    //: the chip and scrubber no longer stack off the title's
-    // measured height, so there is nothing to re-sync after the zoom.
     // Request native browser fullscreen immediately while the user activation
     // from the click is still fresh. documentElement is always present, always
     // laid out, and always allowed; requesting on fsOverlay failed silently in
@@ -259,6 +264,7 @@
     fsLyricsHost.appendChild(panelEl);
     panelEl.classList.remove("hidden");
     buildFullscreenControls();
+    if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
     // Detaching a scrollable element resets its scrollTop to 0, so without this
     // fullscreen always opened on the TOP of the song no matter where the
     // playhead was. The recentre window also rides out the overlay's entrance
@@ -306,6 +312,7 @@
 
     document.addEventListener("keydown", handleFsKeydown, true);
     document.addEventListener("fullscreenchange", handleFsFullscreenChange);
+    fsPortraitViewport.addEventListener("change", syncFsStageViewport);
     startFsIdleTracking();
     // Media-element watchers: they detect a skip the moment YTM tears the source
     // down, instead of waiting up to 500ms for the housekeeping pass.
@@ -390,6 +397,8 @@
     document.removeEventListener("keydown", handleFsKeydown, true);
     stopFsMediaWatchers();
     document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
+    fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
+    stopFsStageAnimation();
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -653,6 +662,12 @@
     if (event.key === "Escape") {
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
       if (document.fullscreenElement) return;
+      if (fsLayoutMode === "hits" && fsHits?.expand.getAttribute("aria-expanded") === "true") {
+        event.preventDefault();
+        event.stopPropagation();
+        setFsHitsPopoutOpen(false, true);
+        return;
+      }
       exitFullscreenMode();
       return;
     }

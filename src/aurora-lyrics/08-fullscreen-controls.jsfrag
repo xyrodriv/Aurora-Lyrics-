@@ -157,14 +157,21 @@
     state.raf = requestAnimationFrame(step);
   }
 
+  function setFullscreenPlayIcons(action) {
+    const inHits = fsLayoutMode === "hits" && fsHits;
+    const pillPlay = inHits && fsHits.pillPlay;
+    if (pillPlay && pillPlay.dataset.playState !== action) fsSetPlayMorph(pillPlay, action);
+    if (fsPlayerPlayButton.dataset.playState !== action) {
+      fsSetPlayMorph(fsPlayerPlayButton, action, !!inHits && fsPlayerControls.inert);
+    }
+  }
+
   function refreshFullscreenPlayerState() {
     if (!fsPlayerPlayButton) return;
     refreshFsRatingState();
-    if (fsLayoutMode === "hits") {
-      syncFsHitsLive();
-      return;
-    }
-    syncFullscreenSeekControl();
+    const hits = fsLayoutMode === "hits";
+    if (hits) syncFsHitsLive();
+    syncFullscreenSeekControl(hits && fsPlayerControls.inert);
     syncFullscreenVolumeControl();
     const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
       ? window.YTMod.player.isPaused()
@@ -172,10 +179,8 @@
     // Only morph when the transport state actually flips. This runs on a 500ms
     // interval, so the paths are otherwise left alone for the whole session.
     const playState = paused === true ? "play" : (paused === false ? "pause" : "");
-    if (playState && fsPlayerPlayButton.dataset.playState !== playState) {
-      fsSetPlayMorph(fsPlayerPlayButton, playState);
-    }
-    syncFullscreenModeButtons();
+    if (playState) setFullscreenPlayIcons(playState);
+    if (!fsPlayerControls.inert) syncFullscreenModeButtons();
     // NOTE: the edge Like / Dislike buttons are no longer
     // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
     // so there is nothing to chase; re-pinning was itself a source of the
@@ -256,25 +261,26 @@
     }
   }
 
-  // One-shot toggle animation. The class lives on the BUTTON, not the SVG, so
-  // the repeat-one glyph can be swapped after the spin without losing the
-  // effect if a state tick lands late.
   function animateFsToggleIcon(button, cls) {
     if (!button || !fsMotionOK()) return;
-    button.classList.remove(cls);
-    void button.offsetWidth;
-    button.classList.add(cls);
-    let done = () => {};
+    if (button.__fsToggleFinish) {
+      button.__fsToggleFinish();
+      void button.offsetWidth;
+    }
+    const animation = cls === "is-looping" ? "ym-sl-fs-repeat-track" : "ym-sl-fs-shuffle-glow";
+    const onEnd = (event) => {
+      if (event.animationName === animation) finish();
+    };
     const finish = () => {
       window.clearTimeout(timer);
       button.classList.remove(cls);
-      button.removeEventListener("animationend", done);
+      button.removeEventListener("animationend", onEnd);
+      button.__fsToggleFinish = null;
     };
-    done = finish;
-    // The repeat rails animate as groups inside the SVG; animationend bubbles
-    // from those groups to the button, so the listener belongs here.
     const timer = window.setTimeout(finish, 1200);
-    button.addEventListener("animationend", done, { once: true });
+    button.__fsToggleFinish = finish;
+    button.addEventListener("animationend", onEnd);
+    button.classList.add(cls);
   }
 
   // A one-shot conveyor on the skip glyph. The CSS animations total ~360ms;
@@ -282,8 +288,10 @@
   // at rest and nothing keeps an animation attached.
   function animateFsSkip(button) {
     if (!button || !fsMotionOK()) return;
-    button.classList.remove("is-skipping");
-    void button.offsetWidth;
+    if (button.classList.contains("is-skipping")) {
+      button.classList.remove("is-skipping");
+      void button.offsetWidth;
+    }
     button.classList.add("is-skipping");
     if (button.__fsSkipTimer) window.clearTimeout(button.__fsSkipTimer);
     button.__fsSkipTimer = window.setTimeout(() => {
@@ -378,6 +386,80 @@
     svg.classList.add("ym-sl-fs-skip-icon");
     return svg;
   }
+
+  const phoneTransportIcons = new Map();
+  const PHONE_TRANSPORT_BUTTONS = "#top-player-bar #right-controls-mweb :is(.play-pause-button, .previous-button, .next-button) > button, " +
+    "ytmusic-player-controls .controls :is(.shuffle, .previous-button, .play-pause-button, .next-button, .repeat) > button";
+
+  function syncPhoneTransportIcons() {
+    const page = document.documentElement.classList.contains("ym-yt-custom-icons") &&
+      document.querySelector("ytmusic-player-page[is-mweb-modernization-enabled]");
+    if (!page) {
+      clearPhoneTransportIcons();
+      return;
+    }
+    for (const [button, icon] of phoneTransportIcons) {
+      if (!page.contains(button) || icon.svg.parentElement !== button) icon.remove();
+    }
+    for (const button of page.querySelectorAll(PHONE_TRANSPORT_BUTTONS)) {
+      if (phoneTransportIcons.has(button) || !button.querySelector(":scope > yt-icon")) continue;
+      mountPhoneTransportIcon(button, page);
+    }
+  }
+
+  function mountPhoneTransportIcon(button, page) {
+    const wrapper = button.parentElement;
+    const isPlay = wrapper.classList.contains("play-pause-button");
+    const toggleParts = wrapper.classList.contains("shuffle") ? FS_ICON_SHUFFLE
+      : wrapper.classList.contains("repeat") ? FS_ICON_REPEAT : null;
+    const svg = toggleParts ? fsSvgIcon(toggleParts) : isPlay ? fsPlayMorphSvg() : fsSkipIconSvg();
+    svg.classList.add("ym-sl-phone-transport-icon");
+    if (wrapper.classList.contains("previous-button")) svg.classList.add("ym-sl-phone-transport-prev");
+    button.classList.add("ym-sl-phone-transport");
+    if (toggleParts) button.classList.add("ym-sl-phone-transport-toggle");
+    button.appendChild(svg);
+
+    let observer;
+    const animateIcon = () => {
+      if (toggleParts) animateFsToggleIcon(button, toggleParts === FS_ICON_REPEAT ? "is-looping" : "is-glowing");
+      else animateFsSkip(button);
+    };
+    if (isPlay) {
+      const playerView = button.closest("#top-player-bar") ? "TABS_VIEW" : "FULL_PLAYER_VIEW";
+      const syncPlayIcon = () => {
+        const nativeIcon = button.querySelector(":scope > yt-icon")?.icon;
+        const label = button.getAttribute("aria-label")?.toLowerCase();
+        const action = nativeIcon === "PAUSE" || label === "pause" ? "pause"
+          : nativeIcon === "PLAY_ARROW" || label === "play" || window.YTMod.player.isPaused() ? "play" : "pause";
+        if (svg.dataset.playState === action) return;
+        const immediate = !svg.dataset.playState || page.getAttribute("player-page-ui-state") !== playerView;
+        fsSetPlayMorph(svg, action, immediate);
+      };
+      syncPlayIcon();
+      observer = new MutationObserver(syncPlayIcon);
+      observer.observe(button, { attributes: true, attributeFilter: ["aria-label"] });
+    } else {
+      button.addEventListener("click", animateIcon);
+    }
+    phoneTransportIcons.set(button, { svg, remove() {
+      observer?.disconnect();
+      button.removeEventListener("click", animateIcon);
+      button.__fsToggleFinish?.();
+      if (svg.__fsPlayMorph?.raf) cancelAnimationFrame(svg.__fsPlayMorph.raf);
+      if (button.__fsSkipTimer) {
+        clearTimeout(button.__fsSkipTimer);
+        button.__fsSkipTimer = 0;
+      }
+      button.classList.remove("ym-sl-phone-transport", "ym-sl-phone-transport-toggle", "is-skipping");
+      svg.remove();
+      phoneTransportIcons.delete(button);
+    } });
+  }
+
+  function clearPhoneTransportIcons() {
+    for (const icon of phoneTransportIcons.values()) icon.remove();
+  }
+
   // Shuffle / Repeat / Repeat-one for the transport chip. These are NOT from
   // Icons.ts — Spicy's transport set has no equivalent — so they are plain 24x24
   // solid paths, square like the chip's own buttons, and Repeat-one carries its
@@ -604,6 +686,7 @@
   }
 
   function positionFsEdgeButtons() {
+    if (fsLayoutMode === "hits") return;
     if (!fsPlayerLikeButton || !fsPlayerDislikeButton) return;
     // Video side mode lays the rating buttons out in the metadata row. Clear
     // the old absolute coordinates so the flex row owns their position; the
@@ -876,52 +959,6 @@
     return svg;
   }
 
-  // Apple Music-style custom player-bar glyphs (the set behind the theme's
-  // "Custom player-bar icons" switch). The thumb is one closed outline; the
-  // pressed state fills that same path. Previous/Next point in their own
-  // directions, so Hits no longer rotates the shared skip glyph.
-  function fsHitsSolid(d) {
-    return {
-      tag: "path",
-      attrs: {
-        d,
-        fill: "currentColor",
-        stroke: "currentColor",
-        "stroke-width": "0.8",
-        "stroke-linejoin": "round",
-      },
-    };
-  }
-  const FS_HITS_ICON_PREV = [
-    fsHitsSolid("M19.2 5.8v12.4L10.6 12l8.6-6.2Z"),
-    fsHitsSolid("M2 12 11.8 4.2v15.6L2 12Z"),
-  ];
-  const FS_HITS_ICON_NEXT = [
-    fsHitsSolid("M4.8 5.8v12.4L13.4 12 4.8 5.8Z"),
-    fsHitsSolid("M22 12 12.2 4.2v15.6L22 12Z"),
-  ];
-  const FS_HITS_ICON_PLAY = [
-    { tag: "path", attrs: { d: "M6 4.9 19.4 12 6 19.1Z", fill: "currentColor", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" } },
-  ];
-  const FS_HITS_ICON_PAUSE = [
-    { tag: "rect", attrs: { x: "6", y: "5", width: "4.4", height: "14", rx: "1.6", fill: "currentColor", stroke: "none" } },
-    { tag: "rect", attrs: { x: "13.6", y: "5", width: "4.4", height: "14", rx: "1.6", fill: "currentColor", stroke: "none" } },
-  ];
-  const FS_HITS_LIKE_PATH = "M5.8 20A1.8 1.8 0 0 1 4 18.2v-5.4A1.8 1.8 0 0 1 5.8 11h2.9l2.8-4.7a1.95 1.95 0 0 1 3.6 1.2l-.55 3.7h4.1a2 2 0 0 1 1.97 2.4l-1.02 4.3A2.55 2.55 0 0 1 16.97 20H5.8Z";
-  function fsHitsThumbSvg(kind) {
-    const attrs = {
-      d: FS_HITS_LIKE_PATH,
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "2.1",
-      "stroke-linejoin": "round",
-    };
-    if (kind === "dislike") attrs.transform = "translate(0 24) scale(1 -1)";
-    const svg = fsSvgIcon([{ tag: "path", attrs }], "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-fs-hits-icon");
-    return svg;
-  }
-
   function fsHitsButton(cls, label, icon, iconOnly) {
     const btn = h("button", {
       type: "button",
@@ -1090,100 +1127,22 @@
     fsOverlay.style.setProperty("--ym-sl-fs-hits-head-h", height + "px");
   }
 
-  function fsHitsClock(ms) {
-    const raw = Number(ms);
-    const total = Number.isFinite(raw) && raw > 0 ? Math.floor(raw / 1000) : 0;
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return m + ":" + String(s).padStart(2, "0");
-  }
-
-  function syncFsHitsSeek() {
-    if (!fsHits || !fsHits.seek) return;
-    const player = window.YTMod && window.YTMod.player;
-    if (!player || typeof player.getPositionMs !== "function") return;
-    const position = Number(player.getPositionMs());
-    const duration = typeof player.getDurationMs === "function"
-      ? Number(player.getDurationMs())
-      : NaN;
-    if (!Number.isFinite(position)) return;
-    const total = Number.isFinite(duration) && duration > 0 ? duration : 0;
-    if (total) {
-      const max = String(total);
-      if (fsHits.seek.max !== max) fsHits.seek.max = max;
-      setFsClockText(fsHits.seekTotal, fsHitsClock(total));
-    }
-    const driving = fsHits.seekDrag ||
-      performance.now() - (fsHits.seekAt || 0) < 1200;
-    if (!driving) {
-      fsHits.seek.value = String(clamp(position, 0, total || position));
-      const percent = total ? clamp(position / total * 100, 0, 100) : 0;
-      fsHits.seek.style.setProperty("--slider-fill", percent + "%");
-      setFsClockText(fsHits.seekCurrent, fsHitsClock(position));
-    }
-  }
-
-  function syncFsHitsVolume() {
-    if (!fsHits || !fsHits.volume) return;
-    const player = window.YTMod && window.YTMod.player;
-    if (!player || typeof player.getVolume !== "function") return;
-    const info = player.getVolume();
-    if (!info) return;
-    const percent = Number.isFinite(info.media)
-      ? info.media * 100
-      : (Number.isFinite(info.slider) ? info.slider : null);
-    if (percent === null) return;
-    const actual = clamp(percent, 0, 100);
-    if (fsHits.volumeIcon) {
-      fsHits.volumeIcon.classList.toggle("is-muted", info.muted === true);
-    }
-    const now = performance.now();
-    if (fsHits.volumeDrag || now - (fsHits.volumeAt || 0) < 900) return;
-    if (actual === fsHits.volumeActual) return;
-    fsHits.volumeActual = actual;
-    const clamped = fsVolumeUiFromActual(actual);
-    fsHits.volume.value = String(clamped);
-    fsHits.volume.style.setProperty("--slider-fill", clamped + "%");
-    fsHits.volume.setAttribute("aria-valuenow", String(clamped));
-  }
-
-  // The Hits dock belongs to the cover-art header flow. Music videos use the
-  // regular Video + Lyrics chrome, so there is no second placement any more.
-  function placeFsHitsDock() {
-    if (!fsHits || !fsHits.dock || fsHits.dock.parentElement === fsHits.inner) return;
-    fsHits.inner.appendChild(fsHits.dock);
+  function setFsHitsPopoutOpen(open, restoreFocus = false) {
+    if (!fsHits || !fsPlayerControls) return;
+    const inHits = fsLayoutMode === "hits";
+    const expanded = inHits && open;
+    const { expand } = fsHits;
+    if (restoreFocus) expand.focus({ preventScroll: true });
+    expand.setAttribute("aria-expanded", String(expanded));
+    expand.setAttribute("aria-label", expanded ? "Hide playback controls" : "Show playback controls");
+    fsPlayerControls.inert = inHits && !expanded;
+    if (expanded || !inHits) fsPlayerControls.classList.toggle("has-opened-popout", expanded);
+    fsPlayerControls.classList.toggle("is-popout-open", expanded);
+    if (expanded) refreshFullscreenPlayerState();
   }
 
   function syncFsHitsLive() {
     if (!fsHits || fsLayoutMode !== "hits") return;
-    const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
-      ? window.YTMod.player.isPaused()
-      : null;
-    // One button, two faces. Playing means the next click pauses, so the glyph
-    // shows Pause; paused shows Play. Only rebuild when the state actually flips.
-    if (fsHits.play) {
-      const action = paused === true ? "play" : (paused === false ? "pause" : "");
-      if (action && fsHits.play.dataset.playState !== action) {
-        fsHits.play.dataset.playState = action;
-        fsHits.play.replaceChildren(fsHitsIcon(
-          action === "pause" ? FS_HITS_ICON_PAUSE : FS_HITS_ICON_PLAY,
-          "0 0 24 24"
-        ));
-        const label = action === "pause" ? "Pause" : "Play";
-        fsHits.play.title = label;
-        fsHits.play.setAttribute("aria-label", label);
-      }
-    }
-    placeFsHitsDock();
-    syncFsHitsSeek();
-    syncFsHitsVolume();
-    const state = getFsRating(getCurrentFsVideoId());
-    const likeOn = state === "like";
-    const dislikeOn = state === "dislike";
-    fsHits.like.classList.toggle("is-on", likeOn);
-    fsHits.like.setAttribute("aria-pressed", likeOn ? "true" : "false");
-    fsHits.dislike.classList.toggle("is-on", dislikeOn);
-    fsHits.dislike.setAttribute("aria-pressed", dislikeOn ? "true" : "false");
     syncFsHitsChips(false);
     // The classic top-right chrome (and its layout button) is hidden in Hits,
     // so the floating top-right layout button carries the next mode.
@@ -1224,36 +1183,6 @@
     syncFsHitsGeometry();
   }
 
-  // Hits has ONE dynamic Play/Pause button. Ask for a STATE instead of blindly
-  // toggling: setPaused() keeps YTM's own UI, media session and listeners in
-  // step; clicking the player-bar toggle is the fallback for older bridges.
-  function setFsHitsPaused(paused) {
-    const player = window.YTMod && window.YTMod.player;
-    if (player && typeof player.setPaused === "function" &&
-        typeof player.isPaused === "function" && player.isPaused() !== null) {
-      const result = player.setPaused(!!paused);
-      if (result !== null) {
-        syncFsHitsLive();
-        return;
-      }
-    }
-    clickPlayerButton("play");
-    syncFsHitsLive();
-  }
-
-  function toggleFsHitsPlayback() {
-    const player = window.YTMod && window.YTMod.player;
-    const paused = player && typeof player.isPaused === "function"
-      ? player.isPaused()
-      : null;
-    if (paused === true || paused === false) {
-      setFsHitsPaused(!paused);
-      return;
-    }
-    clickPlayerButton("play");
-    syncFsHitsLive();
-  }
-
   function buildFsHits() {
     if (!fsOverlay || fsHits) return;
     const art = h("img", { class: "ym-sl-fs-hits-art", alt: "" });
@@ -1268,134 +1197,52 @@
     const chipProvider = h("span", { class: "ym-sl-fs-hits-chip ym-sl-fs-hits-chip-provider" }, chipProviderIcon, chipProviderText);
     const people = h("div", { class: "ym-sl-fs-hits-people" });
     const chips = h("div", { class: "ym-sl-fs-hits-chips" }, chipProvider, people);
-    const play = fsHitsButton("ym-sl-fs-hits-play", "Play", fsHitsIcon(FS_HITS_ICON_PLAY, "0 0 24 24"), true);
-    const previous = fsHitsButton("ym-sl-fs-hits-prev", "Previous", fsHitsIcon(FS_HITS_ICON_PREV, "0 0 24 24"), true);
-    const next = fsHitsButton("ym-sl-fs-hits-next", "Next", fsHitsIcon(FS_HITS_ICON_NEXT, "0 0 24 24"), true);
-    const like = fsHitsButton("ym-sl-fs-hits-like", "Like", fsHitsThumbSvg("like"), true);
-    const dislike = fsHitsButton("ym-sl-fs-hits-dislike", "Dislike", fsHitsThumbSvg("dislike"), true);
-    // Labeled secondary actions sit in their own row under the metadata chips,
-    // matching the provider boxes. The layout control stays at the top-right.
+    // Labeled secondary actions match the provider chips above them.
     const copyLink = fsHitsButton("ym-sl-fs-hits-copy-link", "Copy song link", fsHitsIcon(FS_HITS_ICON_LINK), false);
     const copyLyrics = fsHitsButton("ym-sl-fs-hits-copy", "Copy lyrics", fsHitsIcon(FS_HITS_ICON_COPY), false);
     const options = fsHitsButton("ym-sl-fs-hits-options", "Options", fsHitsIcon(FS_ICON_OPTIONS), false);
     const layout = fsHitsButton("ym-sl-fs-hits-layout", "Layout", fsHitsIcon(FS_ICON_LAYOUT), false);
+    const portraitOptions = fsHitsButton("ym-sl-fs-hits-portrait-control", "Options", fsHitsIcon(FS_ICON_OPTIONS), true);
+    const portraitExit = fsHitsButton("ym-sl-fs-hits-portrait-control", "Exit fullscreen", fsHitsIcon(FS_ICON_EXIT), true);
     const layoutLabel = layout.querySelector(".ym-sl-fs-hits-btn-label");
     const actions = h("div", { class: "ym-sl-fs-hits-actions" }, copyLink, copyLyrics, options);
-    const seekCurrent = h("span", { class: "ym-sl-fs-hits-time", "data-time": "current", text: "0:00" });
-    const seek = h("input", {
-      class: "ym-sl-fs-hits-range ym-sl-fs-player-seek",
-      type: "range", min: "0", max: "1000", step: "100", value: "0",
-      title: "Song progress", "aria-label": "Song progress",
-    });
-    const seekTotal = h("span", { class: "ym-sl-fs-hits-time", "data-time": "total", text: "0:00" });
-    const seekRow = h("div", { class: "ym-sl-fs-hits-seek" }, seekCurrent, seek, seekTotal);
-    const volumeIcon = fsSvgIcon([
-      { tag: "path", attrs: { d: "M4 9.5h3.2L12 5.8v12.4l-4.8-3.7H4Z", fill: "currentColor", stroke: "currentColor", "stroke-width": "1.3", "stroke-linejoin": "round" } },
-      { tag: "path", attrs: { d: "M15.2 9.4a4.4 4.4 0 0 1 0 5.2", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-      { tag: "path", attrs: { d: "M18 6.6a8 8 0 0 1 0 10.8", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-    ], "0 0 24 24");
-    volumeIcon.setAttribute("class", "ym-sl-fs-hits-volume-icon");
-    const volume = h("input", {
-      class: "ym-sl-fs-hits-range ym-sl-fs-hits-volume ym-sl-fs-player-seek",
-      type: "range", min: "0", max: "100", step: "1", value: "100",
-      title: "Volume", "aria-label": "Volume",
-    });
-    const volumeGroup = h("div", { class: "ym-sl-fs-hits-volume-group" }, volumeIcon, volume);
-    const transport = h("div", { class: "ym-sl-fs-hits-transport" }, play, previous, next, like, dislike);
-    const controlRow = h("div", { class: "ym-sl-fs-hits-dock-row" }, transport, volumeGroup);
-    // The dock stays in the tree for the live state refs, but cover-art Hits
-    // hides it: playback is keyboard-driven and the header is just the track.
-    const dock = h("div", { class: "ym-sl-fs-hits-dock" }, seekRow, controlRow);
     const meta = h("div", { class: "ym-sl-fs-hits-meta" }, title, bylineRow, chips, actions);
-    const head = h("div", { class: "ym-sl-fs-hits-head" }, meta, artWrap);
-    const inner = h("div", { class: "ym-sl-fs-hits-inner" }, head, dock);
-    // The layout control keeps the old floating top-right position.
-    const topUtils = h("div", { class: "ym-sl-fs-hits-top-utils" }, layout);
-    const root = h("div", { class: "ym-sl-fs-hits" }, inner, topUtils);
+    const topUtils = h("div", { class: "ym-sl-fs-hits-top-utils" }, layout, portraitOptions, portraitExit);
+    const artColumn = h("div", { class: "ym-sl-fs-hits-art-column" }, artWrap, topUtils);
+    const head = h("div", { class: "ym-sl-fs-hits-head" }, meta, artColumn);
+    const inner = h("div", { class: "ym-sl-fs-hits-inner" }, head);
+    const root = h("div", { class: "ym-sl-fs-hits" }, inner);
+
+    const pillPlay = h("button", { class: "ym-sl-fs-hits-pill-play", type: "button", "aria-label": "Pause" }, fsPlayMorphSvg());
+    pillPlay.dataset.playState = "pause";
+    const pillTime = h("span", { class: "ym-sl-fs-hits-pill-time", text: "0:00", "aria-hidden": "true" });
+    const chevron = fsSvgIcon([
+      { tag: "path", attrs: { d: "M6 15l6-6 6 6", fill: "none", stroke: "currentColor", "stroke-width": "2.3", "stroke-linecap": "round", "stroke-linejoin": "round" } },
+    ], "0 0 24 24");
+    const expand = h("button", {
+      class: "ym-sl-fs-hits-pill-expand", type: "button",
+      "aria-controls": fsPlayerControls.id, "aria-expanded": "false",
+      "aria-label": "Show playback controls",
+    }, pillTime, chevron);
+    const pill = h("div", { class: "ym-sl-fs-hits-pill" }, pillPlay, expand);
 
     fsHits = {
-      root, inner, art, artWrap, title, byline, writers, bylineRow,
+      root, art, artWrap, title, byline, writers, bylineRow,
       creditsKey: "", people, providerIcon: chipProviderIcon, providerText: chipProviderText,
-      play, previous, next, like, dislike,
-      copyLink, options, layout, copyLyrics, layoutLabel,
-      dock, seek, seekCurrent, seekTotal, volume, volumeIcon,
-      seekAt: 0, volumeAt: 0, seekTimer: 0, seekDrag: false, volumeDrag: false, volumeActual: null,
+      layout, layoutLabel, pillPlay, pillTime, expand,
     };
     fsOverlay.appendChild(root);
-
-    play.addEventListener("click", toggleFsHitsPlayback);
-    previous.addEventListener("click", () => clickPlayerButton("previous"));
-    next.addEventListener("click", () => clickPlayerButton("next"));
-    const endHitsSeekDrag = () => {
-      fsHits.seekDrag = false;
-      fsHits.seekAt = performance.now();
-    };
-    seek.addEventListener("pointerdown", () => {
-      fsHits.seekDrag = true;
-      fsHits.seekAt = performance.now();
-    });
-    seek.addEventListener("pointerup", endHitsSeekDrag);
-    seek.addEventListener("pointercancel", endHitsSeekDrag);
-    seek.addEventListener("lostpointercapture", endHitsSeekDrag);
-    seek.addEventListener("input", () => {
-      fsHits.seekAt = performance.now();
-      const total = Number(seek.max) || 0;
-      const value = Number(seek.value);
-      if (Number.isFinite(value)) {
-        fsHits.seekCurrent.textContent = fsHitsClock(value);
-        const percent = total > 0 ? clamp(value / total * 100, 0, 100) : 0;
-        seek.style.setProperty("--slider-fill", percent + "%");
+    fsOverlay.insertBefore(pill, fsPlayerControls);
+    pillPlay.addEventListener("click", () => fsPlayerPlayButton.click());
+    const isOpen = () => expand.getAttribute("aria-expanded") === "true";
+    expand.addEventListener("click", () => setFsHitsPopoutOpen(!isOpen()));
+    const closeOutside = (event) => {
+      if (isOpen() && !pill.contains(event.target) && !fsPlayerControls.contains(event.target)) {
+        setFsHitsPopoutOpen(false);
       }
-      if (fsHits.seekTimer) window.clearTimeout(fsHits.seekTimer);
-      fsHits.seekTimer = window.setTimeout(() => {
-        fsHits.seekTimer = 0;
-        const player = window.YTMod && window.YTMod.player;
-        if (player && typeof player.seek === "function") player.seek(Number(seek.value));
-      }, 80);
-    });
-    const commitHitsSeek = () => {
-      fsHits.seekDrag = false;
-      fsHits.seekAt = performance.now();
-      if (fsHits.seekTimer) {
-        window.clearTimeout(fsHits.seekTimer);
-        fsHits.seekTimer = 0;
-      }
-      const player = window.YTMod && window.YTMod.player;
-      if (player && typeof player.seek === "function") player.seek(Number(seek.value));
     };
-    seek.addEventListener("change", commitHitsSeek);
-    const applyHitsVolume = () => {
-      fsHits.volumeAt = performance.now();
-      const raw = Number(volume.value);
-      if (!Number.isFinite(raw)) return;
-      const percent = clamp(raw, 0, 100);
-      volume.style.setProperty("--slider-fill", percent + "%");
-      volume.setAttribute("aria-valuenow", String(Math.round(percent)));
-      const actual = fsVolumeActualFromUi(percent);
-      fsHits.volumeActual = actual;
-      const player = window.YTMod && window.YTMod.player;
-      if (!player) return;
-      if (typeof player.getVolume === "function") {
-        const info = player.getVolume();
-        if (info && info.muted && typeof player.setMuted === "function") player.setMuted(false);
-      }
-      if (typeof player.setVolume === "function") player.setVolume(actual / 100);
-    };
-    const endHitsVolumeDrag = () => {
-      fsHits.volumeDrag = false;
-      fsHits.volumeAt = performance.now();
-    };
-    volume.addEventListener("pointerdown", () => {
-      fsHits.volumeDrag = true;
-      fsHits.volumeAt = performance.now();
-    });
-    volume.addEventListener("pointerup", endHitsVolumeDrag);
-    volume.addEventListener("pointercancel", endHitsVolumeDrag);
-    volume.addEventListener("lostpointercapture", endHitsVolumeDrag);
-    volume.addEventListener("input", applyHitsVolume);
-    volume.addEventListener("change", applyHitsVolume);
-    like.addEventListener("click", () => { clickFsRating("like"); syncFsHitsLive(); });
-    dislike.addEventListener("click", () => { clickFsRating("dislike"); syncFsHitsLive(); });
+    fsOverlay.addEventListener("pointerdown", closeOutside, true);
+    fsOverlay.addEventListener("focusin", closeOutside);
     copyLink.addEventListener("click", () => {
       const videoId = getCurrentFsVideoId();
       const url = videoId
@@ -1406,6 +1253,8 @@
     options.addEventListener("click", () => {
       if (fsOptionsButton) fsOptionsButton.click();
     });
+    portraitOptions.addEventListener("click", () => options.click());
+    portraitExit.addEventListener("click", () => exitFullscreenMode());
     layout.addEventListener("click", () => {
       applyFullscreenLayout(nextFsLayoutMode(fsLayoutMode));
     });
@@ -1610,7 +1459,9 @@
     // together span the video — which is the point of putting it here.
     const scrubber = h("div", { class: "ym-sl-fs-scrubber" }, fsTimeCurrent, fsPlayerSeekRange, fsTimeTotal, volumeGroup);
     fsPlayerPlayButton = playButton;
-    fsPlayerControls = h("div", { class: "ym-sl-fs-player-controls" }, playChip, scrubber);
+    fsPlayerControls = h("div", {
+      id: "ym-sl-fs-player-controls", class: "ym-sl-fs-player-controls",
+    }, playChip, scrubber);
     fsOverlay.append(fsControls, fsPlayerControls);
     // Hits header. Built after the classic chrome so its buttons can
     // reuse the existing play / rating / options handlers instead of cloning
@@ -1669,10 +1520,17 @@
     });
     playButton.addEventListener("click", () => {
       const next = playButton.dataset.playState === "play" ? "pause" : "play";
+      if (fsLayoutMode === "hits") {
+        const player = window.YTMod?.player;
+        const paused = player?.isPaused?.();
+        if (typeof paused === "boolean" && player.setPaused && player.setPaused(!paused) !== null) {
+          setFullscreenPlayIcons(paused ? "pause" : "play");
+          return;
+        }
+      }
       clickPlayerButton("play");
-      // Flip the glyph immediately; the 500ms player-state tick still corrects
-      // it if YTM refuses the command or another device changes playback.
-      fsSetPlayMorph(playButton, next);
+      // The player-state tick reconciles commands and external playback changes.
+      setFullscreenPlayIcons(next);
     });
     nextButton.addEventListener("click", () => {
       clickPlayerButton("next");
@@ -1837,7 +1695,9 @@
       const position = Number(fsPlayerSeekRange.value);
       if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
         fsPlayerSeekRange.style.setProperty("--slider-fill", clamp(position / duration * 100, 0, 100) + "%");
-        if (fsTimeCurrent) fsTimeCurrent.textContent = formatClock(position);
+        const clock = formatClock(position);
+        setFsClockText(fsTimeCurrent, clock);
+        if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
       }
       // The bubble tracks the thumb live through the whole drag (input also
       // fires for keyboard arrows, which is the desired behaviour there too).

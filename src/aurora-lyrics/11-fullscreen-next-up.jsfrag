@@ -557,10 +557,11 @@
       fsOverlay.appendChild(fsTitleEl);
     }
 
-    // Both side compositions put the volume on its own row under the transport.
-    // Background/Hits keep it on the seek row.
+    // The side layouts and the Hits popout have a separate volume row.
+    const volumeHome = (side || hits) ? column : scrubber;
+    if (vol.parentElement !== volumeHome) volumeHome.appendChild(vol);
+
     if (side) {
-      if (vol.parentElement !== column) column.appendChild(vol);
       // The Apple Music heart only exists for cover art; video ratings moved
       // into the metadata row above.
       if (!hasVideo && fsArtLikeButton && fsCoverSwitch &&
@@ -568,7 +569,6 @@
         column.appendChild(fsArtLikeButton);
       }
     } else {
-      if (vol.parentElement !== scrubber) scrubber.appendChild(vol);
       if (!hasVideo && fsArtLikeButton && fsCoverSwitch &&
           fsArtLikeButton.parentElement !== fsCoverSwitch.ui) {
         fsCoverSwitch.ui.appendChild(fsArtLikeButton);

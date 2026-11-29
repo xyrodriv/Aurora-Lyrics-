@@ -3311,9 +3311,7 @@
     /* ===== no-lyrics fullscreen composition ===============
        Nothing to read means nothing for the cover to sit beside: the lyrics
        column fades out, the composition centres, and the Search CTA appears.
-       Hits centres its whole block (header + dock) as one unit, because the
-       dock is inside .ym-sl-fs-hits; the side layouts centre the media pane
-       instead, since there the cover IS the composition. No backticks here: the
+       Hits centres its header; the side layouts centre the media pane. No backticks here: the
        sheet is a template literal. */
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics-shade {
       opacity: 0 !important;
@@ -4174,18 +4172,22 @@
        the left triangle grows into the slot it vacated. The SVG clips the
        departing triangle at its right edge; the button never moves. Prev uses
        the same local animation on a 180deg-rotated glyph, so it runs left. */
-    .ym-sl-fs-player-controls .ym-sl-fs-skip-icon { overflow: hidden; }
-    .ym-sl-fs-player-controls .ym-sl-fs-skip-new {
+    .ym-sl-fs-player-controls .ym-sl-fs-skip-icon,
+    .ym-sl-phone-transport-icon.ym-sl-fs-skip-icon { overflow: hidden; }
+    .ym-sl-fs-player-controls .ym-sl-fs-skip-new,
+    .ym-sl-phone-transport-icon .ym-sl-fs-skip-new {
       opacity: 0;
       transform-box: fill-box;
       transform-origin: left center;
     }
     .ym-sl-fs-player-controls .ym-sl-fs-player-next.is-skipping .ym-sl-fs-skip-shift,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-shift {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-shift,
+    .ym-sl-phone-transport.is-skipping .ym-sl-fs-skip-shift {
       animation: ym-sl-fs-skip-shift .34s cubic-bezier(.22,.61,.36,1) both;
     }
     .ym-sl-fs-player-controls .ym-sl-fs-player-next.is-skipping .ym-sl-fs-skip-new,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-new {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-prev.is-skipping .ym-sl-fs-skip-new,
+    .ym-sl-phone-transport.is-skipping .ym-sl-fs-skip-new {
       animation: ym-sl-fs-skip-new .24s cubic-bezier(.22,.61,.36,1) .12s both;
     }
     @keyframes ym-sl-fs-skip-shift {
@@ -4195,6 +4197,29 @@
     @keyframes ym-sl-fs-skip-new {
       from { opacity: 0; transform: scaleX(.2); }
       to   { opacity: 1; transform: scaleX(1); }
+    }
+    .ym-yt-custom-icons button.ym-sl-phone-transport { position: relative; }
+    .ym-yt-custom-icons .ym-sl-phone-transport > yt-icon { visibility: hidden; }
+    .ym-sl-phone-transport-icon { display: none; }
+    .ym-yt-custom-icons .ym-sl-phone-transport > .ym-sl-phone-transport-icon {
+      display: block;
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+    }
+    .ym-yt-custom-icons .ym-sl-phone-transport > .ym-sl-fs-skip-icon { width: 24px; }
+    .ym-sl-phone-transport-prev { transform: rotate(180deg); }
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle > .ym-sl-phone-transport-icon {
+      width: 24px;
+      height: 24px;
+      overflow: visible;
+      transition: filter .25s ease, color .25s ease;
+    }
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle.is-looping > .ym-sl-phone-transport-icon {
+      transform: translateZ(0);
     }
     /* Shuffle / repeat are redrawn as thick strokes, so they need a little more
        room than the old solid 22px glyphs to carry the same weight beside the
@@ -4223,43 +4248,42 @@
     .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping > svg {
       color: #fff;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-track {
+    .ym-sl-fs-repeat-track {
       opacity: 0;
       stroke-dasharray: 32.15 17.85;
       stroke-dashoffset: 0;
       transition: opacity .06s linear;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-rail {
+    .ym-sl-fs-repeat-rail {
       transition: opacity .06s linear;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-head {
+    .ym-sl-fs-repeat-head {
       opacity: 0;
       transform-box: fill-box;
       offset-distance: 0%;
       transition: opacity .06s linear;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-head-top {
+    .ym-sl-fs-repeat-head-top {
       offset-path: path("M20.2 5A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2Z");
       offset-anchor: 100% 50%;
       offset-rotate: auto;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-head-bottom {
+    .ym-sl-fs-repeat-head-bottom {
       offset-path: path("M3.8 19A1.6 1.6 0 0 1 2.2 17.4V9.5H3V8.5A3.5 3.5 0 0 1 6.5 5H20.2A1.6 1.6 0 0 1 21.8 6.6V14.5H21V15.5A3.5 3.5 0 0 1 17.5 19H3.8Z");
       offset-anchor: 0% 50%;
       offset-rotate: auto -180deg;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-rail {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping .ym-sl-fs-repeat-rail {
       opacity: 0;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping :is(.ym-sl-fs-repeat-track, .ym-sl-fs-repeat-head) {
       opacity: 1;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping .ym-sl-fs-repeat-track {
       animation: ym-sl-fs-repeat-track .62s cubic-bezier(.65, 0, .35, 1) both;
       will-change: stroke-dashoffset;
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head {
+    :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping .ym-sl-fs-repeat-head {
       animation: ym-sl-fs-repeat-head .62s cubic-bezier(.65, 0, .35, 1) both;
       will-change: offset-distance;
     }
@@ -4273,7 +4297,7 @@
     }
     /* The numeral is always present and crossfades with the repeat mode, so
        entering and leaving repeat-one never swaps the icon. */
-    .ym-sl-fs-player-controls .ym-sl-fs-repeat-one {
+    .ym-sl-fs-repeat-one {
       opacity: 0;
       transform-box: fill-box;
       transform-origin: 50% 50%;
@@ -4281,12 +4305,14 @@
       transition: opacity .28s ease,
         transform .36s cubic-bezier(.34, 1.56, .64, 1);
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] .ym-sl-fs-repeat-one {
+    .ym-sl-fs-player-repeat[data-repeat-one="true"] .ym-sl-fs-repeat-one,
+    ytmusic-player-controls[repeat-mode="ONE"] .repeat > .ym-sl-phone-transport-toggle .ym-sl-fs-repeat-one {
       opacity: 1;
       transform: scale(1);
     }
     /* Repeat-one keeps a quiet halo after the loop lands. */
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] > svg {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat[data-repeat-one="true"] > svg,
+    ytmusic-player-controls[repeat-mode="ONE"] .repeat > .ym-sl-phone-transport-toggle > .ym-sl-phone-transport-icon {
       color: #fff;
       filter: drop-shadow(0 0 4px rgba(255, 255, 255, .38));
     }
@@ -4309,14 +4335,16 @@
     }
     /* Shuffle keeps the simple, readable idea: the engaged dot fades in and
        the icon gives one soft glow pulse. No spinning picture. */
-    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active > svg {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active > svg,
+    ytmusic-player-controls[shuffle-on] .shuffle > .ym-sl-phone-transport-toggle > .ym-sl-phone-transport-icon {
       color: #fff;
       filter: drop-shadow(0 0 3px rgba(255, 255, 255, .32));
     }
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active:hover > svg {
       filter: drop-shadow(0 0 5px rgba(255, 255, 255, .4));
     }
-    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg,
+    .ym-sl-phone-transport-toggle.is-glowing > .ym-sl-phone-transport-icon {
       animation: ym-sl-fs-shuffle-glow .52s ease-in-out both;
     }
     @keyframes ym-sl-fs-shuffle-glow {
@@ -4349,7 +4377,8 @@
        glyph, so it needs no extra cue). The dot is always present but
        opacity-gated so it fades in/out instead of popping. */
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle::after,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat::after {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat::after,
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle::after {
       content: "";
       position: absolute;
       bottom: 2px;
@@ -4360,18 +4389,24 @@
       border-radius: 50%;
       background: #fff;
       opacity: 0;
+      pointer-events: none;
       transition: opacity .2s ease;
     }
+    .ym-yt-custom-icons .ym-sl-phone-transport-toggle::after { bottom: -5px; }
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.active::after,
-    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active::after {
+    .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active::after,
+    .ym-yt-custom-icons ytmusic-player-controls[shuffle-on] .shuffle > .ym-sl-phone-transport-toggle::after,
+    .ym-yt-custom-icons ytmusic-player-controls:is([repeat-mode="ALL"], [repeat-mode="ONE"]) .repeat > .ym-sl-phone-transport-toggle::after {
       opacity: 1;
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-track,
-      .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.is-looping .ym-sl-fs-repeat-head,
-      .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg {
+      :is(.ym-sl-fs-player-repeat, .ym-sl-phone-transport-toggle).is-looping :is(.ym-sl-fs-repeat-track, .ym-sl-fs-repeat-head),
+      .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle.is-glowing > svg,
+      .ym-sl-phone-transport-toggle.is-glowing > .ym-sl-phone-transport-icon {
         animation: none;
       }
+      .ym-yt-custom-icons .ym-sl-phone-transport-toggle::after,
+      .ym-sl-phone-transport-icon .ym-sl-fs-repeat-one { transition: none; }
     }
     /* Like / Dislike are OUR OWN buttons. Inactive = outline thumb; active =
        the GLYPH itself fills (CSS fills the path) — there is NO background pill
@@ -9402,6 +9437,7 @@
         /* One number drives both the card and the chrome's left inset, so the
            two can never drift apart. */
         --ym-sl-fs-portrait-art: clamp(96px, 14vh, 176px);
+        --ym-sl-fs-portrait-controls-inset: 24px;
       }
       /* Lyrics first: full width, and the pane STOPS above the bottom band so
          no line can be painted under the transport (the other half of the
@@ -9438,6 +9474,18 @@
           transparent 100%
         );
       }
+      /* The pane mask reaches both scroll edges when the panel fills its height. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-lyrics {
+        --ym-sl-fs-portrait-fade-top: clamp(56px, 9vh, 140px);
+        --ym-sl-fs-portrait-fade-bottom: clamp(72px, 10vh, 144px);
+        bottom: calc(var(--ym-sl-fs-portrait-controls-inset) + 16px + var(--ym-sl-fs-portrait-controls-height, clamp(150px, 16vh, 280px)));
+        padding-block: 0;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-lyrics #ym-sl-panel.SpicyRenderer .LyricsContent {
+        --ym-sl-lyrics-offset: 0px !important;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
       /* The artwork, demoted to a small square card. top:auto matters: the base
          pane is stretched top-to-bottom, and leaving that in place would keep
          a full-height flex box behind the card. */
@@ -9464,16 +9512,21 @@
          bottom as the card, so the two sit on one line. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
         top: auto;
-        bottom: 24px;
+        bottom: var(--ym-sl-fs-portrait-controls-inset);
         left: calc(48px + var(--ym-sl-fs-portrait-art));
         right: clamp(24px, 5vw, 72px);
         width: auto;
         height: auto;
       }
-      /* A full-band volume slider reads as a stray line at this width; cap it
-         and keep it with the transport. */
+      /* Keep the cover's heart out of the portrait transport stack. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls > .ym-sl-fs-art-like {
+        position: absolute;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls > .ym-sl-fs-title {
+        margin-bottom: 14px;
+      }
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-volume-group {
-        max-width: 320px;
+        max-width: none;
         align-self: flex-start;
       }
 
@@ -10286,11 +10339,8 @@
       pointer-events: none;
     }
 
-    /* Classic top chrome is replaced by the Hits header. The player-controls
-       layer is hidden too: the header owns the track details, while a dedicated
-       dock carries the transport, seek, volume and utility controls. */
+    /* The Hits header takes over the regular top chrome. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-controls,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-player-controls,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-title,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-nextup {
       display: none !important;
@@ -10331,6 +10381,7 @@
       align-items: flex-start;
       gap: clamp(16px, 2vw, 28px);
     }
+    .ym-sl-fs-hits-art-column { display: contents; }
     .ym-sl-fs-hits-artwrap {
       position: relative;
       flex: 0 0 auto;
@@ -10715,131 +10766,193 @@
       width: 16px;
       height: 16px;
     }
-    /* ---- Hits control dock (retired) -------------------------------------
-       The nodes stay in the tree for the live state sync, but cover-art Hits
-       hides the dock: no seek, transport or volume row. Playback is driven by
-       the keyboard, and the header carries only the track details. */
-    .ym-sl-fs-hits-dock {
-      display: none;
-      margin-top: 14px;
-      padding: 0;
-      box-sizing: border-box;
-      border: 0;
-      border-radius: 0;
-      background: none;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      color: #fff;
-      font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
-        "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
-        BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-      pointer-events: auto;
+    .ym-sl-fs-mode-hits {
+      --ym-sl-hits-corner-right: clamp(16px, 2vw, 34px);
+      --ym-sl-hits-corner-bottom: clamp(16px, 2.7vh, 34px);
+      --ym-sl-hits-pill-height: 48px;
+      --ym-sl-hits-pill-width: 120px;
     }
-    .ym-sl-fs-hits-seek {
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-search-cta {
+      right: calc(var(--ym-sl-hits-corner-right) + var(--ym-sl-hits-pill-width) + 10px);
+      bottom: var(--ym-sl-hits-corner-bottom);
+    }
+    .ym-sl-fs-hits-pill {
+      position: absolute;
+      right: var(--ym-sl-hits-corner-right);
+      bottom: var(--ym-sl-hits-corner-bottom);
+      z-index: 24;
+      display: none;
+      align-items: center;
+      width: var(--ym-sl-hits-pill-width);
+      height: var(--ym-sl-hits-pill-height);
+      box-sizing: border-box;
+      padding: 2px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 999px;
+      background: #151215;
+      color: #fff;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) .ym-sl-fs-hits-pill {
+      display: flex;
+    }
+    .ym-sl-fs-hits-pill button {
       display: flex;
       align-items: center;
-      gap: 9px;
-      width: 100%;
-      min-width: 0;
-    }
-    .ym-sl-fs-hits-time {
-      flex: 0 0 auto;
-      min-width: 32px;
-      color: rgba(255, 255, 255, .5);
-      font-family: inherit;
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: .02em;
-      user-select: none;
-    }
-    .ym-sl-fs-hits-time[data-time="total"] { text-align: right; }
-    .ym-sl-fs-hits-range {
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 3px;
-      margin: 0;
+      justify-content: center;
+      height: 100%;
+      padding: 0;
       border: 0;
       border-radius: 999px;
-      background: transparent;
-      outline: none;
-      appearance: none;
-      -webkit-appearance: none;
+      background: none;
+      color: inherit;
+      font: inherit;
       cursor: pointer;
+      transition: background-color .14s ease;
     }
-    .ym-sl-fs-hits-range:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, .5);
-      outline-offset: 4px;
+    .ym-sl-fs-hits-pill button:hover { background: rgba(255, 255, 255, .08); }
+    .ym-sl-fs-hits-pill button:active { background: rgba(255, 255, 255, .14); }
+    .ym-sl-fs-hits-pill .ym-sl-fs-hits-pill-play { flex: 0 0 42px; }
+    .ym-sl-fs-hits-pill-play svg { display: block; width: 17px; height: 17px; }
+    .ym-sl-fs-hits-pill .ym-sl-fs-hits-pill-expand {
+      flex: 1;
+      gap: 6px;
+      padding-right: 4px;
     }
-    /* The classic seek skin supplies the fill gradient; these make the thumb
-       visible without the hidden classic scrubber's hover class. */
-    .ym-sl-fs-hits-range::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 10px;
-      height: 10px;
-      margin-top: -3.5px;
-      border: 0;
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
-      opacity: .65;
+    .ym-sl-fs-hits-pill-time {
+      color: rgba(255, 255, 255, .75);
+      font-family: "SpicyLyrics", "Segoe UI", sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
-    .ym-sl-fs-hits-range::-moz-range-thumb {
-      width: 10px;
-      height: 10px;
-      border: 0;
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
-      opacity: .65;
+    .ym-sl-fs-hits-pill-expand svg {
+      width: 15px;
+      height: 15px;
+      transition: transform .22s cubic-bezier(.23, 1, .32, 1);
     }
-    .ym-sl-fs-hits-dock:hover .ym-sl-fs-hits-range::-webkit-slider-thumb { opacity: 1; }
-    .ym-sl-fs-hits-dock:hover .ym-sl-fs-hits-range::-moz-range-thumb { opacity: 1; }
-    .ym-sl-fs-hits-dock-row {
+    .ym-sl-fs-hits-pill-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+    /* The shared fullscreen layer becomes a compact player in Hits. The
+       layout stays put while the panel moves and fades around the pill. */
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls {
+      inset: auto var(--ym-sl-hits-corner-right)
+        calc(var(--ym-sl-hits-corner-bottom) + var(--ym-sl-hits-pill-height) + 10px) auto;
+      z-index: 23;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin-top: 8px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      width: min(420px, calc(100% - var(--ym-sl-hits-corner-right) * 2));
+      height: auto;
+      box-sizing: border-box;
+      padding: 13px clamp(12px, 2.2vw, 19px) 12px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 18px;
+      background: #191619;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, .28);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      translate: none;
+      transform-origin: calc(100% - 38px) calc(100% + 10px);
+      transform: translate(5px, 13px) scale(.91);
+      transition: none;
     }
-    .ym-sl-fs-hits-transport {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      flex: 0 0 auto;
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.has-opened-popout {
+      transition: transform .195s cubic-bezier(.36, 0, .55, 1),
+        opacity .165s cubic-bezier(.36, 0, .55, 1), visibility 0s .195s;
     }
-    .ym-sl-fs-hits-dock .ym-sl-fs-hits-btn.is-icon {
-      width: 34px;
-      min-height: 34px;
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.is-popout-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: none;
+      transition: transform .245s cubic-bezier(.23, 1, .32, 1),
+        opacity .17s ease-out, visibility 0s;
+    }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-play-chip,
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-scrubber,
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-volume-group {
+      pointer-events: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-scrubber {
+      order: 1;
+      position: static;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 22px auto;
+      gap: 1px 8px;
+      width: auto;
       padding: 0;
+      opacity: 1;
+      transform: none;
     }
-    .ym-sl-fs-hits-transport .ym-sl-fs-hits-btn svg,
-    .ym-sl-fs-hits-transport .ym-sl-fs-hits-btn .ym-sl-fs-hits-icon {
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-time {
+      color: rgba(255, 255, 255, .72);
+      font-size: 12px;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-play-chip {
+      order: 2;
+      position: static;
+      width: auto;
+      /* The seek timestamps add height above transport. Balance it against the volume rail. */
+      margin: -6px 0 6px;
+      padding: 0;
+      opacity: 1;
+      transform: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-transport {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(3, auto) minmax(0, 1fr);
+      gap: clamp(0px, 1.5vw, 13px);
+      width: 100%;
+    }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-repeat { justify-self: end; }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-like--edge,
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-dislike--edge { display: none; }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-volume-group {
+      order: 3;
+      display: flex;
+      align-self: stretch;
+      width: auto;
+      padding: 0;
+      margin: 0;
+      gap: 10px;
+      transform: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-volume-icon {
+      display: block;
       width: 17px;
       height: 17px;
+      color: rgba(255, 255, 255, .75);
     }
-    .ym-sl-fs-hits-volume-group {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      flex: 1 1 100px;
-      min-width: 82px;
-      max-width: 160px;
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls {
+      --ym-am-bar: 4px;
+      --ym-am-bar-hover: 6px;
     }
-    .ym-sl-fs-hits-volume-icon {
-      width: 16px;
-      height: 16px;
-      flex: 0 0 auto;
-      display: block;
-      color: rgba(255, 255, 255, .58);
-      fill: none;
-      stroke: currentColor;
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-player-seek {
+      width: 100%;
+      height: 22px;
     }
-    .ym-sl-fs-hits-volume-icon.is-muted { opacity: .45; }
-    .ym-sl-fs-hits-volume { max-width: 150px; }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-player-volume {
+      flex: 1;
+      height: 22px;
+    }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-volume:focus-visible::after {
+      content: none;
+    }
+    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls :focus-visible,
+    .ym-sl-fs-hits-pill button:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .86);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.has-opened-popout,
+      .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.is-popout-open,
+      .ym-sl-fs-hits-pill button, .ym-sl-fs-hits-pill-expand svg {
+        transition: none;
+      }
+    }
     .ym-sl-fs-hits-btn {
       -webkit-appearance: none;
       appearance: none;
@@ -10974,6 +11087,7 @@
     .ym-sl-fs-hits-top-utils:focus-within {
       opacity: 1;
     }
+    .ym-sl-fs-hits-top-utils > .ym-sl-fs-hits-portrait-control { display: none; }
     /* Keep the cluster compact once the header column starts to reach it. */
     @media (max-width: 1400px) {
       .ym-sl-fs-hits-top-utils .ym-sl-fs-hits-layout .ym-sl-fs-hits-btn-label {
@@ -10985,14 +11099,34 @@
         justify-content: center;
       }
     }
+    /* Portrait Hits controls sit directly below the cover. */
+    @media (max-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-art-column {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils {
+        position: static;
+        margin-top: 6px;
+      }
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils > .ym-sl-fs-hits-btn {
+        display: inline-flex;
+        width: 34px;
+        min-height: 38px;
+        padding: 0;
+      }
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils .ym-sl-fs-hits-btn-label,
+      .ym-sl-fs-mode-hits .ym-sl-fs-hits-actions > .ym-sl-fs-hits-options {
+        display: none;
+      }
+    }
     /* ---- lyrics column --------------------------------------------------- */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics {
       left: 50% !important;
       top: calc(var(--ym-sl-fs-hits-head-h, 360px) + clamp(16px, 2.6vh, 28px)) !important;
-      /* No reserved bottom band: the dock lives in the header flow (or the
-         left column for MV), so the column runs all the way to the screen
-         edge and only the top mask fades. The old 52px inset + 48px padding
-         stacked into ~100px of dead air that read as clipped lyrics. */
+      /* The playback pill floats over the corner while the lyrics run to the bottom edge. */
       bottom: 0 !important;
       /* The base pane is height:100%; with top+bottom set, that height would
          beat the insets and stop the column ending cleanly at the bottom. */
@@ -11176,8 +11310,6 @@
       .ym-sl-fs-hits-actions { margin-top: 12px; gap: 6px; }
       .ym-sl-fs-hits-btn { min-height: 34px; padding: 0 11px; font-size: 12px; }
       .ym-sl-fs-hits-btn.is-icon { width: 34px; padding: 0; }
-      .ym-sl-fs-hits-dock { margin-top: 12px; }
-      .ym-sl-fs-hits-dock .ym-sl-fs-hits-btn.is-icon { width: 32px; min-height: 32px; }
     }
     @media (max-height: 760px) {
       .ym-sl-fs-hits-inner { padding-top: 20px; }
@@ -11185,7 +11317,6 @@
       .ym-sl-fs-hits-title { font-size: clamp(26px, 3vw, 38px); }
       .ym-sl-fs-hits-credits { margin-top: 8px; }
       .ym-sl-fs-hits-actions { margin-top: 10px; }
-      .ym-sl-fs-hits-dock { margin-top: 12px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .ym-sl-fs-hits-btn,
@@ -12438,6 +12569,11 @@
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle {
       display: block;
     }
+    @media (max-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-overlay :is(.ym-sl-fs-media, .ym-sl-fs-hits-artwrap) > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle:disabled {
+        display: none;
+      }
+    }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
       left: auto;
       right: clamp(16px, 3vw, 44px);
@@ -13505,6 +13641,13 @@
     if (panelEl.parentElement !== host) host.appendChild(panelEl);
   }
 
+  const fsPortraitViewport = window.matchMedia("(max-aspect-ratio: 1 / 1)");
+
+  function fsUsesPortraitCoverLayout() {
+    return fsActive && fsPortraitViewport.matches && fsLayoutMode === "side" &&
+      !fsSavedVideo && !fsStage;
+  }
+
   function findPlayerVideo() {
     // NEVER fall back to a document-wide `document.querySelector("video")`.
     // While fullscreen is open, YTM's video has been reparented into
@@ -14176,6 +14319,7 @@
   }
 
   function animateFsChromeFlip(start) {
+    const animations = [];
     for (const { el, rect } of start) {
       if (!el.isConnected) continue;
       const end = el.getBoundingClientRect();
@@ -14187,15 +14331,16 @@
       const dy = rect.top - end.top;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
       try {
-        el.animate(
+        animations.push(el.animate(
           [
             { translate: dx + "px " + dy + "px", opacity: .25 },
             { translate: "0px 0px", opacity: 1 },
           ],
           { duration: 520, easing: "cubic-bezier(.22, .61, .36, 1)" }
-        );
+        ));
       } catch (_) {}
     }
+    return animations;
   }
 
   function applyFullscreenLayout(mode, persist) {
@@ -14329,6 +14474,7 @@
     // The column's left/width are CSS-transitioned (no frost re-measure needed).
     fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
+    if (wasHits !== (fsLayoutMode === "hits")) setFsHitsPopoutOpen(false);
     refreshFullscreenPlayerState();
     placeFsArtUi();
     if (lyricsFlipStart && fsLyricsHost) {
@@ -14382,9 +14528,6 @@
     // Runs AFTER the chrome re-homing, so the measured end rect is the one the
     // switch actually settles on.
     if (chromeFlipStart) animateFsChromeFlip(chromeFlipStart);
-    // The Hits dock stays in the cover-art header flow; music videos never use
-    // this composition, so there is no bottom-left placement any more.
-    placeFsHitsDock();
     if (fsLayoutSelect) {
       // Now a button rather than a <select>, so the mode rides on the dataset
       // instead of .value, and the tooltip is refreshed so the announced
@@ -14524,15 +14667,13 @@
     return svg;
   }
 
-  /* ---- stage layout -------------------------------------------------------
-     The cover stops being a card: it runs the full height of the overlay on its
-     side and feathers into the Kawarp backdrop, the way Spicy's canvas stage
-     does. COVER ART ONLY — a music video owns its own layout and its own side,
-     so every CSS rule for this is gated on :not(.ym-sl-fs-has-video) and the
-     class is simply ignored while a video is attached. */
+  /* Stage feathers the media into the backdrop in landscape fullscreen. */
   const FS_STAGE_KEY = "aurora.fs.stage";
   let fsStage = false;
-  let fsStageBtn = null;
+  let fsStagePreferred = false;
+  let fsStageAnimTimer = 0;
+  let restoreFsStageMedia = null;
+  let fsStageChromeAnimations = [];
 
   function readStoredFsStage() {
     try {
@@ -14552,22 +14693,28 @@
      measured identical in and out of stage), so nothing else is touched. */
   const FS_STAGE_ANIM_MS = 520;
 
-  function applyFsStage(on, persist) {
-    const next = !!on;
-    const animate = next !== fsStage && !!fsOverlay && fsLayoutApplied &&
-      !!fsMediaHost &&
-      !(window.matchMedia &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function stopFsStageAnimation() {
+    restoreFsStageMedia?.();
+    for (const animation of fsStageChromeAnimations) animation.cancel();
+    fsStageChromeAnimations = [];
+    if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
+    fsStageAnimTimer = 0;
+    fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
+  }
+
+  function applyFsStage(animateChange = false) {
+    const available = !fsPortraitViewport.matches;
+    const next = available && fsStagePreferred;
+    const animate = animateChange && next !== fsStage && fsOverlay &&
+      fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
     const chromeStart = animate ? captureFsChromeFlip() : null;
+    stopFsStageAnimation();
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
-    if (persist) {
-      try {
-        localStorage.setItem(FS_STAGE_KEY, fsStage ? "1" : "0");
-      } catch (_) {}
-    }
+    const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
+      fsStageBtn.disabled = !available;
       fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
       fsStageBtn.classList.toggle("is-on", fsStage);
     }
@@ -14575,17 +14722,23 @@
     // The pane's corner radius is the one piece CSS can animate on its own; it
     // lives on the <video>, so arm it for the length of the switch.
     fsOverlay.classList.add("ym-sl-fs-stage-anim");
-    if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = window.setTimeout(() => {
       fsStageAnimTimer = 0;
+      fsStageChromeAnimations = [];
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-stage-anim");
     }, FS_STAGE_ANIM_MS + 100);
     void fsOverlay.offsetWidth;
     animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    if (chromeStart) animateFsChromeFlip(chromeStart);
+    if (chromeStart) fsStageChromeAnimations = animateFsChromeFlip(chromeStart);
   }
 
-  let fsStageAnimTimer = 0;
+  function syncFsStageViewport() {
+    applyFsStage();
+    if (fsLayoutMode !== "side") return;
+    syncFsChromeStructure();
+    spicyLiveSyncSettings();
+    recentreActiveLine();
+  }
 
   const FS_MEDIA_ANIM_PROPS = [
     "left", "top", "right", "bottom", "width", "height", "max-height",
@@ -14647,6 +14800,8 @@
       anim = null;
     }
     const restore = () => {
+      if (restoreFsStageMedia !== restore) return;
+      restoreFsStageMedia = null;
       if (anim) { try { anim.cancel(); } catch (_) {} }
       for (const prop of FS_MEDIA_ANIM_PROPS) {
         const pair = saved[prop];
@@ -14654,6 +14809,7 @@
         else el.style.removeProperty(prop);
       }
     };
+    restoreFsStageMedia = restore;
     if (anim) anim.finished.then(restore, restore);
     else restore();
   }
@@ -14773,19 +14929,19 @@
     const stageBtn = h("button", {
       type: "button",
       class: "ym-sl-fs-art-swap ym-sl-fs-stage-toggle",
-      "aria-pressed": fsStage ? "true" : "false",
       title: "Stage layout",
       "aria-label": "Stage layout",
     }, fsStageIcon());
-    fsStageBtn = stageBtn;
     stageBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      const turningOn = !fsStage;
-      applyFsStage(turningOn, true);
+      if (fsPortraitViewport.matches) return;
+      fsStagePreferred = !fsStagePreferred;
+      try { localStorage.setItem(FS_STAGE_KEY, fsStagePreferred ? "1" : "0"); } catch (_) {}
+      applyFsStage(true);
       // Stage is a side-layout composition; from Hits it has to leave the
       // header behind or the toggle would flip state with nothing on screen.
-      if (turningOn && fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
+      if (fsStage && fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
         applyFullscreenLayout("side", true);
       }
     });
@@ -14796,7 +14952,8 @@
     placeFsArtUi();
     applyFsRatingToButtons(getCurrentFsVideoId());
     // Restore the saved choice before the first paint.
-    applyFsStage(readStoredFsStage(), false);
+    fsStagePreferred = readStoredFsStage();
+    applyFsStage();
   }
 
   // The shade changes sides on its OWN clock, after it has faded out. Flipping
@@ -14944,17 +15101,28 @@
     }
     const actual = fsVolumeActualFromUi(v);
     fsPlayerVolumeActual = actual;
+    if (fsLayoutMode === "hits") {
+      const player = window.YTMod?.player;
+      if (player?.getVolume?.()?.muted) player.setMuted?.(false);
+      if (!findPlayerVolumeRange()) {
+        player?.setVolume?.(actual / 100);
+        return;
+      }
+    }
     setPlayerVolume(actual);
   }
 
   function syncFullscreenVolumeControl() {
     if (!fsPlayerVolumeRange) return;
     const source = findPlayerVolumeRange();
-    if (!source) return;
-    const sourceValue = Number(source.value);
-    const sourceMax = Number(source.max);
-    if (!Number.isFinite(sourceValue) || !Number.isFinite(sourceMax) || sourceMax <= 0) return;
-    const actual = clamp((sourceValue / sourceMax) * 100, 0, 100);
+    const max = Number(source?.max);
+    let percent = max > 0 ? (Number(source.value) / max) * 100 : NaN;
+    if (!Number.isFinite(percent) && fsLayoutMode === "hits") {
+      const info = window.YTMod?.player?.getVolume?.();
+      percent = info?.slider ?? (info?.media ?? NaN) * 100;
+    }
+    if (!Number.isFinite(percent)) return;
+    const actual = clamp(percent, 0, 100);
     if (actual === fsPlayerVolumeActual) return;
     // The track is a <div> (no .value). Skip while the user is driving it so the
     // 500ms refresh loop doesn't fight an in-progress drag/focus.
@@ -14992,7 +15160,7 @@
     if (label && label.textContent !== text) label.textContent = text;
   }
 
-  function syncFullscreenSeekControl() {
+  function syncFullscreenSeekControl(clockOnly = false) {
     if (!fsPlayerSeekRange || !window.YTMod || !window.YTMod.player) return;
     const position = Number(window.YTMod.player.getPositionMs());
     const duration = Number(window.YTMod.player.getDurationMs());
@@ -15001,11 +15169,16 @@
     const driving = fsSeekDragging ||
       performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
     if (!driving) {
+      const clock = formatClock(position);
+      if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
+      if (!clockOnly) setFsClockText(fsTimeCurrent, clock);
+    }
+    if (clockOnly) return;
+    if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
+    if (!driving) {
       fsPlayerSeekRange.value = String(position);
       fsPlayerSeekRange.style.setProperty("--slider-fill", percent + "%");
-      setFsClockText(fsTimeCurrent, formatClock(position));
     }
-    if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
     setFsClockText(fsTimeTotal, formatClock(duration));
   }
 
@@ -15179,14 +15352,21 @@
     state.raf = requestAnimationFrame(step);
   }
 
+  function setFullscreenPlayIcons(action) {
+    const inHits = fsLayoutMode === "hits" && fsHits;
+    const pillPlay = inHits && fsHits.pillPlay;
+    if (pillPlay && pillPlay.dataset.playState !== action) fsSetPlayMorph(pillPlay, action);
+    if (fsPlayerPlayButton.dataset.playState !== action) {
+      fsSetPlayMorph(fsPlayerPlayButton, action, !!inHits && fsPlayerControls.inert);
+    }
+  }
+
   function refreshFullscreenPlayerState() {
     if (!fsPlayerPlayButton) return;
     refreshFsRatingState();
-    if (fsLayoutMode === "hits") {
-      syncFsHitsLive();
-      return;
-    }
-    syncFullscreenSeekControl();
+    const hits = fsLayoutMode === "hits";
+    if (hits) syncFsHitsLive();
+    syncFullscreenSeekControl(hits && fsPlayerControls.inert);
     syncFullscreenVolumeControl();
     const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
       ? window.YTMod.player.isPaused()
@@ -15194,10 +15374,8 @@
     // Only morph when the transport state actually flips. This runs on a 500ms
     // interval, so the paths are otherwise left alone for the whole session.
     const playState = paused === true ? "play" : (paused === false ? "pause" : "");
-    if (playState && fsPlayerPlayButton.dataset.playState !== playState) {
-      fsSetPlayMorph(fsPlayerPlayButton, playState);
-    }
-    syncFullscreenModeButtons();
+    if (playState) setFullscreenPlayIcons(playState);
+    if (!fsPlayerControls.inert) syncFullscreenModeButtons();
     // NOTE: the edge Like / Dislike buttons are no longer
     // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
     // so there is nothing to chase; re-pinning was itself a source of the
@@ -15278,25 +15456,26 @@
     }
   }
 
-  // One-shot toggle animation. The class lives on the BUTTON, not the SVG, so
-  // the repeat-one glyph can be swapped after the spin without losing the
-  // effect if a state tick lands late.
   function animateFsToggleIcon(button, cls) {
     if (!button || !fsMotionOK()) return;
-    button.classList.remove(cls);
-    void button.offsetWidth;
-    button.classList.add(cls);
-    let done = () => {};
+    if (button.__fsToggleFinish) {
+      button.__fsToggleFinish();
+      void button.offsetWidth;
+    }
+    const animation = cls === "is-looping" ? "ym-sl-fs-repeat-track" : "ym-sl-fs-shuffle-glow";
+    const onEnd = (event) => {
+      if (event.animationName === animation) finish();
+    };
     const finish = () => {
       window.clearTimeout(timer);
       button.classList.remove(cls);
-      button.removeEventListener("animationend", done);
+      button.removeEventListener("animationend", onEnd);
+      button.__fsToggleFinish = null;
     };
-    done = finish;
-    // The repeat rails animate as groups inside the SVG; animationend bubbles
-    // from those groups to the button, so the listener belongs here.
     const timer = window.setTimeout(finish, 1200);
-    button.addEventListener("animationend", done, { once: true });
+    button.__fsToggleFinish = finish;
+    button.addEventListener("animationend", onEnd);
+    button.classList.add(cls);
   }
 
   // A one-shot conveyor on the skip glyph. The CSS animations total ~360ms;
@@ -15304,8 +15483,10 @@
   // at rest and nothing keeps an animation attached.
   function animateFsSkip(button) {
     if (!button || !fsMotionOK()) return;
-    button.classList.remove("is-skipping");
-    void button.offsetWidth;
+    if (button.classList.contains("is-skipping")) {
+      button.classList.remove("is-skipping");
+      void button.offsetWidth;
+    }
     button.classList.add("is-skipping");
     if (button.__fsSkipTimer) window.clearTimeout(button.__fsSkipTimer);
     button.__fsSkipTimer = window.setTimeout(() => {
@@ -15400,6 +15581,80 @@
     svg.classList.add("ym-sl-fs-skip-icon");
     return svg;
   }
+
+  const phoneTransportIcons = new Map();
+  const PHONE_TRANSPORT_BUTTONS = "#top-player-bar #right-controls-mweb :is(.play-pause-button, .previous-button, .next-button) > button, " +
+    "ytmusic-player-controls .controls :is(.shuffle, .previous-button, .play-pause-button, .next-button, .repeat) > button";
+
+  function syncPhoneTransportIcons() {
+    const page = document.documentElement.classList.contains("ym-yt-custom-icons") &&
+      document.querySelector("ytmusic-player-page[is-mweb-modernization-enabled]");
+    if (!page) {
+      clearPhoneTransportIcons();
+      return;
+    }
+    for (const [button, icon] of phoneTransportIcons) {
+      if (!page.contains(button) || icon.svg.parentElement !== button) icon.remove();
+    }
+    for (const button of page.querySelectorAll(PHONE_TRANSPORT_BUTTONS)) {
+      if (phoneTransportIcons.has(button) || !button.querySelector(":scope > yt-icon")) continue;
+      mountPhoneTransportIcon(button, page);
+    }
+  }
+
+  function mountPhoneTransportIcon(button, page) {
+    const wrapper = button.parentElement;
+    const isPlay = wrapper.classList.contains("play-pause-button");
+    const toggleParts = wrapper.classList.contains("shuffle") ? FS_ICON_SHUFFLE
+      : wrapper.classList.contains("repeat") ? FS_ICON_REPEAT : null;
+    const svg = toggleParts ? fsSvgIcon(toggleParts) : isPlay ? fsPlayMorphSvg() : fsSkipIconSvg();
+    svg.classList.add("ym-sl-phone-transport-icon");
+    if (wrapper.classList.contains("previous-button")) svg.classList.add("ym-sl-phone-transport-prev");
+    button.classList.add("ym-sl-phone-transport");
+    if (toggleParts) button.classList.add("ym-sl-phone-transport-toggle");
+    button.appendChild(svg);
+
+    let observer;
+    const animateIcon = () => {
+      if (toggleParts) animateFsToggleIcon(button, toggleParts === FS_ICON_REPEAT ? "is-looping" : "is-glowing");
+      else animateFsSkip(button);
+    };
+    if (isPlay) {
+      const playerView = button.closest("#top-player-bar") ? "TABS_VIEW" : "FULL_PLAYER_VIEW";
+      const syncPlayIcon = () => {
+        const nativeIcon = button.querySelector(":scope > yt-icon")?.icon;
+        const label = button.getAttribute("aria-label")?.toLowerCase();
+        const action = nativeIcon === "PAUSE" || label === "pause" ? "pause"
+          : nativeIcon === "PLAY_ARROW" || label === "play" || window.YTMod.player.isPaused() ? "play" : "pause";
+        if (svg.dataset.playState === action) return;
+        const immediate = !svg.dataset.playState || page.getAttribute("player-page-ui-state") !== playerView;
+        fsSetPlayMorph(svg, action, immediate);
+      };
+      syncPlayIcon();
+      observer = new MutationObserver(syncPlayIcon);
+      observer.observe(button, { attributes: true, attributeFilter: ["aria-label"] });
+    } else {
+      button.addEventListener("click", animateIcon);
+    }
+    phoneTransportIcons.set(button, { svg, remove() {
+      observer?.disconnect();
+      button.removeEventListener("click", animateIcon);
+      button.__fsToggleFinish?.();
+      if (svg.__fsPlayMorph?.raf) cancelAnimationFrame(svg.__fsPlayMorph.raf);
+      if (button.__fsSkipTimer) {
+        clearTimeout(button.__fsSkipTimer);
+        button.__fsSkipTimer = 0;
+      }
+      button.classList.remove("ym-sl-phone-transport", "ym-sl-phone-transport-toggle", "is-skipping");
+      svg.remove();
+      phoneTransportIcons.delete(button);
+    } });
+  }
+
+  function clearPhoneTransportIcons() {
+    for (const icon of phoneTransportIcons.values()) icon.remove();
+  }
+
   // Shuffle / Repeat / Repeat-one for the transport chip. These are NOT from
   // Icons.ts — Spicy's transport set has no equivalent — so they are plain 24x24
   // solid paths, square like the chip's own buttons, and Repeat-one carries its
@@ -15626,6 +15881,7 @@
   }
 
   function positionFsEdgeButtons() {
+    if (fsLayoutMode === "hits") return;
     if (!fsPlayerLikeButton || !fsPlayerDislikeButton) return;
     // Video side mode lays the rating buttons out in the metadata row. Clear
     // the old absolute coordinates so the flex row owns their position; the
@@ -15898,52 +16154,6 @@
     return svg;
   }
 
-  // Apple Music-style custom player-bar glyphs (the set behind the theme's
-  // "Custom player-bar icons" switch). The thumb is one closed outline; the
-  // pressed state fills that same path. Previous/Next point in their own
-  // directions, so Hits no longer rotates the shared skip glyph.
-  function fsHitsSolid(d) {
-    return {
-      tag: "path",
-      attrs: {
-        d,
-        fill: "currentColor",
-        stroke: "currentColor",
-        "stroke-width": "0.8",
-        "stroke-linejoin": "round",
-      },
-    };
-  }
-  const FS_HITS_ICON_PREV = [
-    fsHitsSolid("M19.2 5.8v12.4L10.6 12l8.6-6.2Z"),
-    fsHitsSolid("M2 12 11.8 4.2v15.6L2 12Z"),
-  ];
-  const FS_HITS_ICON_NEXT = [
-    fsHitsSolid("M4.8 5.8v12.4L13.4 12 4.8 5.8Z"),
-    fsHitsSolid("M22 12 12.2 4.2v15.6L22 12Z"),
-  ];
-  const FS_HITS_ICON_PLAY = [
-    { tag: "path", attrs: { d: "M6 4.9 19.4 12 6 19.1Z", fill: "currentColor", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" } },
-  ];
-  const FS_HITS_ICON_PAUSE = [
-    { tag: "rect", attrs: { x: "6", y: "5", width: "4.4", height: "14", rx: "1.6", fill: "currentColor", stroke: "none" } },
-    { tag: "rect", attrs: { x: "13.6", y: "5", width: "4.4", height: "14", rx: "1.6", fill: "currentColor", stroke: "none" } },
-  ];
-  const FS_HITS_LIKE_PATH = "M5.8 20A1.8 1.8 0 0 1 4 18.2v-5.4A1.8 1.8 0 0 1 5.8 11h2.9l2.8-4.7a1.95 1.95 0 0 1 3.6 1.2l-.55 3.7h4.1a2 2 0 0 1 1.97 2.4l-1.02 4.3A2.55 2.55 0 0 1 16.97 20H5.8Z";
-  function fsHitsThumbSvg(kind) {
-    const attrs = {
-      d: FS_HITS_LIKE_PATH,
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "2.1",
-      "stroke-linejoin": "round",
-    };
-    if (kind === "dislike") attrs.transform = "translate(0 24) scale(1 -1)";
-    const svg = fsSvgIcon([{ tag: "path", attrs }], "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-fs-hits-icon");
-    return svg;
-  }
-
   function fsHitsButton(cls, label, icon, iconOnly) {
     const btn = h("button", {
       type: "button",
@@ -16112,100 +16322,22 @@
     fsOverlay.style.setProperty("--ym-sl-fs-hits-head-h", height + "px");
   }
 
-  function fsHitsClock(ms) {
-    const raw = Number(ms);
-    const total = Number.isFinite(raw) && raw > 0 ? Math.floor(raw / 1000) : 0;
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return m + ":" + String(s).padStart(2, "0");
-  }
-
-  function syncFsHitsSeek() {
-    if (!fsHits || !fsHits.seek) return;
-    const player = window.YTMod && window.YTMod.player;
-    if (!player || typeof player.getPositionMs !== "function") return;
-    const position = Number(player.getPositionMs());
-    const duration = typeof player.getDurationMs === "function"
-      ? Number(player.getDurationMs())
-      : NaN;
-    if (!Number.isFinite(position)) return;
-    const total = Number.isFinite(duration) && duration > 0 ? duration : 0;
-    if (total) {
-      const max = String(total);
-      if (fsHits.seek.max !== max) fsHits.seek.max = max;
-      setFsClockText(fsHits.seekTotal, fsHitsClock(total));
-    }
-    const driving = fsHits.seekDrag ||
-      performance.now() - (fsHits.seekAt || 0) < 1200;
-    if (!driving) {
-      fsHits.seek.value = String(clamp(position, 0, total || position));
-      const percent = total ? clamp(position / total * 100, 0, 100) : 0;
-      fsHits.seek.style.setProperty("--slider-fill", percent + "%");
-      setFsClockText(fsHits.seekCurrent, fsHitsClock(position));
-    }
-  }
-
-  function syncFsHitsVolume() {
-    if (!fsHits || !fsHits.volume) return;
-    const player = window.YTMod && window.YTMod.player;
-    if (!player || typeof player.getVolume !== "function") return;
-    const info = player.getVolume();
-    if (!info) return;
-    const percent = Number.isFinite(info.media)
-      ? info.media * 100
-      : (Number.isFinite(info.slider) ? info.slider : null);
-    if (percent === null) return;
-    const actual = clamp(percent, 0, 100);
-    if (fsHits.volumeIcon) {
-      fsHits.volumeIcon.classList.toggle("is-muted", info.muted === true);
-    }
-    const now = performance.now();
-    if (fsHits.volumeDrag || now - (fsHits.volumeAt || 0) < 900) return;
-    if (actual === fsHits.volumeActual) return;
-    fsHits.volumeActual = actual;
-    const clamped = fsVolumeUiFromActual(actual);
-    fsHits.volume.value = String(clamped);
-    fsHits.volume.style.setProperty("--slider-fill", clamped + "%");
-    fsHits.volume.setAttribute("aria-valuenow", String(clamped));
-  }
-
-  // The Hits dock belongs to the cover-art header flow. Music videos use the
-  // regular Video + Lyrics chrome, so there is no second placement any more.
-  function placeFsHitsDock() {
-    if (!fsHits || !fsHits.dock || fsHits.dock.parentElement === fsHits.inner) return;
-    fsHits.inner.appendChild(fsHits.dock);
+  function setFsHitsPopoutOpen(open, restoreFocus = false) {
+    if (!fsHits || !fsPlayerControls) return;
+    const inHits = fsLayoutMode === "hits";
+    const expanded = inHits && open;
+    const { expand } = fsHits;
+    if (restoreFocus) expand.focus({ preventScroll: true });
+    expand.setAttribute("aria-expanded", String(expanded));
+    expand.setAttribute("aria-label", expanded ? "Hide playback controls" : "Show playback controls");
+    fsPlayerControls.inert = inHits && !expanded;
+    if (expanded || !inHits) fsPlayerControls.classList.toggle("has-opened-popout", expanded);
+    fsPlayerControls.classList.toggle("is-popout-open", expanded);
+    if (expanded) refreshFullscreenPlayerState();
   }
 
   function syncFsHitsLive() {
     if (!fsHits || fsLayoutMode !== "hits") return;
-    const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
-      ? window.YTMod.player.isPaused()
-      : null;
-    // One button, two faces. Playing means the next click pauses, so the glyph
-    // shows Pause; paused shows Play. Only rebuild when the state actually flips.
-    if (fsHits.play) {
-      const action = paused === true ? "play" : (paused === false ? "pause" : "");
-      if (action && fsHits.play.dataset.playState !== action) {
-        fsHits.play.dataset.playState = action;
-        fsHits.play.replaceChildren(fsHitsIcon(
-          action === "pause" ? FS_HITS_ICON_PAUSE : FS_HITS_ICON_PLAY,
-          "0 0 24 24"
-        ));
-        const label = action === "pause" ? "Pause" : "Play";
-        fsHits.play.title = label;
-        fsHits.play.setAttribute("aria-label", label);
-      }
-    }
-    placeFsHitsDock();
-    syncFsHitsSeek();
-    syncFsHitsVolume();
-    const state = getFsRating(getCurrentFsVideoId());
-    const likeOn = state === "like";
-    const dislikeOn = state === "dislike";
-    fsHits.like.classList.toggle("is-on", likeOn);
-    fsHits.like.setAttribute("aria-pressed", likeOn ? "true" : "false");
-    fsHits.dislike.classList.toggle("is-on", dislikeOn);
-    fsHits.dislike.setAttribute("aria-pressed", dislikeOn ? "true" : "false");
     syncFsHitsChips(false);
     // The classic top-right chrome (and its layout button) is hidden in Hits,
     // so the floating top-right layout button carries the next mode.
@@ -16246,36 +16378,6 @@
     syncFsHitsGeometry();
   }
 
-  // Hits has ONE dynamic Play/Pause button. Ask for a STATE instead of blindly
-  // toggling: setPaused() keeps YTM's own UI, media session and listeners in
-  // step; clicking the player-bar toggle is the fallback for older bridges.
-  function setFsHitsPaused(paused) {
-    const player = window.YTMod && window.YTMod.player;
-    if (player && typeof player.setPaused === "function" &&
-        typeof player.isPaused === "function" && player.isPaused() !== null) {
-      const result = player.setPaused(!!paused);
-      if (result !== null) {
-        syncFsHitsLive();
-        return;
-      }
-    }
-    clickPlayerButton("play");
-    syncFsHitsLive();
-  }
-
-  function toggleFsHitsPlayback() {
-    const player = window.YTMod && window.YTMod.player;
-    const paused = player && typeof player.isPaused === "function"
-      ? player.isPaused()
-      : null;
-    if (paused === true || paused === false) {
-      setFsHitsPaused(!paused);
-      return;
-    }
-    clickPlayerButton("play");
-    syncFsHitsLive();
-  }
-
   function buildFsHits() {
     if (!fsOverlay || fsHits) return;
     const art = h("img", { class: "ym-sl-fs-hits-art", alt: "" });
@@ -16290,134 +16392,52 @@
     const chipProvider = h("span", { class: "ym-sl-fs-hits-chip ym-sl-fs-hits-chip-provider" }, chipProviderIcon, chipProviderText);
     const people = h("div", { class: "ym-sl-fs-hits-people" });
     const chips = h("div", { class: "ym-sl-fs-hits-chips" }, chipProvider, people);
-    const play = fsHitsButton("ym-sl-fs-hits-play", "Play", fsHitsIcon(FS_HITS_ICON_PLAY, "0 0 24 24"), true);
-    const previous = fsHitsButton("ym-sl-fs-hits-prev", "Previous", fsHitsIcon(FS_HITS_ICON_PREV, "0 0 24 24"), true);
-    const next = fsHitsButton("ym-sl-fs-hits-next", "Next", fsHitsIcon(FS_HITS_ICON_NEXT, "0 0 24 24"), true);
-    const like = fsHitsButton("ym-sl-fs-hits-like", "Like", fsHitsThumbSvg("like"), true);
-    const dislike = fsHitsButton("ym-sl-fs-hits-dislike", "Dislike", fsHitsThumbSvg("dislike"), true);
-    // Labeled secondary actions sit in their own row under the metadata chips,
-    // matching the provider boxes. The layout control stays at the top-right.
+    // Labeled secondary actions match the provider chips above them.
     const copyLink = fsHitsButton("ym-sl-fs-hits-copy-link", "Copy song link", fsHitsIcon(FS_HITS_ICON_LINK), false);
     const copyLyrics = fsHitsButton("ym-sl-fs-hits-copy", "Copy lyrics", fsHitsIcon(FS_HITS_ICON_COPY), false);
     const options = fsHitsButton("ym-sl-fs-hits-options", "Options", fsHitsIcon(FS_ICON_OPTIONS), false);
     const layout = fsHitsButton("ym-sl-fs-hits-layout", "Layout", fsHitsIcon(FS_ICON_LAYOUT), false);
+    const portraitOptions = fsHitsButton("ym-sl-fs-hits-portrait-control", "Options", fsHitsIcon(FS_ICON_OPTIONS), true);
+    const portraitExit = fsHitsButton("ym-sl-fs-hits-portrait-control", "Exit fullscreen", fsHitsIcon(FS_ICON_EXIT), true);
     const layoutLabel = layout.querySelector(".ym-sl-fs-hits-btn-label");
     const actions = h("div", { class: "ym-sl-fs-hits-actions" }, copyLink, copyLyrics, options);
-    const seekCurrent = h("span", { class: "ym-sl-fs-hits-time", "data-time": "current", text: "0:00" });
-    const seek = h("input", {
-      class: "ym-sl-fs-hits-range ym-sl-fs-player-seek",
-      type: "range", min: "0", max: "1000", step: "100", value: "0",
-      title: "Song progress", "aria-label": "Song progress",
-    });
-    const seekTotal = h("span", { class: "ym-sl-fs-hits-time", "data-time": "total", text: "0:00" });
-    const seekRow = h("div", { class: "ym-sl-fs-hits-seek" }, seekCurrent, seek, seekTotal);
-    const volumeIcon = fsSvgIcon([
-      { tag: "path", attrs: { d: "M4 9.5h3.2L12 5.8v12.4l-4.8-3.7H4Z", fill: "currentColor", stroke: "currentColor", "stroke-width": "1.3", "stroke-linejoin": "round" } },
-      { tag: "path", attrs: { d: "M15.2 9.4a4.4 4.4 0 0 1 0 5.2", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-      { tag: "path", attrs: { d: "M18 6.6a8 8 0 0 1 0 10.8", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-    ], "0 0 24 24");
-    volumeIcon.setAttribute("class", "ym-sl-fs-hits-volume-icon");
-    const volume = h("input", {
-      class: "ym-sl-fs-hits-range ym-sl-fs-hits-volume ym-sl-fs-player-seek",
-      type: "range", min: "0", max: "100", step: "1", value: "100",
-      title: "Volume", "aria-label": "Volume",
-    });
-    const volumeGroup = h("div", { class: "ym-sl-fs-hits-volume-group" }, volumeIcon, volume);
-    const transport = h("div", { class: "ym-sl-fs-hits-transport" }, play, previous, next, like, dislike);
-    const controlRow = h("div", { class: "ym-sl-fs-hits-dock-row" }, transport, volumeGroup);
-    // The dock stays in the tree for the live state refs, but cover-art Hits
-    // hides it: playback is keyboard-driven and the header is just the track.
-    const dock = h("div", { class: "ym-sl-fs-hits-dock" }, seekRow, controlRow);
     const meta = h("div", { class: "ym-sl-fs-hits-meta" }, title, bylineRow, chips, actions);
-    const head = h("div", { class: "ym-sl-fs-hits-head" }, meta, artWrap);
-    const inner = h("div", { class: "ym-sl-fs-hits-inner" }, head, dock);
-    // The layout control keeps the old floating top-right position.
-    const topUtils = h("div", { class: "ym-sl-fs-hits-top-utils" }, layout);
-    const root = h("div", { class: "ym-sl-fs-hits" }, inner, topUtils);
+    const topUtils = h("div", { class: "ym-sl-fs-hits-top-utils" }, layout, portraitOptions, portraitExit);
+    const artColumn = h("div", { class: "ym-sl-fs-hits-art-column" }, artWrap, topUtils);
+    const head = h("div", { class: "ym-sl-fs-hits-head" }, meta, artColumn);
+    const inner = h("div", { class: "ym-sl-fs-hits-inner" }, head);
+    const root = h("div", { class: "ym-sl-fs-hits" }, inner);
+
+    const pillPlay = h("button", { class: "ym-sl-fs-hits-pill-play", type: "button", "aria-label": "Pause" }, fsPlayMorphSvg());
+    pillPlay.dataset.playState = "pause";
+    const pillTime = h("span", { class: "ym-sl-fs-hits-pill-time", text: "0:00", "aria-hidden": "true" });
+    const chevron = fsSvgIcon([
+      { tag: "path", attrs: { d: "M6 15l6-6 6 6", fill: "none", stroke: "currentColor", "stroke-width": "2.3", "stroke-linecap": "round", "stroke-linejoin": "round" } },
+    ], "0 0 24 24");
+    const expand = h("button", {
+      class: "ym-sl-fs-hits-pill-expand", type: "button",
+      "aria-controls": fsPlayerControls.id, "aria-expanded": "false",
+      "aria-label": "Show playback controls",
+    }, pillTime, chevron);
+    const pill = h("div", { class: "ym-sl-fs-hits-pill" }, pillPlay, expand);
 
     fsHits = {
-      root, inner, art, artWrap, title, byline, writers, bylineRow,
+      root, art, artWrap, title, byline, writers, bylineRow,
       creditsKey: "", people, providerIcon: chipProviderIcon, providerText: chipProviderText,
-      play, previous, next, like, dislike,
-      copyLink, options, layout, copyLyrics, layoutLabel,
-      dock, seek, seekCurrent, seekTotal, volume, volumeIcon,
-      seekAt: 0, volumeAt: 0, seekTimer: 0, seekDrag: false, volumeDrag: false, volumeActual: null,
+      layout, layoutLabel, pillPlay, pillTime, expand,
     };
     fsOverlay.appendChild(root);
-
-    play.addEventListener("click", toggleFsHitsPlayback);
-    previous.addEventListener("click", () => clickPlayerButton("previous"));
-    next.addEventListener("click", () => clickPlayerButton("next"));
-    const endHitsSeekDrag = () => {
-      fsHits.seekDrag = false;
-      fsHits.seekAt = performance.now();
-    };
-    seek.addEventListener("pointerdown", () => {
-      fsHits.seekDrag = true;
-      fsHits.seekAt = performance.now();
-    });
-    seek.addEventListener("pointerup", endHitsSeekDrag);
-    seek.addEventListener("pointercancel", endHitsSeekDrag);
-    seek.addEventListener("lostpointercapture", endHitsSeekDrag);
-    seek.addEventListener("input", () => {
-      fsHits.seekAt = performance.now();
-      const total = Number(seek.max) || 0;
-      const value = Number(seek.value);
-      if (Number.isFinite(value)) {
-        fsHits.seekCurrent.textContent = fsHitsClock(value);
-        const percent = total > 0 ? clamp(value / total * 100, 0, 100) : 0;
-        seek.style.setProperty("--slider-fill", percent + "%");
+    fsOverlay.insertBefore(pill, fsPlayerControls);
+    pillPlay.addEventListener("click", () => fsPlayerPlayButton.click());
+    const isOpen = () => expand.getAttribute("aria-expanded") === "true";
+    expand.addEventListener("click", () => setFsHitsPopoutOpen(!isOpen()));
+    const closeOutside = (event) => {
+      if (isOpen() && !pill.contains(event.target) && !fsPlayerControls.contains(event.target)) {
+        setFsHitsPopoutOpen(false);
       }
-      if (fsHits.seekTimer) window.clearTimeout(fsHits.seekTimer);
-      fsHits.seekTimer = window.setTimeout(() => {
-        fsHits.seekTimer = 0;
-        const player = window.YTMod && window.YTMod.player;
-        if (player && typeof player.seek === "function") player.seek(Number(seek.value));
-      }, 80);
-    });
-    const commitHitsSeek = () => {
-      fsHits.seekDrag = false;
-      fsHits.seekAt = performance.now();
-      if (fsHits.seekTimer) {
-        window.clearTimeout(fsHits.seekTimer);
-        fsHits.seekTimer = 0;
-      }
-      const player = window.YTMod && window.YTMod.player;
-      if (player && typeof player.seek === "function") player.seek(Number(seek.value));
     };
-    seek.addEventListener("change", commitHitsSeek);
-    const applyHitsVolume = () => {
-      fsHits.volumeAt = performance.now();
-      const raw = Number(volume.value);
-      if (!Number.isFinite(raw)) return;
-      const percent = clamp(raw, 0, 100);
-      volume.style.setProperty("--slider-fill", percent + "%");
-      volume.setAttribute("aria-valuenow", String(Math.round(percent)));
-      const actual = fsVolumeActualFromUi(percent);
-      fsHits.volumeActual = actual;
-      const player = window.YTMod && window.YTMod.player;
-      if (!player) return;
-      if (typeof player.getVolume === "function") {
-        const info = player.getVolume();
-        if (info && info.muted && typeof player.setMuted === "function") player.setMuted(false);
-      }
-      if (typeof player.setVolume === "function") player.setVolume(actual / 100);
-    };
-    const endHitsVolumeDrag = () => {
-      fsHits.volumeDrag = false;
-      fsHits.volumeAt = performance.now();
-    };
-    volume.addEventListener("pointerdown", () => {
-      fsHits.volumeDrag = true;
-      fsHits.volumeAt = performance.now();
-    });
-    volume.addEventListener("pointerup", endHitsVolumeDrag);
-    volume.addEventListener("pointercancel", endHitsVolumeDrag);
-    volume.addEventListener("lostpointercapture", endHitsVolumeDrag);
-    volume.addEventListener("input", applyHitsVolume);
-    volume.addEventListener("change", applyHitsVolume);
-    like.addEventListener("click", () => { clickFsRating("like"); syncFsHitsLive(); });
-    dislike.addEventListener("click", () => { clickFsRating("dislike"); syncFsHitsLive(); });
+    fsOverlay.addEventListener("pointerdown", closeOutside, true);
+    fsOverlay.addEventListener("focusin", closeOutside);
     copyLink.addEventListener("click", () => {
       const videoId = getCurrentFsVideoId();
       const url = videoId
@@ -16428,6 +16448,8 @@
     options.addEventListener("click", () => {
       if (fsOptionsButton) fsOptionsButton.click();
     });
+    portraitOptions.addEventListener("click", () => options.click());
+    portraitExit.addEventListener("click", () => exitFullscreenMode());
     layout.addEventListener("click", () => {
       applyFullscreenLayout(nextFsLayoutMode(fsLayoutMode));
     });
@@ -16632,7 +16654,9 @@
     // together span the video — which is the point of putting it here.
     const scrubber = h("div", { class: "ym-sl-fs-scrubber" }, fsTimeCurrent, fsPlayerSeekRange, fsTimeTotal, volumeGroup);
     fsPlayerPlayButton = playButton;
-    fsPlayerControls = h("div", { class: "ym-sl-fs-player-controls" }, playChip, scrubber);
+    fsPlayerControls = h("div", {
+      id: "ym-sl-fs-player-controls", class: "ym-sl-fs-player-controls",
+    }, playChip, scrubber);
     fsOverlay.append(fsControls, fsPlayerControls);
     // Hits header. Built after the classic chrome so its buttons can
     // reuse the existing play / rating / options handlers instead of cloning
@@ -16691,10 +16715,17 @@
     });
     playButton.addEventListener("click", () => {
       const next = playButton.dataset.playState === "play" ? "pause" : "play";
+      if (fsLayoutMode === "hits") {
+        const player = window.YTMod?.player;
+        const paused = player?.isPaused?.();
+        if (typeof paused === "boolean" && player.setPaused && player.setPaused(!paused) !== null) {
+          setFullscreenPlayIcons(paused ? "pause" : "play");
+          return;
+        }
+      }
       clickPlayerButton("play");
-      // Flip the glyph immediately; the 500ms player-state tick still corrects
-      // it if YTM refuses the command or another device changes playback.
-      fsSetPlayMorph(playButton, next);
+      // The player-state tick reconciles commands and external playback changes.
+      setFullscreenPlayIcons(next);
     });
     nextButton.addEventListener("click", () => {
       clickPlayerButton("next");
@@ -16859,7 +16890,9 @@
       const position = Number(fsPlayerSeekRange.value);
       if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
         fsPlayerSeekRange.style.setProperty("--slider-fill", clamp(position / duration * 100, 0, 100) + "%");
-        if (fsTimeCurrent) fsTimeCurrent.textContent = formatClock(position);
+        const clock = formatClock(position);
+        setFsClockText(fsTimeCurrent, clock);
+        if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
       }
       // The bubble tracks the thumb live through the whole drag (input also
       // fires for keyboard arrows, which is the desired behaviour there too).
@@ -18448,11 +18481,16 @@
     // (viewport resize, pane resize, font swap). updateFsTitleMarquee() itself
     // is idempotent — when the text fits it removes the class and leaves the
     // injected <style> tag in place for the next overflow.
-    fsTitleRO = new ResizeObserver(() => updateFsTitleMarquee());
+    fsTitleRO = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === fsPlayerControls) {
+          const height = Math.ceil(entry.borderBoxSize[0].blockSize);
+          if (height > 0) fsOverlay?.style.setProperty("--ym-sl-fs-portrait-controls-height", height + "px");
+        }
+      }
+      if (entries.some(({ target }) => target === fsTitleEl)) updateFsTitleMarquee();
+    });
     fsTitleRO.observe(fsTitleEl);
-    // The font-size transitionend re-measure that used to live here is gone
-    //: the chip and scrubber no longer stack off the title's
-    // measured height, so there is nothing to re-sync after the zoom.
     // Request native browser fullscreen immediately while the user activation
     // from the click is still fresh. documentElement is always present, always
     // laid out, and always allowed; requesting on fsOverlay failed silently in
@@ -18579,6 +18617,7 @@
     fsLyricsHost.appendChild(panelEl);
     panelEl.classList.remove("hidden");
     buildFullscreenControls();
+    if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
     // Detaching a scrollable element resets its scrollTop to 0, so without this
     // fullscreen always opened on the TOP of the song no matter where the
     // playhead was. The recentre window also rides out the overlay's entrance
@@ -18626,6 +18665,7 @@
 
     document.addEventListener("keydown", handleFsKeydown, true);
     document.addEventListener("fullscreenchange", handleFsFullscreenChange);
+    fsPortraitViewport.addEventListener("change", syncFsStageViewport);
     startFsIdleTracking();
     // Media-element watchers: they detect a skip the moment YTM tears the source
     // down, instead of waiting up to 500ms for the housekeeping pass.
@@ -18710,6 +18750,8 @@
     document.removeEventListener("keydown", handleFsKeydown, true);
     stopFsMediaWatchers();
     document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
+    fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
+    stopFsStageAnimation();
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -18973,6 +19015,12 @@
     if (event.key === "Escape") {
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
       if (document.fullscreenElement) return;
+      if (fsLayoutMode === "hits" && fsHits?.expand.getAttribute("aria-expanded") === "true") {
+        event.preventDefault();
+        event.stopPropagation();
+        setFsHitsPopoutOpen(false, true);
+        return;
+      }
       exitFullscreenMode();
       return;
     }
@@ -19889,10 +19937,11 @@
       fsOverlay.appendChild(fsTitleEl);
     }
 
-    // Both side compositions put the volume on its own row under the transport.
-    // Background/Hits keep it on the seek row.
+    // The side layouts and the Hits popout have a separate volume row.
+    const volumeHome = (side || hits) ? column : scrubber;
+    if (vol.parentElement !== volumeHome) volumeHome.appendChild(vol);
+
     if (side) {
-      if (vol.parentElement !== column) column.appendChild(vol);
       // The Apple Music heart only exists for cover art; video ratings moved
       // into the metadata row above.
       if (!hasVideo && fsArtLikeButton && fsCoverSwitch &&
@@ -19900,7 +19949,6 @@
         column.appendChild(fsArtLikeButton);
       }
     } else {
-      if (vol.parentElement !== scrubber) scrubber.appendChild(vol);
       if (!hasVideo && fsArtLikeButton && fsCoverSwitch &&
           fsArtLikeButton.parentElement !== fsCoverSwitch.ui) {
         fsCoverSwitch.ui.appendChild(fsArtLikeButton);
@@ -21749,10 +21797,9 @@
     // Side-by-side and background keep the true centre. Hits lifts the active
     // line above it, because reading near the bottom of a tall column makes the
     // eye travel down on every line change.
-    const focal = fsActive && fsOverlay &&
-      fsOverlay.classList.contains("ym-sl-fs-mode-hits")
-      ? FS_HITS_ALIGN_POSITION
-      : 0.5;
+    const hitsLayout = fsActive && fsOverlay &&
+      fsOverlay.classList.contains("ym-sl-fs-mode-hits");
+    const focal = hitsLayout ? FS_HITS_ALIGN_POSITION : fsUsesPortraitCoverLayout() ? 0.45 : 0.5;
     const target = lineScrollEl.scrollTop + lineCenter -
       (viewportRect.top + viewportRect.height * focal);
     // `force` only means "ignore manualScrollActive" — it is NOT a request to skip
@@ -27026,6 +27073,7 @@
       window.YTMod.player.refreshMedia();
     }
     refreshVideoOffsetControl();
+    syncPhoneTransportIcons();
     syncMvSyncNotice();
     adBreakSync();
     recordCommunitySyncView();
@@ -27185,6 +27233,7 @@
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     stopHousekeeping();
+    clearPhoneTransportIcons();
     stopScrollGlide();
     if (mountTabTimer) clearTimeout(mountTabTimer);
     mountTabTimer = 0;
@@ -31249,6 +31298,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       scrollLeadEnabled: currentSettings.scrollLeadEnabled === true,
       scrollLeadMs: Number(currentSettings.scrollLeadMs) || 0,
       fadePreviousLines: currentSettings.fadePreviousLines !== false,
+      portraitFullscreen: fsUsesPortraitCoverLayout(),
       size: Number(currentSettings.size) || DEFAULT_SETTINGS.size,
     };
   }

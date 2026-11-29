@@ -238,6 +238,7 @@
       scrollLeadEnabled: currentSettings.scrollLeadEnabled === true,
       scrollLeadMs: Number(currentSettings.scrollLeadMs) || 0,
       fadePreviousLines: currentSettings.fadePreviousLines !== false,
+      portraitFullscreen: fsUsesPortraitCoverLayout(),
       size: Number(currentSettings.size) || DEFAULT_SETTINGS.size,
     };
   }
