@@ -3494,6 +3494,7 @@
   function lineIndexAt(ms) {
     const lines = activeLines();
     for (let i = 0; i < lines.length; i++) {
+      if (lines[i].BGLine) continue;
       if (ms >= lines[i].StartTime && ms < lines[i].EndTime) return i;
     }
     return -1;
@@ -3797,10 +3798,18 @@
       if (line && line.HTMLElement) line.HTMLElement.dataset.ymTransKey = key;
     };
     if (lyrics.Type === "Line") {
-      const entries = lines.filter((line) => line && line.HTMLElement && !line.DotLine);
+      const entries = lines.filter((line) => line && line.HTMLElement && !line.DotLine && !line.BGLine);
       content.forEach((line, index) => {
-        const entry = entries[index];
-        if (entry) setKey(entry, `${line.__ymIndex != null ? line.__ymIndex : index}:-1`);
+        const wanted = line.__ymIndex != null ? line.__ymIndex : index;
+        const entry = entries.find((candidate) => candidate.__ymContentIndex === wanted) || entries[index];
+        if (entry) setKey(entry, `${wanted}:-1`);
+        (line && Array.isArray(line.__ymBackground) ? line.__ymBackground : []).forEach((bg, bgIndex) => {
+          const bgWanted = bg.__ymBgIndex != null ? bg.__ymBgIndex : bgIndex;
+          const bgEntry = lines.find(
+            (candidate) => candidate && candidate.BGLine && candidate.__ymContentIndex === wanted && candidate.__ymBgIndex === bgWanted
+          );
+          if (bgEntry) setKey(bgEntry, `${wanted}:${bgWanted}`);
+        });
       });
       return;
     }
@@ -3862,14 +3871,83 @@
     });
     if (scroller) smoothMax = smoothMaxScroll();
   }
+  function appendLineBackgrounds(lyrics) {
+    if (!lyrics || lyrics.Type !== "Line" || !Array.isArray(lyrics.Content)) return;
+    const lines = LyricsObject.Types.Line.Lines;
+    if (!Array.isArray(lines) || !lines.length) return;
+    const leadObjects = lines.filter((line) => line && !line.DotLine && !line.BGLine);
+    const extrasByLead = /* @__PURE__ */ new Map();
+    const domByLead = /* @__PURE__ */ new Map();
+    const toMs = (value) => Math.round((Number(value) || 0) * 1e3);
+    lyrics.Content.forEach((contentLine, index) => {
+      const lead = leadObjects[index];
+      if (!lead) return;
+      lead.__ymContentIndex = index;
+      const backgrounds = Array.isArray(contentLine && contentLine.__ymBackground) ? contentLine.__ymBackground : [];
+      const extras = [];
+      const doms = [];
+      backgrounds.forEach((bg, bgIndex) => {
+        if (!bg) return;
+        const text = bg.Text != null ? String(bg.Text).trim() : "";
+        if (!text) return;
+        const element = document.createElement("div");
+        element.className = "line bg-line";
+        element.textContent = text;
+        if (contentLine.OppositeAligned) element.classList.add("OppositeAligned");
+        const start = toMs(bg.StartTime);
+        const end = Math.max(start, toMs(bg.EndTime));
+        extras.push({
+          HTMLElement: element,
+          StartTime: start,
+          EndTime: end,
+          TotalTime: end - start,
+          BGLine: true,
+          __ymContentIndex: index,
+          __ymBgIndex: bgIndex
+        });
+        doms.push(element);
+      });
+      if (extras.length) {
+        extrasByLead.set(lead, extras);
+        domByLead.set(lead, doms);
+      }
+    });
+    if (!extrasByLead.size) return;
+    extrasByLead.forEach((extras, lead) => {
+      let anchor = lead && lead.HTMLElement;
+      const doms = domByLead.get(lead) || [];
+      for (const element of doms) {
+        if (!anchor || !anchor.parentNode) break;
+        anchor.insertAdjacentElement("afterend", element);
+        anchor = element;
+      }
+    });
+    const rebuilt = [];
+    for (const line of lines) {
+      rebuilt.push(line);
+      const extras = extrasByLead.get(line);
+      if (!extras) continue;
+      const leadIndex = rebuilt.length - 1;
+      for (const extra of extras) {
+        extra.LeadIndex = leadIndex;
+        rebuilt.push(extra);
+      }
+    }
+    lines.length = 0;
+    for (const line of rebuilt) lines.push(line);
+  }
   var loadIncomingLyrics = (lyrics, credits, translations) => {
     if (lyricsLoaded) return;
     if (!lyrics || !Array.isArray(lyrics.Content) || !lyrics.Content.length) return;
     try {
       lyricsType = lyrics.Type === "Line" ? "Line" : "Syllable";
       $currentLyricsType.set(lyricsType);
-      if (lyricsType === "Line") ApplyLineLyrics(lyrics, false);
-      else ApplySyllableLyrics(lyrics, false);
+      if (lyricsType === "Line") {
+        ApplyLineLyrics(lyrics, false);
+        appendLineBackgrounds(lyrics);
+      } else {
+        ApplySyllableLyrics(lyrics, false);
+      }
       const lineCount = activeLines().length;
       if (!lineCount) throw new Error("Renderer produced no lines");
       lyricsLoaded = true;

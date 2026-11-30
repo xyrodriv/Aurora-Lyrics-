@@ -428,26 +428,40 @@
     }, "*");
   };
   const PERMANENT_LYRICS_KEY = "ytmod_spicy_lyrics_ttml";
-  const getPermanentLyrics = (trackKey) => new Promise((res) => {
+  let permanentLyricsWrite = Promise.resolve();
+  const getPermanentLyrics = (trackKey) => new Promise((resolve, reject) => {
     chrome.storage.local.get(PERMANENT_LYRICS_KEY, (r) => {
-      const saved = r[PERMANENT_LYRICS_KEY] || {};
-      res(typeof saved[trackKey] === "string" ? saved[trackKey] : null);
+      const error = chrome.runtime.lastError;
+      if (error) {
+        reject(new Error(error.message));
+        return;
+      }
+      const file = r[PERMANENT_LYRICS_KEY]?.[trackKey];
+      // Legacy TTML imports were saved as raw XML strings.
+      resolve(typeof file === "string" || ((file?.format === "lrc" || file?.format === "alf" || file?.format === "alrc") && typeof file.text === "string") ? file : null);
     });
   });
-  const setPermanentLyrics = (trackKey, xml) => new Promise((res) => {
-    chrome.storage.local.get(PERMANENT_LYRICS_KEY, (r) => {
-      const saved = Object.assign({}, r[PERMANENT_LYRICS_KEY] || {});
-      saved[trackKey] = xml;
-      chrome.storage.local.set({ [PERMANENT_LYRICS_KEY]: saved }, res);
-    });
-  });
-  const removePermanentLyrics = (trackKey) => new Promise((res) => {
-    chrome.storage.local.get(PERMANENT_LYRICS_KEY, (r) => {
-      const saved = Object.assign({}, r[PERMANENT_LYRICS_KEY] || {});
-      delete saved[trackKey];
-      chrome.storage.local.set({ [PERMANENT_LYRICS_KEY]: saved }, res);
-    });
-  });
+  const writePermanentLyrics = (trackKey, file) => {
+    const write = permanentLyricsWrite.then(() => new Promise((resolve, reject) => {
+      chrome.storage.local.get(PERMANENT_LYRICS_KEY, (r) => {
+        const error = chrome.runtime.lastError;
+        if (error) {
+          reject(new Error(error.message));
+          return;
+        }
+        const saved = Object.assign({}, r[PERMANENT_LYRICS_KEY] || {});
+        if (file === null) delete saved[trackKey];
+        else saved[trackKey] = file;
+        chrome.storage.local.set({ [PERMANENT_LYRICS_KEY]: saved }, () => {
+          const error = chrome.runtime.lastError;
+          if (error) reject(new Error(error.message));
+          else resolve();
+        });
+      });
+    }));
+    permanentLyricsWrite = write.catch(() => {});
+    return write;
+  };
   // ---- Spicy Lyrics API cache -----------------------------------------------
   // The /v1/lyrics endpoint is rate-limited. Entries carry a 30-day `exp`
   // (SPICY_CACHE_TTL_MS in the page script — the ToS s7 ceiling; upstream's
@@ -2718,8 +2732,8 @@
           case "getAvailable": r = AVAILABLE.slice(); break;
           case "registerExtension": r = await registerExtension(args[0]); break;
           case "getPermanentLyrics": r = await getPermanentLyrics(args[0]); break;
-          case "setPermanentLyrics": await setPermanentLyrics(args[0], args[1]); r = true; break;
-          case "removePermanentLyrics": await removePermanentLyrics(args[0]); r = true; break;
+          case "setPermanentLyrics": await writePermanentLyrics(args[0], args[1]); r = true; break;
+          case "removePermanentLyrics": await writePermanentLyrics(args[0], null); r = true; break;
           case "getSpicyCache": r = await getSpicyCache(); break;
           case "setSpicyCache": await setSpicyCache(args[0]); r = true; break;
           case "clearSpicyCache": await clearSpicyCache(); r = true; break;
@@ -2789,9 +2803,9 @@
       cons: ["Uses GPU continuously while playing", "Most visible on pages with large empty areas"],
     },
     "ytmod-spicy-lyrics": {
-      what: "The lyric engine: synced lyrics, word-by-word animation, TTML import, offset control and fullscreen layouts.",
-      pros: ["Best-in-class word and letter animation", "Imported TTML and per-track offsets", "Three fullscreen layouts"],
-      cons: ["Imported TTML files are the only way to fix badly timed songs", "Fullscreen modes are heavier on older hardware"],
+      what: "Synced lyrics, word-by-word animation, TTML and LRC imports, offset control and fullscreen layouts.",
+      pros: ["Best-in-class word and letter animation", "Local lyrics files and per-track offsets", "Three fullscreen layouts"],
+      cons: ["Fullscreen modes are heavier on older hardware"],
     },
     "ytmod-smooth-motion": {
       what: "Animates page, sidebar and player transitions instead of letting YouTube Music snap between states.",

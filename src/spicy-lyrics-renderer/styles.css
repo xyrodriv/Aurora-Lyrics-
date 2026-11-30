@@ -954,3 +954,14 @@ body.spicy-renderer-embed.spicy-renderer-fade-previous
 		transition: none !important;
 	}
 }
+
+/* A line-synced background row belongs under the line it answers, not a full
+   line gap below it. Keep it slightly smaller than the lead and pull its top
+   margin in; the shared 0.36em block margin is what left the visible gap. */
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line.bg-line {
+	--font-size: calc(var(--DefaultLyricsSize) * 0.7);
+	/* The lead's bottom margin collapses with this top margin, so a small
+	   positive value still leaves the full line gap. Pull the collapsed edge
+	   up instead; the row then sits right under the vocal. */
+	margin-block: -0.28em 0.36em !important;
+}

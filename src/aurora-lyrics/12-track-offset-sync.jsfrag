@@ -799,51 +799,46 @@
       typeof window.YTMod.player.isPaused === "function" && window.YTMod.player.isPaused());
   }
 
-  function getPermanentTTML(trackKey) {
+  function getSavedLyricsFile(trackKey) {
     if (!window.YTMod || typeof window.YTMod.getPermanentLyrics !== "function") {
       return Promise.resolve(null);
     }
     return window.YTMod.getPermanentLyrics(trackKey);
   }
 
-  function savePermanentTTML(trackKey, xml) {
+  function saveLyricsFile(trackKey, file) {
     if (!window.YTMod || typeof window.YTMod.setPermanentLyrics !== "function") {
       return Promise.reject(new Error("Permanent lyrics storage is unavailable."));
     }
-    return window.YTMod.setPermanentLyrics(trackKey, xml);
+    return window.YTMod.setPermanentLyrics(trackKey, file);
   }
 
-  function removePermanentTTML(trackKey) {
+  function removeSavedLyricsFile(trackKey) {
     if (!window.YTMod || typeof window.YTMod.removePermanentLyrics !== "function") {
       return Promise.resolve();
     }
     return window.YTMod.removePermanentLyrics(trackKey);
   }
 
-  // (G) Delete the permanently-saved TTML for the current track. Lets the user
-  // undo an accidental "Permanent" import.
-  //
-  // The file being deleted is the one RENDERED right now, so deleting it has to
-  // take it off the screen too. Re-resolve the track exactly like a fresh play
-  // (force=true also skips the permanent-TTML read), and the API result replaces
-  // the imported lines instead of leaving them stranded under a hidden file.
-  async function deletePermanentTTMLForCurrentTrack() {
+  // Deleting the active file returns the current song to normal lyric lookup.
+  async function deletePermanentLyricsForCurrentTrack() {
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (!key) {
       showLyricsMessage("No track loaded, so there is nothing to delete.");
       return;
     }
     try {
-      await removePermanentTTML(key);
+      await removeSavedLyricsFile(key);
     } catch (error) {
-      alWarn("Could not delete permanent TTML:", error);
-      showLyricsMessage("Could not delete the saved TTML for this track.");
-      refreshFileTabState();
+      alWarn("Could not delete saved lyrics:", error);
+      if (key === getTrackKey(getCurrentTrack())) setFileImportedNote("Could not delete the saved lyrics file.");
       return;
     }
+    if (key !== getTrackKey(getCurrentTrack())) return;
     manualLyricsIsPermanent = false;
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
     manualLyricsTrackKey = "";
+    importedLyricsFormat = "";
     currentTTMLSource = "none";
     importedTTMLXml = "";
     setTTMLExportVisibility();
@@ -852,11 +847,11 @@
     // file on screen until the next song.
     currentTrackKey = "";
     refreshFileTabState();
-    showLyricsMessage("Saved TTML removed. Searching for lyrics…");
+    showLyricsMessage("Saved lyrics removed. Searching for lyrics…");
     syncTrackLyrics(true);
   }
 
-  // Shows the "Delete saved" button only when a permanent TTML actually exists
+  // Shows the "Delete saved" button only when a permanent file exists
   // for the current track, so it is obvious there is something to remove.
   async function refreshPermanentDeleteState() {
     const btn = deletePermanentButton;
@@ -868,15 +863,13 @@
     }
     let saved = null;
     try {
-      saved = await getPermanentTTML(key);
+      saved = await getSavedLyricsFile(key);
     } catch (error) {
       saved = null;
     }
     // Offer the button only when the file it would delete is what is on screen.
-    // It used to appear for ANY track that had a permanent TTML stored, even when
-    // that track was playing API lyrics — so a song with no TTML in sight still
-    // showed "Delete saved".
-    const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedTTML);
+    if (key !== (currentTrackKey || getTrackKey(getCurrentTrack()))) return;
+    const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedFile);
     btn.classList.toggle("hidden", !showingSaved);
     refreshFileImportedNote(saved);
   }
@@ -884,18 +877,26 @@
   // The File tab says where the lyrics on screen came from whenever that was not
   // the API: a file uploaded during this session (permanent or one-play), or one
   // saved earlier and loaded automatically on this track.
-  function refreshFileImportedNote(savedTTML) {
+  function setFileImportedNote(text) {
     if (!fileImportedNote) return;
-    let text = "";
-    if (currentTTMLSource === "imported" && importedTTMLXml) {
-      text = manualLyricsIsPermanent
-        ? "Imported TTML · Permanent — saved for this song."
-        : "Imported TTML · Temporary — this session only.";
-    } else if (savedTTML) {
-      text = "Saved TTML · Permanent — loaded automatically for this song.";
-    }
     fileImportedNote.textContent = text;
     fileImportedNote.classList.toggle("hidden", !text);
+  }
+
+  function refreshFileImportedNote(saved) {
+    if (importedLyricsFormat) {
+      const format = importedLyricsFormat.toUpperCase();
+      setFileImportedNote(manualLyricsIsPermanent
+        ? `Imported ${format} · Saved for this song.`
+        : `Imported ${format} · Temporary.`);
+    } else if (saved && currentLyricsFromSavedFile) {
+      const format = typeof saved === "string"
+        ? "TTML"
+        : (saved.format === "alf" || saved.format === "alrc" ? "ALRC" : "LRC");
+      setFileImportedNote(`Saved ${format} · Loaded for this song.`);
+    } else {
+      setFileImportedNote("");
+    }
   }
 
   // "Clear cache for this song" must not run while that song is on screen: the

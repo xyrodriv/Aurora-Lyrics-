@@ -172,12 +172,12 @@
     const importButton = h("button", {
       class: "ym-sl-import ym-sl-op-btn ym-sl-op-btn-primary",
       type: "button",
-      title: "Import TTML lyrics",
-      "aria-label": "Import TTML lyrics",
+      title: "Import a TTML, LRC or ALRC (.alrc) file",
+      "aria-label": "Import a TTML, LRC or ALRC file",
       text: "Upload",
     });
     const importMode = buildSegmentedControl({
-      "aria-label": "TTML import duration",
+      "aria-label": "Lyrics file import duration",
       value: "permanent",
       options: [
         { value: "permanent", label: "Permanent" },
@@ -195,7 +195,7 @@
     const fileInput = h("input", {
       id: "ym-sl-file",
       type: "file",
-      accept: ".ttml,.xml,application/ttml+xml",
+      accept: ".ttml,.xml,.lrc,.alf,.alrc,application/ttml+xml",
       style: "display:none",
     });
     importButton.addEventListener("click", () => fileInput.click());
@@ -376,15 +376,26 @@
     const exportActions = h("div", { class: "ym-sl-export-actions hidden" }, exportButton, exportSyncButton);
     exportButton.addEventListener("click", () => exportImportedTTML(false));
     exportSyncButton.addEventListener("click", () => exportImportedTTML(true));
+    // ALRC export works from whatever the panel is drawing (LRC, TTML or a
+    // fetched file), not just from an imported TTML, so it sits outside the
+    // TTML-only group above.
+    const alfExportButton = h("button", {
+      class: "ym-sl-import ym-sl-export-alf-button",
+      type: "button",
+      title: "Download the current lyrics as an ALRC (.alrc) file with the offset applied",
+      "aria-label": "Export the current lyrics as an ALRC file",
+      text: "Export .alrc",
+    });
+    alfExportButton.addEventListener("click", () => exportALF(true));
     deletePermanentButton = h("button", {
       class: "ym-sl-import ym-sl-delete-permanent-button hidden",
       type: "button",
-      title: "Delete the permanently-saved TTML for this track",
-      "aria-label": "Delete permanently saved TTML",
+      title: "Delete the saved lyrics file for this track",
+      "aria-label": "Delete the saved lyrics file",
       text: "Delete saved",
     });
-    deletePermanentButton.addEventListener("click", deletePermanentTTMLForCurrentTrack);
-    optionsBottom.append(importMode, importButton, exportActions, deletePermanentButton);
+    deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
+    optionsBottom.append(importMode, importButton, alfExportButton, exportActions, deletePermanentButton);
 
     // (H) Cache section. Spicy Lyrics and Aurora Community results are cached
     // for up to 30 days; this exposes an explicit purge so a stale or wrong
@@ -569,7 +580,7 @@
     // global purge lives in the Cache tab; this one only ever touches the track
     // that is on screen, and it cannot run while that track is playing — see
     // queueSongCacheClear() in 12-track-offset-sync.
-    fileImportedNote = h("div", { class: "ym-sl-file-note hidden" });
+    fileImportedNote = h("div", { class: "ym-sl-file-note hidden", role: "status" });
     songCacheStatus = h("div", { class: "ym-sl-file-note ym-sl-song-cache-status" });
     songCacheClearButton = h("button", {
       class: "ym-sl-import ym-sl-song-cache-clear hidden",
@@ -591,13 +602,13 @@
     },
       optionPageHead(
         "Lyrics file",
-        "Bring your own TTML, export the current sync, or clear this song's lookup."
+        "Import a lyrics file, export ALRC or a TTML sync, or clear this song's lookup."
       ),
       optionCard(
         "Import",
-        "Choose a TTML file and whether it should stay for this session or permanently.",
+        "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
         importMode,
-        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
+        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton, alfExportButton),
         exportActions,
         fileImportedNote
       ),
@@ -945,7 +956,7 @@
     linesRoot = h("div", { class: "VirtualLyricsContainer" });
     linesRoot.appendChild(h("div", {
       class: "ym-sl-empty",
-      text: "Drop a .ttml file here, or use Upload to load synced lyrics.",
+      text: "Drop a .ttml or .lrc file here, or use Upload to load synced lyrics.",
     }));
     scrollContainer.appendChild(linesRoot);
     content.appendChild(scrollContainer);

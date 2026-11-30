@@ -426,10 +426,6 @@
     spicyLiveMount(content);
   }
 
-  function loadLyrics(xml) {
-    return loadTTML(xml, "imported");
-  }
-
   function escapeDownloadName(value) {
     return String(value || "lyrics")
       .replace(/[<>:"/\\|?*\x00-\x1F]+/g, " ")
@@ -495,38 +491,121 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // Export whatever the panel is drawing as ALRC, so it can be opened in the
+  // TTML editor (or brought back as an .alrc). The content model carries the
+  // already-resolved line windows, including overlaps and backing vocals.
+  function exportALF(withSync) {
+    const content = Array.isArray(lastRendererContent) ? lastRendererContent : [];
+    const track = getCurrentTrack();
+    const title = track && track.title ? track.title : "lyrics";
+    const offset = withSync ? getActiveOffsetMs() : 0;
+    const shift = (value) => Math.max(0, Math.round(Number(value) * 1000 + offset));
+    const lines = [];
+    content.forEach((line) => {
+      const lead = line && line.Lead;
+      if (!lead || !Array.isArray(lead.Syllables) || !lead.Syllables.length) return;
+      const text = syllablesToText(lead.Syllables).trim();
+      if (!text) return;
+      const startMs = shift(lead.StartTime);
+      // ALRC requires an end after its start; a source line with a zero-width
+      // window still gets a readable row instead of aborting the whole export.
+      const endMs = Math.max(startMs + 1, shift(lead.EndTime));
+      lines.push({ text, startMs, endMs, background: false, duet: !!line.OppositeAligned });
+      (Array.isArray(line.Background) ? line.Background : []).forEach((backing) => {
+        if (!backing || !Array.isArray(backing.Syllables)) return;
+        const backingText = syllablesToText(backing.Syllables).trim();
+        if (!backingText) return;
+        const backingStart = shift(backing.StartTime);
+        lines.push({
+          text: backingText,
+          startMs: backingStart,
+          endMs: Math.max(backingStart + 1, shift(backing.EndTime)),
+          background: true,
+          duet: !!line.OppositeAligned,
+        });
+      });
+    });
+    if (!lines.length) {
+      setFileImportedNote("Load lyrics before exporting an ALRC file.");
+      return;
+    }
+    let output = "";
+    try {
+      output = stringifyALF({
+        titles: title ? [title] : [],
+        artists: track && track.artist ? [track.artist] : [],
+        songwriters: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
+        lines,
+      });
+    } catch (error) {
+      setFileImportedNote(error && error.message ? error.message : "Could not export these lyrics.");
+      return;
+    }
+    const suffix = withSync && offset ? "-synced" : "";
+    const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${escapeDownloadName(title)}${suffix}.alrc`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFileImportedNote("Exported the current lyrics as an ALRC (.alrc) file.");
+  }
+
   function readFile(file, importMode) {
+    const track = getCurrentTrack();
+    const trackKey = getTrackKey(track);
+    const importId = ++fileImportRequestSeq;
+    if (!trackKey) {
+      setFileImportedNote("Play a song before importing lyrics.");
+      return;
+    }
+    const isImportTrack = () => panelEl && trackKey === getTrackKey(getCurrentTrack());
+    const isCurrentImport = () => isImportTrack() && importId === fileImportRequestSeq;
+    const isLrc = /\.lrc$/i.test(file.name);
+    const isAlf = /\.(?:alf|alrc)$/i.test(file.name);
     const reader = new FileReader();
-    const mode = importMode === "permanent" ? "permanent" : "temporary";
-    const trackKey = currentTrackKey || getTrackKey(getCurrentTrack());
+    reader.onerror = () => {
+      if (isCurrentImport()) setFileImportedNote("Could not read that lyrics file.");
+    };
     reader.onload = async () => {
-      const xml = String(reader.result || "");
-      if (!loadLyrics(xml)) return;
-      importedTTMLXml = xml;
-      currentTTMLSource = "imported";
-      setTTMLExportVisibility();
+      if (!isCurrentImport()) return;
+      const text = String(reader.result || "");
+      const lyricsFile = isLrc
+        ? { format: "lrc", text }
+        : (isAlf ? { format: "alrc", text } : text);
+      if (!loadLyricsFile(lyricsFile, track.durationMs, "imported")) {
+        let note = "Could not read the timings in that TTML file.";
+        if (isLrc) note = "This LRC file has no timed lyrics.";
+        else if (isAlf) note = lastLyricsFileError || "Could not read that ALRC file.";
+        setFileImportedNote(note);
+        return;
+      }
 
       if (activeTrackAbort) {
         activeTrackAbort.abort();
         activeTrackAbort = null;
       }
-      ++trackRequestSeq;
-
-      if (mode === "permanent") {
-        manualLyricsIsPermanent = true;
-        manualLyricsTrackKey = "";
+      const requestId = ++trackRequestSeq;
+      manualLyricsIsPermanent = importMode === "permanent";
+      manualLyricsTrackKey = manualLyricsIsPermanent ? "" : trackKey;
+      let saveFailed = false;
+      if (manualLyricsIsPermanent) {
         try {
-          await savePermanentTTML(trackKey, xml);
+          await saveLyricsFile(trackKey, lyricsFile);
         } catch (error) {
+          if (!isImportTrack() || requestId !== trackRequestSeq) return;
           manualLyricsIsPermanent = false;
           manualLyricsTrackKey = trackKey;
-          alWarn("Could not save permanent TTML:", error);
+          saveFailed = true;
+          alWarn("Could not save the lyrics file:", error);
         }
-      } else {
-        manualLyricsIsPermanent = false;
-        manualLyricsTrackKey = trackKey;
       }
-      refreshFileTabState();
+      if (!isCurrentImport() || requestId !== trackRequestSeq) return;
+      await refreshFileTabState();
+      if (saveFailed && isCurrentImport() && requestId === trackRequestSeq) {
+        setFileImportedNote("Could not save this file. The lyrics are loaded temporarily.");
+      }
     };
     reader.readAsText(file);
   }

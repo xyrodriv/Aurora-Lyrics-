@@ -510,7 +510,7 @@
     // permanent upload, so the File tab must stop offering to delete that file.
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -580,7 +580,7 @@
 
     // A *temporary* manual upload should fall back to the API-synced lyrics when
     // the same track is replayed. A *permanent* upload must survive the restart,
-    // so we leave currentTrackKey alone and let the existing TTML DOM persist.
+    // so we leave currentTrackKey alone and keep the existing lyrics on screen.
     if (restartedTemporaryTrack && !manualLyricsIsPermanent) {
       manualLyricsTrackKey = "";
       currentTrackKey = "";
@@ -621,26 +621,24 @@
     // lines on screen for the whole lookup.
     amllShowSkeleton();
 
-    let savedTTML = null;
+    let savedFile = null;
     try {
-      savedTTML = await getPermanentTTML(key);
+      savedFile = await getSavedLyricsFile(key);
     } catch (error) {
-      alWarn("Could not read permanent TTML:", error);
+      alWarn("Could not read the saved lyrics file:", error);
     }
     if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
 
-    if (!force && savedTTML) {
-      if (loadTTML(savedTTML, "external")) {
-        // This IS the permanently saved file, so the File tab may offer to delete
-        // it (and nothing else claims it once the TRACK changes).
-        currentLyricsFromSavedTTML = true;
+    if (!force && savedFile) {
+      if (loadLyricsFile(savedFile, durationMs, "external")) {
+        currentLyricsFromSavedFile = true;
         refreshFileTabState();
         return;
       }
       try {
-        await removePermanentTTML(key);
+        await removeSavedLyricsFile(key);
       } catch (error) {
-        alWarn("Could not remove invalid permanent TTML:", error);
+        alWarn("Could not remove the invalid lyrics file:", error);
       }
       if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
     }

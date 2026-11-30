@@ -1647,15 +1647,9 @@
   const FS_JUMP_RETURN_MS = 8000;
   let manualScrollReturnTimer = 0;
   let jumpButton = null;
-  // MUST be module scope, not a `const` inside buildUI(). refreshPermanentDeleteState()
-  // and deletePermanentTTMLForCurrentTrack() both live out here and read it, so
-  // declaring it inside buildUI made every call throw ReferenceError — which,
-  // because both callers are `async`, surfaced only as an unhandled rejection in
-  // the console while silently breaking the whole "Delete saved" button.
+  // File actions and status updates share these references with buildUI().
   let deletePermanentButton = null;
-  // File-tab state. Same rule as deletePermanentButton above: refreshFileTabState()
-  // and the queue/clear helpers live outside buildUI(), so the refs have to.
-  let fileImportedNote = null;      // "Imported TTML · …" line in the File tab
+  let fileImportedNote = null;
   let songCacheStatus = null;       // this-song cache line
   let songCacheClearButton = null;  // "Clear cache for this song"
   // { trackKey, track } queued by that button and released on the next track
@@ -1718,16 +1712,18 @@
 
   let manualLyricsTrackKey = "";
   let manualLyricsIsPermanent = false;
+  let fileImportRequestSeq = 0;
+  // Set by the ALRC codec when a file is rejected, so the File tab can show the
+  // parser's line-numbered reason instead of a generic failure.
+  let lastLyricsFileError = "";
+  let importedLyricsFormat = "";
   let currentLyricsIsTTML = false;
   // Raw TTML is retained only for user-imported lyrics so export can preserve
   // the original file. Auto-fetched lyrics never populate this value.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";
-  // True only while the lines on screen were loaded from the track's PERMANENT
-  // saved TTML. Those load through the generic "external" path, so source alone
-  // cannot tell them apart from an API result — and "Delete saved" must offer
-  // itself only when the file it would delete is the one being displayed.
-  let currentLyricsFromSavedTTML = false;
+  // "Delete saved" should only act on the stored file currently on screen.
+  let currentLyricsFromSavedFile = false;
   // True when the currently displayed lyrics are plain (unsynced) text loaded
   // from an LRCLIB result that had no synced lyrics. Static lines render fully
   // filled and never auto-scroll — see loadLRCLyrics / makeWord.
@@ -3141,6 +3137,9 @@
       justify-content: center;
       text-align: center;
     }
+    /* ALF export is useful for any loaded lyrics, not just a saved upload, so it
+       takes its own full-width row under Upload + Delete saved. */
+    .ym-sl-options-file-actions .ym-sl-export-alf-button { grid-column: 1 / -1; }
     /* This stylesheet has NO global .hidden rule, so the class the JS toggles on
        this button was cosmetic and "Delete saved" stayed on screen even with a
        track saved. Made it real here, scoped to the button. */
@@ -12006,6 +12005,9 @@
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-import {
       width: 100%;
     }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-export-alf-button {
+      grid-column: 1 / -1;
+    }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -12406,20 +12408,23 @@
       opacity: 0;
       pointer-events: none;
     }
-    /* Stage idle: clear the dock's controls, but NOT the dock itself — the
-       title is lifted out of it by JS and moved to the free corner. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls {
+    /* Stage moves the title out of the dock before fading the controls. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls,
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls * {
       pointer-events: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
       opacity: 0;
-      pointer-events: none;
       transition: opacity .28s ease;
     }
-    /* The real title element, reparented out of the dock on idle. It lands on
-       the artwork's side, so it flips with ym-sl-fs-cover-left; the dock title
-       is unchanged whenever the chrome returns. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) :is(.ym-sl-fs-video-meta, .ym-sl-fs-volume-group) {
+      transition: opacity .28s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions {
+      margin-inline-start: auto;
+    }
+    /* The idle title follows the artwork side. The video stage stays left. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
       position: absolute;
       top: auto;
       bottom: clamp(22px, 4vh, 48px);
@@ -12433,10 +12438,10 @@
       pointer-events: none;
       transform: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
       align-items: flex-start;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
       justify-content: flex-start;
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
@@ -12816,12 +12821,12 @@
     const importButton = h("button", {
       class: "ym-sl-import ym-sl-op-btn ym-sl-op-btn-primary",
       type: "button",
-      title: "Import TTML lyrics",
-      "aria-label": "Import TTML lyrics",
+      title: "Import a TTML, LRC or ALRC (.alrc) file",
+      "aria-label": "Import a TTML, LRC or ALRC file",
       text: "Upload",
     });
     const importMode = buildSegmentedControl({
-      "aria-label": "TTML import duration",
+      "aria-label": "Lyrics file import duration",
       value: "permanent",
       options: [
         { value: "permanent", label: "Permanent" },
@@ -12839,7 +12844,7 @@
     const fileInput = h("input", {
       id: "ym-sl-file",
       type: "file",
-      accept: ".ttml,.xml,application/ttml+xml",
+      accept: ".ttml,.xml,.lrc,.alf,.alrc,application/ttml+xml",
       style: "display:none",
     });
     importButton.addEventListener("click", () => fileInput.click());
@@ -13020,15 +13025,26 @@
     const exportActions = h("div", { class: "ym-sl-export-actions hidden" }, exportButton, exportSyncButton);
     exportButton.addEventListener("click", () => exportImportedTTML(false));
     exportSyncButton.addEventListener("click", () => exportImportedTTML(true));
+    // ALRC export works from whatever the panel is drawing (LRC, TTML or a
+    // fetched file), not just from an imported TTML, so it sits outside the
+    // TTML-only group above.
+    const alfExportButton = h("button", {
+      class: "ym-sl-import ym-sl-export-alf-button",
+      type: "button",
+      title: "Download the current lyrics as an ALRC (.alrc) file with the offset applied",
+      "aria-label": "Export the current lyrics as an ALRC file",
+      text: "Export .alrc",
+    });
+    alfExportButton.addEventListener("click", () => exportALF(true));
     deletePermanentButton = h("button", {
       class: "ym-sl-import ym-sl-delete-permanent-button hidden",
       type: "button",
-      title: "Delete the permanently-saved TTML for this track",
-      "aria-label": "Delete permanently saved TTML",
+      title: "Delete the saved lyrics file for this track",
+      "aria-label": "Delete the saved lyrics file",
       text: "Delete saved",
     });
-    deletePermanentButton.addEventListener("click", deletePermanentTTMLForCurrentTrack);
-    optionsBottom.append(importMode, importButton, exportActions, deletePermanentButton);
+    deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
+    optionsBottom.append(importMode, importButton, alfExportButton, exportActions, deletePermanentButton);
 
     // (H) Cache section. Spicy Lyrics and Aurora Community results are cached
     // for up to 30 days; this exposes an explicit purge so a stale or wrong
@@ -13213,7 +13229,7 @@
     // global purge lives in the Cache tab; this one only ever touches the track
     // that is on screen, and it cannot run while that track is playing — see
     // queueSongCacheClear() in 12-track-offset-sync.
-    fileImportedNote = h("div", { class: "ym-sl-file-note hidden" });
+    fileImportedNote = h("div", { class: "ym-sl-file-note hidden", role: "status" });
     songCacheStatus = h("div", { class: "ym-sl-file-note ym-sl-song-cache-status" });
     songCacheClearButton = h("button", {
       class: "ym-sl-import ym-sl-song-cache-clear hidden",
@@ -13235,13 +13251,13 @@
     },
       optionPageHead(
         "Lyrics file",
-        "Bring your own TTML, export the current sync, or clear this song's lookup."
+        "Import a lyrics file, export ALRC or a TTML sync, or clear this song's lookup."
       ),
       optionCard(
         "Import",
-        "Choose a TTML file and whether it should stay for this session or permanently.",
+        "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
         importMode,
-        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
+        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton, alfExportButton),
         exportActions,
         fileImportedNote
       ),
@@ -13589,7 +13605,7 @@
     linesRoot = h("div", { class: "VirtualLyricsContainer" });
     linesRoot.appendChild(h("div", {
       class: "ym-sl-empty",
-      text: "Drop a .ttml file here, or use Upload to load synced lyrics.",
+      text: "Drop a .ttml or .lrc file here, or use Upload to load synced lyrics.",
     }));
     scrollContainer.appendChild(linesRoot);
     content.appendChild(scrollContainer);
@@ -19768,10 +19784,9 @@
     return !!(
       fsOverlay && fsTitleEl && fsPlayerControls &&
       fsOverlay.classList.contains("ym-sl-fs-stage") &&
-      !fsOverlay.classList.contains("ym-sl-fs-has-video") &&
       !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
       !fsOverlay.classList.contains("ym-sl-fs-mode-hits") &&
-      fsTitleEl.parentElement === fsPlayerControls
+      fsPlayerControls.contains(fsTitleEl)
     );
   }
 
@@ -19782,7 +19797,7 @@
   }
 
   function animateFsTitleCorner(from) {
-    if (!fsTitleEl) return;
+    if (!fsTitleEl || !fsMotionOK()) return;
     const to = fsTitleEl.getBoundingClientRect();
     if (!from || !from.width || !from.height || !to.width || !to.height) return;
     const dx = from.left - to.left;
@@ -19823,7 +19838,9 @@
     const from = fsTitleEl.getBoundingClientRect();
     stopFsTitleCornerAnim();
     fsTitleEl.classList.remove("ym-sl-fs-title-corner");
-    fsPlayerControls.insertBefore(fsTitleEl, fsPlayerControls.firstChild);
+    const videoMeta = hasFsVideo() && fsPlayerControls.querySelector(".ym-sl-fs-video-meta");
+    const dock = videoMeta || fsPlayerControls;
+    dock.insertBefore(fsTitleEl, dock.firstChild);
     animateFsTitleCorner(from);
     updateFsTitleMarquee();
   }
@@ -20081,6 +20098,7 @@
     const videoSide = side && hasVideo;
     const column = chip.parentElement;
     if (!column) return;
+    let titleDock = side ? column : fsOverlay;
 
     // Music videos get a real metadata row: track/artist on the left, the two
     // rating buttons on the right. It lives INSIDE the same column as the seek
@@ -20111,9 +20129,7 @@
           fsArtLikeButton.parentElement !== actions) {
         actions.appendChild(fsArtLikeButton);
       }
-      if (fsTitleEl && fsTitleEl.parentElement !== meta) {
-        meta.insertBefore(fsTitleEl, meta.firstChild);
-      }
+      titleDock = meta;
       if (meta.parentElement !== column || column.firstElementChild !== meta) {
         column.insertBefore(meta, column.firstElementChild);
       }
@@ -20123,14 +20139,23 @@
         btn.style.left = "";
         btn.style.top = "";
       }
-    } else if (side) {
-      // Cover art keeps the title as the first child of the column.
-      if (fsTitleEl && fsTitleEl.parentElement !== column) {
-        column.insertBefore(fsTitleEl, column.firstChild);
+    }
+
+    if (fsTitleEl) {
+      const titleInCorner = fsTitleEl.classList.contains("ym-sl-fs-title-corner");
+      // A song can switch between cover art and video while the stage is idle.
+      const keepTitleInCorner = titleInCorner && fsIdleHidden && side &&
+        fsOverlay.classList.contains("ym-sl-fs-stage");
+      if (!keepTitleInCorner) {
+        if (titleInCorner) {
+          stopFsTitleCornerAnim();
+          fsTitleEl.classList.remove("ym-sl-fs-title-corner");
+        }
+        if (fsTitleEl.parentElement !== titleDock) {
+          if (side) titleDock.insertBefore(fsTitleEl, titleDock.firstChild);
+          else titleDock.appendChild(fsTitleEl);
+        }
       }
-    } else if (fsTitleEl && fsTitleEl.parentElement !== fsOverlay) {
-      // Back to an overlay child for background/Hits.
-      fsOverlay.appendChild(fsTitleEl);
     }
 
     // The side layouts and the Hits popout have a separate volume row.
@@ -20150,6 +20175,7 @@
         fsCoverSwitch.ui.appendChild(fsArtLikeButton);
       }
     }
+    if (fsIdleHidden) moveFsTitleToIdleCorner();
   }
 
   // STATIC CHROME STRUCTURE.
@@ -20978,51 +21004,46 @@
       typeof window.YTMod.player.isPaused === "function" && window.YTMod.player.isPaused());
   }
 
-  function getPermanentTTML(trackKey) {
+  function getSavedLyricsFile(trackKey) {
     if (!window.YTMod || typeof window.YTMod.getPermanentLyrics !== "function") {
       return Promise.resolve(null);
     }
     return window.YTMod.getPermanentLyrics(trackKey);
   }
 
-  function savePermanentTTML(trackKey, xml) {
+  function saveLyricsFile(trackKey, file) {
     if (!window.YTMod || typeof window.YTMod.setPermanentLyrics !== "function") {
       return Promise.reject(new Error("Permanent lyrics storage is unavailable."));
     }
-    return window.YTMod.setPermanentLyrics(trackKey, xml);
+    return window.YTMod.setPermanentLyrics(trackKey, file);
   }
 
-  function removePermanentTTML(trackKey) {
+  function removeSavedLyricsFile(trackKey) {
     if (!window.YTMod || typeof window.YTMod.removePermanentLyrics !== "function") {
       return Promise.resolve();
     }
     return window.YTMod.removePermanentLyrics(trackKey);
   }
 
-  // (G) Delete the permanently-saved TTML for the current track. Lets the user
-  // undo an accidental "Permanent" import.
-  //
-  // The file being deleted is the one RENDERED right now, so deleting it has to
-  // take it off the screen too. Re-resolve the track exactly like a fresh play
-  // (force=true also skips the permanent-TTML read), and the API result replaces
-  // the imported lines instead of leaving them stranded under a hidden file.
-  async function deletePermanentTTMLForCurrentTrack() {
+  // Deleting the active file returns the current song to normal lyric lookup.
+  async function deletePermanentLyricsForCurrentTrack() {
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (!key) {
       showLyricsMessage("No track loaded, so there is nothing to delete.");
       return;
     }
     try {
-      await removePermanentTTML(key);
+      await removeSavedLyricsFile(key);
     } catch (error) {
-      alWarn("Could not delete permanent TTML:", error);
-      showLyricsMessage("Could not delete the saved TTML for this track.");
-      refreshFileTabState();
+      alWarn("Could not delete saved lyrics:", error);
+      if (key === getTrackKey(getCurrentTrack())) setFileImportedNote("Could not delete the saved lyrics file.");
       return;
     }
+    if (key !== getTrackKey(getCurrentTrack())) return;
     manualLyricsIsPermanent = false;
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
     manualLyricsTrackKey = "";
+    importedLyricsFormat = "";
     currentTTMLSource = "none";
     importedTTMLXml = "";
     setTTMLExportVisibility();
@@ -21031,11 +21052,11 @@
     // file on screen until the next song.
     currentTrackKey = "";
     refreshFileTabState();
-    showLyricsMessage("Saved TTML removed. Searching for lyrics…");
+    showLyricsMessage("Saved lyrics removed. Searching for lyrics…");
     syncTrackLyrics(true);
   }
 
-  // Shows the "Delete saved" button only when a permanent TTML actually exists
+  // Shows the "Delete saved" button only when a permanent file exists
   // for the current track, so it is obvious there is something to remove.
   async function refreshPermanentDeleteState() {
     const btn = deletePermanentButton;
@@ -21047,15 +21068,13 @@
     }
     let saved = null;
     try {
-      saved = await getPermanentTTML(key);
+      saved = await getSavedLyricsFile(key);
     } catch (error) {
       saved = null;
     }
     // Offer the button only when the file it would delete is what is on screen.
-    // It used to appear for ANY track that had a permanent TTML stored, even when
-    // that track was playing API lyrics — so a song with no TTML in sight still
-    // showed "Delete saved".
-    const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedTTML);
+    if (key !== (currentTrackKey || getTrackKey(getCurrentTrack()))) return;
+    const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedFile);
     btn.classList.toggle("hidden", !showingSaved);
     refreshFileImportedNote(saved);
   }
@@ -21063,18 +21082,26 @@
   // The File tab says where the lyrics on screen came from whenever that was not
   // the API: a file uploaded during this session (permanent or one-play), or one
   // saved earlier and loaded automatically on this track.
-  function refreshFileImportedNote(savedTTML) {
+  function setFileImportedNote(text) {
     if (!fileImportedNote) return;
-    let text = "";
-    if (currentTTMLSource === "imported" && importedTTMLXml) {
-      text = manualLyricsIsPermanent
-        ? "Imported TTML · Permanent — saved for this song."
-        : "Imported TTML · Temporary — this session only.";
-    } else if (savedTTML) {
-      text = "Saved TTML · Permanent — loaded automatically for this song.";
-    }
     fileImportedNote.textContent = text;
     fileImportedNote.classList.toggle("hidden", !text);
+  }
+
+  function refreshFileImportedNote(saved) {
+    if (importedLyricsFormat) {
+      const format = importedLyricsFormat.toUpperCase();
+      setFileImportedNote(manualLyricsIsPermanent
+        ? `Imported ${format} · Saved for this song.`
+        : `Imported ${format} · Temporary.`);
+    } else if (saved && currentLyricsFromSavedFile) {
+      const format = typeof saved === "string"
+        ? "TTML"
+        : (saved.format === "alf" || saved.format === "alrc" ? "ALRC" : "LRC");
+      setFileImportedNote(`Saved ${format} · Loaded for this song.`);
+    } else {
+      setFileImportedNote("");
+    }
   }
 
   // "Clear cache for this song" must not run while that song is on screen: the
@@ -22513,6 +22540,91 @@
     }));
   }
 
+  // ALRC (.alrc) -> the same parsed-line model parseTTML/parseLRC produce.
+  // (bg) rows never become top-level lines: they are folded into their lead's
+  // `background` array, which is the shape all three renderers already draw.
+  //
+  // Each row is ONE line-synced word. Its start/end are kept, but it is marked
+  // `timed: false` so `toSyllableContent` emits `LineTimed: true`: an ALRC row
+  // is a line, not a word. The renderer still gets the row's window, and the
+  // background rows folded into `background` keep their own windows. This is
+  // also the shape the line-level background paths expect: they draw backing
+  // vocals from a line- synced lead, not from a word-timed one.
+  function parseALFLyrics(source, durationMs) {
+    const alfDoc = parseALF(source);
+    const groups = resolveALFLines(alfDoc.lines, durationMs);
+    // File order is normally chronological; sorting makes a hand-edited file
+    // behave like LRC, and the stable sort keeps simultaneous rows in file order.
+    groups.sort((a, b) => a[0].startMs - b[0].startMs);
+    const syllablesFor = (line) => [{
+      text: line.text,
+      start: line.startMs / 1000,
+      end: Math.max(line.startMs + 10, line.endMs) / 1000,
+      timed: false,
+      isPartOfWord: false,
+      disableLetterAnimation: true,
+    }];
+    const lines = groups.map((group) => {
+      const lead = group[0];
+      // A (bg) row with no earlier foreground row of its singer has no lead to
+      // attach to. Render it as an ordinary line rather than lose the words.
+      //
+      // Widen the lead's window over its backing vocals, exactly as parseTTML
+      // does: every renderer gates the background fill on the line being
+      // Active, so a bg that starts before or runs past its lead would sit
+      // frozen (or be treated as finished) for part of its own window.
+      let startMs = lead.startMs;
+      let endMs = lead.endMs;
+      for (let index = 1; index < group.length; index++) {
+        const backing = group[index];
+        startMs = Math.min(startMs, backing.startMs);
+        endMs = Math.max(endMs, backing.endMs);
+      }
+      if (endMs <= startMs) endMs = startMs + 10;
+      const parsed = {
+        start: startMs / 1000,
+        end: endMs / 1000,
+        text: lead.text,
+        words: syllablesFor(lead),
+        background: [],
+        timed: true,
+        positioned: true,
+        oppositeAligned: !!lead.duet,
+        singer: null,
+      };
+      for (let index = 1; index < group.length; index++) {
+        const backing = group[index];
+        parsed.background.push({
+          start: backing.startMs / 1000,
+          end: backing.endMs / 1000,
+          words: syllablesFor(backing),
+        });
+      }
+      return parsed;
+    });
+    return {
+      lines,
+      titles: alfDoc.titles,
+      artists: alfDoc.artists,
+      songwriters: alfDoc.songwriters,
+    };
+  }
+
+  function loadALFLyrics(text, durationMs, source) {
+    let parsed = null;
+    try {
+      parsed = parseALFLyrics(text, Number(durationMs) || 0);
+    } catch (error) {
+      lastLyricsFileError = error && error.message ? String(error.message) : "";
+      return false;
+    }
+    if (!parsed || !parsed.lines.length) return false;
+    setLRCLyricsSource("", "", { uploader: LOCAL_LYRICS_UPLOADER });
+    currentSongwriters = parsed.songwriters.slice();
+    if (source === "imported") importedLyricsFormat = "alrc";
+    return applySyncedLRC(parsed.lines);
+  }
+
   function applyParsedLyrics(parsed) {
     if (!parsed || !parsed.length) {
       showLyricsMessage(NO_LYRICS_MESSAGE);
@@ -22552,10 +22664,12 @@
     exportActions.classList.toggle("hidden", currentTTMLSource !== "imported" || !importedTTMLXml);
   }
 
+  const LOCAL_LYRICS_UPLOADER = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
+
   function loadTTML(xml, source) {
     const rawXml = String(xml || "");
-    // Set again by the caller when this load IS the permanent save (15-prefetch).
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
+    importedLyricsFormat = "";
     currentLyricsfileArtist = "";
     currentWordSyncQualityWarning = false;
     let parsed = parseTTML(rawXml);
@@ -22591,11 +22705,10 @@
       // A TTML loaded from a local file (not via the Spicy Lyrics API) has no
       // provider and no credited people — the attribution rule governs API
       // responses, not files the user brought. Surface it as a Local Database
-      // credit instead of showing nothing —. No url, so
-      // buildPersonRow renders it as plain text (no dead link).
+      // credit. buildPersonRow renders it as plain text because it has no URL.
       currentProvider = "";
       currentMaker = null;
-      currentUploader = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
+      currentUploader = LOCAL_LYRICS_UPLOADER;
       currentCommunityUploadId = "";
       currentCommunityUploadTest = false;
     } else {
@@ -22608,18 +22721,21 @@
       currentCommunityUploadTest = false;
     }
     currentTTMLSource = source === "imported" ? "imported" : "external";
+    importedLyricsFormat = currentTTMLSource === "imported" ? "ttml" : "";
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
-        adBreakNoteResult(applied ? "found" : "none", currentProvider);
+    adBreakNoteResult(applied ? "found" : "none", currentProvider);
     setTTMLExportVisibility();
     return applied;
   }
 
-  function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+  function setLRCLyricsSource(lyricsfile, provider, attribution) {
+    currentLyricsFromSavedFile = false;
+    importedLyricsFormat = "";
     currentLyricsIsTTML = false;
     currentTTMLSource = "none";
     importedTTMLXml = "";
-    currentLyricsfileArtist = lyricsfileArtistName(data && data.lyricsfile);
+    currentLyricsfileArtist = lyricsfileArtistName(lyricsfile);
     currentWordSyncQualityWarning = false;
     currentSongwriters = attribution && Array.isArray(attribution.songwriters)
       ? attribution.songwriters
@@ -22630,6 +22746,32 @@
     currentCommunityUploadTest = false;
     currentProvider = typeof provider === "string" ? provider : "LRCLIB";
     autoScrollUserPaused = false;
+  }
+
+  function applySyncedLRC(parsed) {
+    staticLyricsActive = false;
+    const applied = applyParsedLyrics(parsed);
+    adBreakNoteResult(applied ? "found" : "none", currentProvider);
+    setTTMLExportVisibility();
+    return applied;
+  }
+
+  function loadLyricsFile(file, durationMs, source) {
+    lastLyricsFileError = "";
+    if (typeof file === "string") return loadTTML(file, source);
+    if (file?.format === "alf" || file?.format === "alrc") {
+      return typeof file.text === "string" ? loadALFLyrics(file.text, durationMs, source) : false;
+    }
+    if (file?.format !== "lrc" || typeof file.text !== "string") return false;
+    const parsed = parseLRC(file.text, (Number(durationMs) || 0) / 1000);
+    if (!parsed.length) return false;
+    setLRCLyricsSource("", "", { uploader: LOCAL_LYRICS_UPLOADER });
+    if (source === "imported") importedLyricsFormat = "lrc";
+    return applySyncedLRC(parsed);
+  }
+
+  function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+    setLRCLyricsSource(data && data.lyricsfile, provider, attribution);
     // A word-synced LRCLIB record carries a Lyricsfile YAML document. Prefer it
     // when the API says it has word-level timings; the line-only LRC path below
     // remains the fallback if the YAML cannot be read. When there is no LRC at
@@ -22656,12 +22798,7 @@
     // those as a static, already-filled set instead of reporting "no lyrics".
     // Synced lyrics always win when both are present.
     if (data && data.syncedLyrics) {
-      staticLyricsActive = false;
-      const parsed = parseLRC(data.syncedLyrics, (durationMs || 0) / 1000);
-      const applied = applyParsedLyrics(parsed);
-        adBreakNoteResult(applied ? "found" : "none", currentProvider);
-      setTTMLExportVisibility();
-      return applied;
+      return applySyncedLRC(parseLRC(data.syncedLyrics, (durationMs || 0) / 1000));
     }
     if (data && data.plainLyrics) {
       staticLyricsActive = true;
@@ -24854,7 +24991,7 @@
     // permanent upload, so the File tab must stop offering to delete that file.
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -24924,7 +25061,7 @@
 
     // A *temporary* manual upload should fall back to the API-synced lyrics when
     // the same track is replayed. A *permanent* upload must survive the restart,
-    // so we leave currentTrackKey alone and let the existing TTML DOM persist.
+    // so we leave currentTrackKey alone and keep the existing lyrics on screen.
     if (restartedTemporaryTrack && !manualLyricsIsPermanent) {
       manualLyricsTrackKey = "";
       currentTrackKey = "";
@@ -24965,26 +25102,24 @@
     // lines on screen for the whole lookup.
     amllShowSkeleton();
 
-    let savedTTML = null;
+    let savedFile = null;
     try {
-      savedTTML = await getPermanentTTML(key);
+      savedFile = await getSavedLyricsFile(key);
     } catch (error) {
-      alWarn("Could not read permanent TTML:", error);
+      alWarn("Could not read the saved lyrics file:", error);
     }
     if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
 
-    if (!force && savedTTML) {
-      if (loadTTML(savedTTML, "external")) {
-        // This IS the permanently saved file, so the File tab may offer to delete
-        // it (and nothing else claims it once the TRACK changes).
-        currentLyricsFromSavedTTML = true;
+    if (!force && savedFile) {
+      if (loadLyricsFile(savedFile, durationMs, "external")) {
+        currentLyricsFromSavedFile = true;
         refreshFileTabState();
         return;
       }
       try {
-        await removePermanentTTML(key);
+        await removeSavedLyricsFile(key);
       } catch (error) {
-        alWarn("Could not remove invalid permanent TTML:", error);
+        alWarn("Could not remove the invalid lyrics file:", error);
       }
       if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
     }
@@ -26014,10 +26149,6 @@
     spicyLiveMount(content);
   }
 
-  function loadLyrics(xml) {
-    return loadTTML(xml, "imported");
-  }
-
   function escapeDownloadName(value) {
     return String(value || "lyrics")
       .replace(/[<>:"/\\|?*\x00-\x1F]+/g, " ")
@@ -26083,38 +26214,121 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // Export whatever the panel is drawing as ALRC, so it can be opened in the
+  // TTML editor (or brought back as an .alrc). The content model carries the
+  // already-resolved line windows, including overlaps and backing vocals.
+  function exportALF(withSync) {
+    const content = Array.isArray(lastRendererContent) ? lastRendererContent : [];
+    const track = getCurrentTrack();
+    const title = track && track.title ? track.title : "lyrics";
+    const offset = withSync ? getActiveOffsetMs() : 0;
+    const shift = (value) => Math.max(0, Math.round(Number(value) * 1000 + offset));
+    const lines = [];
+    content.forEach((line) => {
+      const lead = line && line.Lead;
+      if (!lead || !Array.isArray(lead.Syllables) || !lead.Syllables.length) return;
+      const text = syllablesToText(lead.Syllables).trim();
+      if (!text) return;
+      const startMs = shift(lead.StartTime);
+      // ALRC requires an end after its start; a source line with a zero-width
+      // window still gets a readable row instead of aborting the whole export.
+      const endMs = Math.max(startMs + 1, shift(lead.EndTime));
+      lines.push({ text, startMs, endMs, background: false, duet: !!line.OppositeAligned });
+      (Array.isArray(line.Background) ? line.Background : []).forEach((backing) => {
+        if (!backing || !Array.isArray(backing.Syllables)) return;
+        const backingText = syllablesToText(backing.Syllables).trim();
+        if (!backingText) return;
+        const backingStart = shift(backing.StartTime);
+        lines.push({
+          text: backingText,
+          startMs: backingStart,
+          endMs: Math.max(backingStart + 1, shift(backing.EndTime)),
+          background: true,
+          duet: !!line.OppositeAligned,
+        });
+      });
+    });
+    if (!lines.length) {
+      setFileImportedNote("Load lyrics before exporting an ALRC file.");
+      return;
+    }
+    let output = "";
+    try {
+      output = stringifyALF({
+        titles: title ? [title] : [],
+        artists: track && track.artist ? [track.artist] : [],
+        songwriters: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
+        lines,
+      });
+    } catch (error) {
+      setFileImportedNote(error && error.message ? error.message : "Could not export these lyrics.");
+      return;
+    }
+    const suffix = withSync && offset ? "-synced" : "";
+    const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${escapeDownloadName(title)}${suffix}.alrc`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFileImportedNote("Exported the current lyrics as an ALRC (.alrc) file.");
+  }
+
   function readFile(file, importMode) {
+    const track = getCurrentTrack();
+    const trackKey = getTrackKey(track);
+    const importId = ++fileImportRequestSeq;
+    if (!trackKey) {
+      setFileImportedNote("Play a song before importing lyrics.");
+      return;
+    }
+    const isImportTrack = () => panelEl && trackKey === getTrackKey(getCurrentTrack());
+    const isCurrentImport = () => isImportTrack() && importId === fileImportRequestSeq;
+    const isLrc = /\.lrc$/i.test(file.name);
+    const isAlf = /\.(?:alf|alrc)$/i.test(file.name);
     const reader = new FileReader();
-    const mode = importMode === "permanent" ? "permanent" : "temporary";
-    const trackKey = currentTrackKey || getTrackKey(getCurrentTrack());
+    reader.onerror = () => {
+      if (isCurrentImport()) setFileImportedNote("Could not read that lyrics file.");
+    };
     reader.onload = async () => {
-      const xml = String(reader.result || "");
-      if (!loadLyrics(xml)) return;
-      importedTTMLXml = xml;
-      currentTTMLSource = "imported";
-      setTTMLExportVisibility();
+      if (!isCurrentImport()) return;
+      const text = String(reader.result || "");
+      const lyricsFile = isLrc
+        ? { format: "lrc", text }
+        : (isAlf ? { format: "alrc", text } : text);
+      if (!loadLyricsFile(lyricsFile, track.durationMs, "imported")) {
+        let note = "Could not read the timings in that TTML file.";
+        if (isLrc) note = "This LRC file has no timed lyrics.";
+        else if (isAlf) note = lastLyricsFileError || "Could not read that ALRC file.";
+        setFileImportedNote(note);
+        return;
+      }
 
       if (activeTrackAbort) {
         activeTrackAbort.abort();
         activeTrackAbort = null;
       }
-      ++trackRequestSeq;
-
-      if (mode === "permanent") {
-        manualLyricsIsPermanent = true;
-        manualLyricsTrackKey = "";
+      const requestId = ++trackRequestSeq;
+      manualLyricsIsPermanent = importMode === "permanent";
+      manualLyricsTrackKey = manualLyricsIsPermanent ? "" : trackKey;
+      let saveFailed = false;
+      if (manualLyricsIsPermanent) {
         try {
-          await savePermanentTTML(trackKey, xml);
+          await saveLyricsFile(trackKey, lyricsFile);
         } catch (error) {
+          if (!isImportTrack() || requestId !== trackRequestSeq) return;
           manualLyricsIsPermanent = false;
           manualLyricsTrackKey = trackKey;
-          alWarn("Could not save permanent TTML:", error);
+          saveFailed = true;
+          alWarn("Could not save the lyrics file:", error);
         }
-      } else {
-        manualLyricsIsPermanent = false;
-        manualLyricsTrackKey = trackKey;
       }
-      refreshFileTabState();
+      if (!isCurrentImport() || requestId !== trackRequestSeq) return;
+      await refreshFileTabState();
+      if (saveFailed && isCurrentImport() && requestId === trackRequestSeq) {
+        setFileImportedNote("Could not save this file. The lyrics are loaded temporarily.");
+      }
     };
     reader.readAsText(file);
   }
@@ -27492,7 +27706,9 @@
     currentTrackKey = "";
     manualLyricsTrackKey = "";
     manualLyricsIsPermanent = false;
-    currentLyricsFromSavedTTML = false;
+    ++fileImportRequestSeq;
+    importedLyricsFormat = "";
+    currentLyricsFromSavedFile = false;
     currentLyricsIsTTML = false;
     lastObservedTrackKey = "";
     lastObservedPositionMs = null;
@@ -27990,8 +28206,16 @@
 
 .FmKaba_lyricBgLine {
   opacity: .4;
+  /* The backing row keeps the same vertical position whether or not it is
+     singing - the space between it and the lead stays put. Its entrance is the
+     engine's native scale pop plus the active opacity, not a second translate. */
   font-size: max(calc(1em * var(--amll-lp-bg-line-scale, .7)), 10px);
-  transition: background-color .25s,
+  /* Pull the backing row up into the lead's generous line padding, which is
+     what the engine's own -80% wrapper slide did before the host took over
+     the wrapper's position. */
+  margin-top: -.55em;
+  transition: opacity .32s ease,
+		background-color .25s,
 		box-shadow .25s,
 		--bright-mask-alpha var(--mask-alpha-duration) ease-out,
 		--dark-mask-alpha var(--mask-alpha-duration) ease-out;
@@ -28001,8 +28225,13 @@
   }
 
   &.FmKaba_active {
-    opacity: .4;
-    transition: background-color .25s,
+    /* The engine's stock value is .4 here too, which leaves the backing line
+       exactly as dim while it sings. On line-synced tracks it has no per-word
+       mask, so that was the whole highlight: none. Brighten the active row
+       while keeping it quieter than the lead. */
+    opacity: .78;
+    transition: opacity .32s ease,
+			background-color .25s,
 			box-shadow .25s,
 			--bright-mask-alpha var(--mask-alpha-duration) ease-out,
 			--dark-mask-alpha var(--mask-alpha-duration) ease-out;
@@ -29076,6 +29305,24 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // mask renders fully lit with no left-to-right fill. This also covers a
       // track change after a no-lyrics result called amllHide().
       amllShow();
+      // Line-timed ALRC rows already carry the windows the renderer needs:
+      // the parser widens the lead over its backgrounds, while each background
+      // keeps its own start/end. The engine's stock optimizer would undo BOTH
+      // pieces - resetLineTimestamps rewrites a line from its first/last word
+      // (dropping the widened lead end) and syncMainAndBackgroundLines copies
+      // the lead's window onto the bg (dropping the bg's entrance). Disable
+      // both for line-timed content so the engine's own highlight, wrapper,
+      // fade and scroll handle the union exactly like a word-timed track.
+      // Word-timed tracks keep the stock optimizations.
+      try {
+        const hasWordTiming = amllContentHasWordTiming(content);
+        amllPlayer.setLyricProcessConfig({
+          optimizeOptions: {
+            syncMainAndBackgroundLines: hasWordTiming,
+            resetLineTimestamps: hasWordTiming,
+          },
+        });
+      } catch (e) {}
       amllPlayer.setLyricLines(lines, amllLastPositionMs || 0);
       // After the set: buildLyricGroups() has created a fresh line element per
       // line by now, and those are the ones that need the name hung on them.
@@ -29357,6 +29604,33 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       return p;
     } catch (err) { return null; }
   }
+  function amllEnableLine(line, time, playing) {
+    if (!line) return;
+    amllCallMaybeAsync(line.enable, line, time, playing);
+    amllCallMaybeAsync(line.resume, line);
+    // The idle stamp is computed from the gradient classes, and a line whose
+    // group just retired no longer has them. Drop the cheap-path class the
+    // moment the host re-enables the line so its masks come straight back.
+    try { line.getElement().classList.remove("ym-sl-idle"); } catch (e) {}
+  }
+  // Use the engine's own line-scale spring for the bg's entrance/exit, the
+  // same animation a focused line gets. The CSS scale transition looked like a
+  // separate custom effect; this sets the spring target the renderer already
+  // uses for every other line.
+  function amllSetBgZoom(line, active, playing) {
+    if (!line) return;
+    try {
+      let parked = 100;
+      if (!active && playing) {
+        const enableScale = amllPlayer && typeof amllPlayer.getEnableScale === "function"
+          ? amllPlayer.getEnableScale()
+          : true;
+        parked = enableScale ? 97 : 100;
+      }
+      const scale = active || !playing ? 100 : parked;
+      line.setTransform(scale, line.opacity, line.blur, 0, line.renderMode);
+    } catch (e) {}
+  }
 
   // Re-seek the active line's word animations from the media clock. The engine
   // positions them once, when the line becomes active, and after that they run
@@ -29387,12 +29661,38 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           s = ln.startTime;
           e = ln.endTime;
         } catch (err) { continue; }
-        if (t < s || t > e) continue;
-        amllCallMaybeAsync(group.mainLine.enable, group.mainLine, t, playing);
-        amllCallMaybeAsync(group.mainLine.resume, group.mainLine);
+        // A background vocal can start before, or run past, its lead. The
+        // group's window is the union of the two, and each line is only
+        // re-seeked while its OWN window contains the playhead — otherwise the
+        // bg froze at its first frame for the part of its window outside the
+        // lead, and the lead was kept lit after it had ended.
+        let bs = s;
+        let be = e;
         if (group.bgLine) {
-          amllCallMaybeAsync(group.bgLine.enable, group.bgLine);
-          amllCallMaybeAsync(group.bgLine.resume, group.bgLine);
+          try {
+            const bg = group.bgLine.getLine();
+            bs = bg.startTime;
+            be = bg.endTime;
+          } catch (err) {}
+        }
+        const inGroup = t >= Math.min(s, bs) && t <= Math.max(e, be);
+        // The group is still the engine's current highlight through the whole
+        // widened window, so its wrapper stays open natively. Only the lines
+        // inside their OWN windows are re-seeked.
+        if (!inGroup && !group.mainLine.isEnabled && !(group.bgLine && group.bgLine.isEnabled)) continue;
+        if (inGroup && t >= s && t <= e) {
+          amllEnableLine(group.mainLine, t, playing);
+        }
+        if (group.bgLine) {
+          const bgActive = inGroup && t >= bs && t <= be;
+          if (bgActive) {
+            const wasEnabled = !!group.bgLine.isEnabled;
+            amllEnableLine(group.bgLine, t, playing);
+            if (!wasEnabled) amllSetBgZoom(group.bgLine, true, playing);
+          } else if (group.bgLine.isEnabled) {
+            amllCallMaybeAsync(group.bgLine.disable, group.bgLine);
+            amllSetBgZoom(group.bgLine, false, playing);
+          }
         }
       }
       amllMarkIdleLines();
@@ -29420,7 +29720,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
       let idle = false;
-      if (!line.classList.contains("FmKaba_gradientMask")) {
+      // An enabled line is being sung. Stamping it idle is what dropped its
+      // masks to 20% and made the bg row disappear while it was playing.
+      const enabled = line.classList.contains("FmKaba_active");
+      if (!enabled && !line.classList.contains("FmKaba_gradientMask")) {
         if (focusIndex >= 0 && Math.abs(index - focusIndex) <= 2) {
           idle = false;
         } else {
@@ -30631,6 +30934,29 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return (content || []).some((line) => line && line.OppositeAligned);
   }
 
+  // The engine's own line-synced path turns each word into a zero-duration part
+  // and staggers the words by this much (its
+  // --blyrics-line-synced-animation-delay default). ALRC rows are already
+  // line-level, but the engine only draws background vocals from `parts`, so a
+  // row that has one must still hand over a parts array. Give it the
+  // line-synced lead shape plus the background parts.
+  const BRACCATO_LINE_SYNC_STEP_MS = 50;
+
+  function braccatoLineSyncParts(text, startMs) {
+    const tokens = String(text || "").match(/\s+|\S+/gu) || [];
+    const parts = [];
+    let wordIndex = 0;
+    for (const token of tokens) {
+      parts.push({
+        startTimeMs: startMs + wordIndex * BRACCATO_LINE_SYNC_STEP_MS,
+        durationMs: 0,
+        words: token,
+      });
+      if (!/^\s+$/.test(token)) wordIndex++;
+    }
+    return parts;
+  }
+
   function braccatoLyrics(content) {
     const source = Array.isArray(content) ? content : [];
     const hasDuet = braccatoContentHasDuet(source);
@@ -30655,20 +30981,23 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       const leadEnd = Math.max(start, braccatoMs(lead.EndTime));
       if (start > cursor + gapMs) pushInstrumental(cursor, start);
 
-      const parts = [];
-      lead.Syllables.forEach((_, syllableIndex) => {
-        parts.push(braccatoPart(lead.Syllables, syllableIndex, false, 0));
-      });
+      const leadParts = [];
+      if (!line.LineTimed) {
+        lead.Syllables.forEach((_, syllableIndex) => {
+          leadParts.push(braccatoPart(lead.Syllables, syllableIndex, false, 0));
+        });
+      }
+      const backgroundParts = [];
       (line.Background || []).forEach((background, backgroundIndex) => {
         if (!background || !Array.isArray(background.Syllables)) return;
         background.Syllables.forEach((_, syllableIndex) => {
-          parts.push(braccatoPart(background.Syllables, syllableIndex, true, backgroundIndex));
+          backgroundParts.push(braccatoPart(background.Syllables, syllableIndex, true, backgroundIndex));
         });
       });
       // Background syllables interleave with the lead by time, not by source
       // array: Better Lyrics groups them into their own sub-line in timeline
       // order.
-      parts.sort((a, b) => a.startTimeMs - b.startTimeMs);
+      backgroundParts.sort((a, b) => a.startTimeMs - b.startTimeMs);
 
       let end = leadEnd;
       (line.Background || []).forEach((background) => {
@@ -30684,12 +31013,35 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         words: syllablesToText(lead.Syllables),
         agent: hasDuet ? (line.OppositeAligned ? "v2" : "v1") : "v1",
       };
-      // Line-timed tracks have no per-syllable windows. Handing the engine
-      // zero-length parts makes it classify them as unsynced, so leave `parts`
-      // off and let it derive line-synced word timing from the line duration.
+      // A line-synced track has no per-syllable windows. The engine's own
+      // line-synced path (a zero-duration part per word) is what makes the
+      // line light up as one unit. Use it directly when there is no background
+      // to carry; when there IS one, its parts must travel with the line, and
+      // a matching line-synced lead part set keeps the main text in place.
+      //
       // Static lyrics follow the same rule and use the passive autoscroll.
-      if (!line.LineTimed && parts.some((part) => part.durationMs > 0)) {
-        lyric.parts = parts;
+      if (line.LineTimed) {
+        lyric.lineSynced = true;
+        if (backgroundParts.length) {
+          // Background parts also have to be zero-duration. A positive duration
+          // makes the engine take its word-by-word path for the background
+          // line; zero keeps the same line-synced word classes the lead uses,
+          // so the whole backing phrase lights as one unit.
+          const lineSyncedBackgrounds = backgroundParts.map((part) => ({
+            ...part,
+            durationMs: 0,
+          }));
+          // Background parts first: each zero-duration lead part then runs to
+          // the NEXT part, and the last lead word must run to the line end,
+          // not stop at the first background start.
+          lyric.parts = lineSyncedBackgrounds.concat(
+            braccatoLineSyncParts(syllablesToText(lead.Syllables), start)
+          );
+        }
+      } else {
+        const parts = leadParts.concat(backgroundParts);
+        parts.sort((a, b) => a.startTimeMs - b.startTimeMs);
+        if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
       out.push(lyric);
@@ -31418,6 +31770,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // Line-timed tracks must go through Spicy's LINE renderer. Feeding a whole
     // line through the syllable renderer turns it into one giant "word": it
     // cannot wrap, and Spicy letter-animates it (the wavy, clipped line bug).
+    //
+    // The line payload carries background rows on the SAME entry. The line
+    // renderer has no syllable body to hide them in, so the iframe builds a
+    // sibling .line.bg-line for each one (see appendLineBackgrounds in its
+    // entry.ts). Without this every ALRC background row is simply dropped.
     if (!amllContentHasWordTiming(content)) {
       const lines = [];
       for (let index = 0; index < content.length; index++) {
@@ -31426,12 +31783,49 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         const syllables = lead && Array.isArray(lead.Syllables) ? lead.Syllables : [];
         const text = spicyLiveSpicySyllables(syllables).map((word) => word.Text).join("");
         if (!text.trim()) continue;
+        // The parser widens the lead over its backing vocals so the LINE group
+        // stays active for the whole answer. Spicy draws each row independently,
+        // so the lead must keep its own window: otherwise its line fill runs on
+        // to the end of a background phrase that starts after the vocal ended.
+        // Use the lead syllable window; it is always the row's real end.
+        let leadStart = Number(lead && lead.StartTime) || 0;
+        let leadEnd = Number(lead && lead.EndTime) || 0;
+        if (syllables.length) {
+          const starts = syllables
+            .map((syllable) => Number(syllable && syllable.StartTime))
+            .filter((value) => Number.isFinite(value));
+          const ends = syllables
+            .map((syllable) => Number(syllable && syllable.EndTime))
+            .filter((value) => Number.isFinite(value));
+          if (starts.length) leadStart = Math.min(...starts);
+          if (ends.length) leadEnd = Math.max(...ends);
+        }
+        const backgrounds = (line && Array.isArray(line.Background) ? line.Background : [])
+          .map((background, bgIndex) => {
+            const bgSyllables = background && Array.isArray(background.Syllables)
+              ? background.Syllables
+              : [];
+            const bgText = spicyLiveSpicySyllables(bgSyllables)
+              .map((word) => word.Text)
+              .join("");
+            if (!bgText.trim()) return null;
+            return {
+              Text: bgText,
+              StartTime: Number(background && background.StartTime) || 0,
+              EndTime: Number(background && background.EndTime) || 0,
+              __ymBgIndex: bgIndex,
+            };
+          })
+          .filter(Boolean);
         lines.push({
           Text: text,
-          StartTime: Number(lead && lead.StartTime) || 0,
-          EndTime: Number(lead && lead.EndTime) || 0,
+          StartTime: leadStart,
+          EndTime: leadEnd,
           OppositeAligned: !!(line && line.OppositeAligned),
           __ymIndex: index,
+          // NOT `Background`: Spicy's line cleaner treats any line with a
+          // Background property as a syllable-shaped entry and drops it.
+          __ymBackground: backgrounds,
         });
       }
       return {
@@ -31648,6 +32042,208 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       spicyLiveClear();
     }
   });
+  /* ===================== ALRC lyrics files ====================================
+     ALRC v1 is the line-synced Aurora Lyrics File shared with the TTML editor.
+     The reference codec is:
+       aurora ttml editor/fork/src/modules/project/logic/alf-format.ts
+     Keep the rules in step with it: the [1] header, metadata only before the
+     first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an optional explicit end,
+     (bg) / (duet) flags, and the same end-inference order.
+
+     Everything below is pure: no DOM, no bundle state. That keeps the codec
+     testable on its own and stops a parser detail from depending on the panel. */
+  const ALF_VERSION_LINE = "[1]";
+  const ALF_TIME_TOKEN = String.raw`\[(\d+):([0-5]\d)\.(\d{2,3})\]`;
+  const ALF_START_RE = new RegExp("^" + ALF_TIME_TOKEN);
+  const ALF_END_RE = new RegExp(ALF_TIME_TOKEN + "$");
+  const ALF_METADATA_RE = /^\[(title|artist|songwriters):(.*)\]$/;
+  // The editor's agreed fallback when the track length is unknown and no later
+  // line can close this one.
+  const ALF_UNKNOWN_TAIL_MS = 10000;
+
+  function alfFail(message) {
+    const error = new Error(message);
+    error.alf = true;
+    return error;
+  }
+
+  function alfReadTime(match, lineNumber) {
+    // `.cc` is centiseconds, `.mmm` milliseconds: padEnd turns 1.05 into 1050.
+    const time = Number(match[1]) * 60000 +
+      Number(match[2]) * 1000 +
+      Number(match[3].padEnd(3, "0"));
+    if (!Number.isSafeInteger(time)) {
+      throw alfFail(`ALRC line ${lineNumber} has an invalid timestamp.`);
+    }
+    return time;
+  }
+
+  function alfReadRow(row, lineNumber) {
+    // (bg) and (duet) may repeat and come in either order, but only as a prefix.
+    const flags = /^(?:\((?:bg|duet)\))*/.exec(row)[0];
+    const content = row.slice(flags.length);
+    const start = ALF_START_RE.exec(content);
+    if (!start) {
+      throw alfFail(`ALRC line ${lineNumber} needs a start timestamp like [00:04.000].`);
+    }
+    const startMs = alfReadTime(start, lineNumber);
+    const body = content.slice(start[0].length);
+    const candidateEnd = ALF_END_RE.exec(body);
+    // An ODD number of backslashes before a trailing timestamp escapes it, so
+    // the row is text that happens to end in something that looks like a time.
+    const precedingSlashes = candidateEnd
+      ? (/\\*$/.exec(body.slice(0, candidateEnd.index)) || [""])[0].length
+      : 0;
+    const end = precedingSlashes % 2 === 0 ? candidateEnd : null;
+    const endMs = end ? alfReadTime(end, lineNumber) : undefined;
+    const text = (end ? body.slice(0, end.index) : body)
+      .trim()
+      .replace(/\\([\\[])/g, "$1");
+    if (!text) throw alfFail(`ALRC line ${lineNumber} has no lyric text.`);
+    if (endMs !== undefined && endMs <= startMs) {
+      throw alfFail(`ALRC line ${lineNumber} must end after it starts.`);
+    }
+    return {
+      text,
+      startMs,
+      endMs,
+      background: flags.includes("(bg)"),
+      duet: flags.includes("(duet)"),
+    };
+  }
+
+  function parseALF(source) {
+    const rows = String(source == null ? "" : source)
+      .replace(/^\uFEFF/, "")
+      .trimStart()
+      .split(/\r\n|\n|\r/);
+    if ((rows[0] || "").trim() !== ALF_VERSION_LINE) {
+      throw alfFail("ALRC v1 files must start with [1].");
+    }
+    const alfDoc = { titles: [], artists: [], songwriters: [], lines: [] };
+    for (let index = 1; index < rows.length; index++) {
+      const row = rows[index].trim();
+      if (!row) continue;
+      // Metadata is only metadata BEFORE the first lyric row. Afterwards a
+      // [tag:value] row is a lyric row and fails the timestamp check, which is
+      // the reference codec's behaviour too.
+      const tag = alfDoc.lines.length === 0 ? ALF_METADATA_RE.exec(row) : null;
+      if (!tag) {
+        alfDoc.lines.push(alfReadRow(row, index + 1));
+        continue;
+      }
+      const value = tag[2].trim();
+      if (!value) continue;
+      if (tag[1] === "songwriters") {
+        const writers = value.match(/(?:\\[\\,]|[^,])+/g) || [];
+        for (const writer of writers) {
+          const name = writer.trim().replace(/\\([\\,])/g, "$1");
+          if (name) alfDoc.songwriters.push(name);
+        }
+      } else if (tag[1] === "title") {
+        alfDoc.titles.push(value);
+      } else {
+        alfDoc.artists.push(value);
+      }
+    }
+    if (!alfDoc.lines.length) throw alfFail("This ALRC file has no lyric lines.");
+    return alfDoc;
+  }
+
+  // End inference, in the reference order, returning GROUPS so a (bg) row stays
+  // attached to the foreground row it belongs to instead of becoming a line of
+  // its own: group[0] is the lead and the rest are its backing vocals.
+  //
+  // Explicit ends are what make overlaps possible, so they are never rewritten.
+  // Otherwise: a backing vocal borrows its lead's resolved end when that lands
+  // after it starts, then the next later foreground start, then the track end,
+  // then the 10s tail. A foreground line starts at step two.
+  function resolveALFLines(lines, durationMs) {
+    const list = Array.isArray(lines) ? lines : [];
+    const foregroundStarts = Array.from(new Set(
+      list.filter((line) => !line.background).map((line) => line.startMs)
+    )).sort((a, b) => a - b);
+    const groups = [];
+    // [lead lane, duet lane]; only foreground rows become parents.
+    const previousForeground = [];
+    const trackEnd = Math.round(Number(durationMs) || 0);
+    for (const line of list) {
+      const lane = line.duet ? 1 : 0;
+      const parent = line.background ? previousForeground[lane] : null;
+      const parentEnd = parent ? parent[0].endMs : undefined;
+      let endMs = line.endMs;
+      if (endMs === undefined) {
+        if (parentEnd !== undefined && parentEnd > line.startMs) {
+          endMs = parentEnd;
+        } else {
+          const nextStart = foregroundStarts.find((time) => time > line.startMs);
+          if (nextStart !== undefined) endMs = nextStart;
+          else if (Number.isSafeInteger(trackEnd) && trackEnd > line.startMs) endMs = trackEnd;
+          else endMs = line.startMs + ALF_UNKNOWN_TAIL_MS;
+        }
+      }
+      const resolved = Object.assign({}, line, { endMs });
+      if (parent) {
+        parent.push(resolved);
+        continue;
+      }
+      const group = [resolved];
+      groups.push(group);
+      if (!line.background) previousForeground[lane] = group;
+    }
+    return groups;
+  }
+
+  function alfWriteTime(timeMs) {
+    const minutes = String(Math.floor(timeMs / 60000)).padStart(2, "0");
+    const seconds = String(Math.floor(timeMs / 1000) % 60).padStart(2, "0");
+    const fraction = String(timeMs % 1000).padStart(3, "0");
+    return `[${minutes}:${seconds}.${fraction}]`;
+  }
+
+  function alfOneLine(text) {
+    return String(text == null ? "" : text).replace(/[\r\n]+/g, " ").trim();
+  }
+
+  function stringifyALF(alfDoc) {
+    const doc = alfDoc || {};
+    const lines = Array.isArray(doc.lines) ? doc.lines : [];
+    if (!lines.length) throw alfFail("Add lyric lines before exporting ALRC.");
+    const header = [ALF_VERSION_LINE];
+    const tags = [
+      ["title", doc.titles || []],
+      ["artist", doc.artists || []],
+      ["songwriters", [(doc.songwriters || [])
+        .map((name) => alfOneLine(name).replace(/[\\,]/g, "\\$&"))
+        .filter(Boolean)
+        .join(", ")]],
+    ];
+    for (const [tag, values] of tags) {
+      for (const value of values.map(alfOneLine).filter(Boolean)) {
+        header.push(`[${tag}:${value}]`);
+      }
+    }
+    const rows = lines.map((line, index) => {
+      const start = Math.round(line.startMs);
+      const end = line.endMs === undefined ? undefined : Math.round(line.endMs);
+      if (
+        !Number.isSafeInteger(start) ||
+        start < 0 ||
+        (end !== undefined && (!Number.isSafeInteger(end) || end <= start))
+      ) {
+        throw alfFail(
+          `Set valid start and end times on lyric line ${index + 1} before exporting ALRC.`
+        );
+      }
+      const flags = (line.background ? "(bg)" : "") + (line.duet ? "(duet)" : "");
+      // A backslash of its own must be doubled, and a trailing timestamp-shaped
+      // tail must be escaped so the reader does not take it for an end.
+      const text = alfOneLine(line.text).replace(/\\/g, "\\\\").replace(ALF_END_RE, "\\$&");
+      if (!text) throw alfFail("ALRC lyric lines must contain text.");
+      return flags + alfWriteTime(start) + text + (end === undefined ? "" : alfWriteTime(end));
+    });
+    return [header.join("\n"), "", rows.join("\n"), ""].join("\n");
+  }
   /* ===================== boot =====================
      The first-run onboarding tour used to live above this line: a modal card, a
      pulsing highlight on the waffle icon, a localStorage completion flag and a

@@ -2583,6 +2583,10 @@ body.spicy-renderer-embed.spicy-renderer-fade-previous #SpicyLyricsPage.SpicyRen
     transition: none !important;
   }
 }
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line.bg-line {
+  --font-size: calc(var(--DefaultLyricsSize) * 0.7);
+  margin-block: -0.28em 0.36em !important;
+}
 
 /* src/spicy-lyrics-renderer/credits-providers.css */
 #SpicyLyricsPage.SpicyRenderer .ym-sl-credits {

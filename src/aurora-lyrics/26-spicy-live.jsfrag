@@ -160,6 +160,11 @@
     // Line-timed tracks must go through Spicy's LINE renderer. Feeding a whole
     // line through the syllable renderer turns it into one giant "word": it
     // cannot wrap, and Spicy letter-animates it (the wavy, clipped line bug).
+    //
+    // The line payload carries background rows on the SAME entry. The line
+    // renderer has no syllable body to hide them in, so the iframe builds a
+    // sibling .line.bg-line for each one (see appendLineBackgrounds in its
+    // entry.ts). Without this every ALRC background row is simply dropped.
     if (!amllContentHasWordTiming(content)) {
       const lines = [];
       for (let index = 0; index < content.length; index++) {
@@ -168,12 +173,49 @@
         const syllables = lead && Array.isArray(lead.Syllables) ? lead.Syllables : [];
         const text = spicyLiveSpicySyllables(syllables).map((word) => word.Text).join("");
         if (!text.trim()) continue;
+        // The parser widens the lead over its backing vocals so the LINE group
+        // stays active for the whole answer. Spicy draws each row independently,
+        // so the lead must keep its own window: otherwise its line fill runs on
+        // to the end of a background phrase that starts after the vocal ended.
+        // Use the lead syllable window; it is always the row's real end.
+        let leadStart = Number(lead && lead.StartTime) || 0;
+        let leadEnd = Number(lead && lead.EndTime) || 0;
+        if (syllables.length) {
+          const starts = syllables
+            .map((syllable) => Number(syllable && syllable.StartTime))
+            .filter((value) => Number.isFinite(value));
+          const ends = syllables
+            .map((syllable) => Number(syllable && syllable.EndTime))
+            .filter((value) => Number.isFinite(value));
+          if (starts.length) leadStart = Math.min(...starts);
+          if (ends.length) leadEnd = Math.max(...ends);
+        }
+        const backgrounds = (line && Array.isArray(line.Background) ? line.Background : [])
+          .map((background, bgIndex) => {
+            const bgSyllables = background && Array.isArray(background.Syllables)
+              ? background.Syllables
+              : [];
+            const bgText = spicyLiveSpicySyllables(bgSyllables)
+              .map((word) => word.Text)
+              .join("");
+            if (!bgText.trim()) return null;
+            return {
+              Text: bgText,
+              StartTime: Number(background && background.StartTime) || 0,
+              EndTime: Number(background && background.EndTime) || 0,
+              __ymBgIndex: bgIndex,
+            };
+          })
+          .filter(Boolean);
         lines.push({
           Text: text,
-          StartTime: Number(lead && lead.StartTime) || 0,
-          EndTime: Number(lead && lead.EndTime) || 0,
+          StartTime: leadStart,
+          EndTime: leadEnd,
           OppositeAligned: !!(line && line.OppositeAligned),
           __ymIndex: index,
+          // NOT `Background`: Spicy's line cleaner treats any line with a
+          // Background property as a syllable-shaped entry and drops it.
+          __ymBackground: backgrounds,
         });
       }
       return {

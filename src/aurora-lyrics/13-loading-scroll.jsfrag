@@ -1025,6 +1025,91 @@
     }));
   }
 
+  // ALRC (.alrc) -> the same parsed-line model parseTTML/parseLRC produce.
+  // (bg) rows never become top-level lines: they are folded into their lead's
+  // `background` array, which is the shape all three renderers already draw.
+  //
+  // Each row is ONE line-synced word. Its start/end are kept, but it is marked
+  // `timed: false` so `toSyllableContent` emits `LineTimed: true`: an ALRC row
+  // is a line, not a word. The renderer still gets the row's window, and the
+  // background rows folded into `background` keep their own windows. This is
+  // also the shape the line-level background paths expect: they draw backing
+  // vocals from a line- synced lead, not from a word-timed one.
+  function parseALFLyrics(source, durationMs) {
+    const alfDoc = parseALF(source);
+    const groups = resolveALFLines(alfDoc.lines, durationMs);
+    // File order is normally chronological; sorting makes a hand-edited file
+    // behave like LRC, and the stable sort keeps simultaneous rows in file order.
+    groups.sort((a, b) => a[0].startMs - b[0].startMs);
+    const syllablesFor = (line) => [{
+      text: line.text,
+      start: line.startMs / 1000,
+      end: Math.max(line.startMs + 10, line.endMs) / 1000,
+      timed: false,
+      isPartOfWord: false,
+      disableLetterAnimation: true,
+    }];
+    const lines = groups.map((group) => {
+      const lead = group[0];
+      // A (bg) row with no earlier foreground row of its singer has no lead to
+      // attach to. Render it as an ordinary line rather than lose the words.
+      //
+      // Widen the lead's window over its backing vocals, exactly as parseTTML
+      // does: every renderer gates the background fill on the line being
+      // Active, so a bg that starts before or runs past its lead would sit
+      // frozen (or be treated as finished) for part of its own window.
+      let startMs = lead.startMs;
+      let endMs = lead.endMs;
+      for (let index = 1; index < group.length; index++) {
+        const backing = group[index];
+        startMs = Math.min(startMs, backing.startMs);
+        endMs = Math.max(endMs, backing.endMs);
+      }
+      if (endMs <= startMs) endMs = startMs + 10;
+      const parsed = {
+        start: startMs / 1000,
+        end: endMs / 1000,
+        text: lead.text,
+        words: syllablesFor(lead),
+        background: [],
+        timed: true,
+        positioned: true,
+        oppositeAligned: !!lead.duet,
+        singer: null,
+      };
+      for (let index = 1; index < group.length; index++) {
+        const backing = group[index];
+        parsed.background.push({
+          start: backing.startMs / 1000,
+          end: backing.endMs / 1000,
+          words: syllablesFor(backing),
+        });
+      }
+      return parsed;
+    });
+    return {
+      lines,
+      titles: alfDoc.titles,
+      artists: alfDoc.artists,
+      songwriters: alfDoc.songwriters,
+    };
+  }
+
+  function loadALFLyrics(text, durationMs, source) {
+    let parsed = null;
+    try {
+      parsed = parseALFLyrics(text, Number(durationMs) || 0);
+    } catch (error) {
+      lastLyricsFileError = error && error.message ? String(error.message) : "";
+      return false;
+    }
+    if (!parsed || !parsed.lines.length) return false;
+    setLRCLyricsSource("", "", { uploader: LOCAL_LYRICS_UPLOADER });
+    currentSongwriters = parsed.songwriters.slice();
+    if (source === "imported") importedLyricsFormat = "alrc";
+    return applySyncedLRC(parsed.lines);
+  }
+
   function applyParsedLyrics(parsed) {
     if (!parsed || !parsed.length) {
       showLyricsMessage(NO_LYRICS_MESSAGE);
@@ -1064,10 +1149,12 @@
     exportActions.classList.toggle("hidden", currentTTMLSource !== "imported" || !importedTTMLXml);
   }
 
+  const LOCAL_LYRICS_UPLOADER = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
+
   function loadTTML(xml, source) {
     const rawXml = String(xml || "");
-    // Set again by the caller when this load IS the permanent save (15-prefetch).
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
+    importedLyricsFormat = "";
     currentLyricsfileArtist = "";
     currentWordSyncQualityWarning = false;
     let parsed = parseTTML(rawXml);
@@ -1103,11 +1190,10 @@
       // A TTML loaded from a local file (not via the Spicy Lyrics API) has no
       // provider and no credited people — the attribution rule governs API
       // responses, not files the user brought. Surface it as a Local Database
-      // credit instead of showing nothing —. No url, so
-      // buildPersonRow renders it as plain text (no dead link).
+      // credit. buildPersonRow renders it as plain text because it has no URL.
       currentProvider = "";
       currentMaker = null;
-      currentUploader = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
+      currentUploader = LOCAL_LYRICS_UPLOADER;
       currentCommunityUploadId = "";
       currentCommunityUploadTest = false;
     } else {
@@ -1120,18 +1206,21 @@
       currentCommunityUploadTest = false;
     }
     currentTTMLSource = source === "imported" ? "imported" : "external";
+    importedLyricsFormat = currentTTMLSource === "imported" ? "ttml" : "";
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
-        adBreakNoteResult(applied ? "found" : "none", currentProvider);
+    adBreakNoteResult(applied ? "found" : "none", currentProvider);
     setTTMLExportVisibility();
     return applied;
   }
 
-  function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+  function setLRCLyricsSource(lyricsfile, provider, attribution) {
+    currentLyricsFromSavedFile = false;
+    importedLyricsFormat = "";
     currentLyricsIsTTML = false;
     currentTTMLSource = "none";
     importedTTMLXml = "";
-    currentLyricsfileArtist = lyricsfileArtistName(data && data.lyricsfile);
+    currentLyricsfileArtist = lyricsfileArtistName(lyricsfile);
     currentWordSyncQualityWarning = false;
     currentSongwriters = attribution && Array.isArray(attribution.songwriters)
       ? attribution.songwriters
@@ -1142,6 +1231,32 @@
     currentCommunityUploadTest = false;
     currentProvider = typeof provider === "string" ? provider : "LRCLIB";
     autoScrollUserPaused = false;
+  }
+
+  function applySyncedLRC(parsed) {
+    staticLyricsActive = false;
+    const applied = applyParsedLyrics(parsed);
+    adBreakNoteResult(applied ? "found" : "none", currentProvider);
+    setTTMLExportVisibility();
+    return applied;
+  }
+
+  function loadLyricsFile(file, durationMs, source) {
+    lastLyricsFileError = "";
+    if (typeof file === "string") return loadTTML(file, source);
+    if (file?.format === "alf" || file?.format === "alrc") {
+      return typeof file.text === "string" ? loadALFLyrics(file.text, durationMs, source) : false;
+    }
+    if (file?.format !== "lrc" || typeof file.text !== "string") return false;
+    const parsed = parseLRC(file.text, (Number(durationMs) || 0) / 1000);
+    if (!parsed.length) return false;
+    setLRCLyricsSource("", "", { uploader: LOCAL_LYRICS_UPLOADER });
+    if (source === "imported") importedLyricsFormat = "lrc";
+    return applySyncedLRC(parsed);
+  }
+
+  function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+    setLRCLyricsSource(data && data.lyricsfile, provider, attribution);
     // A word-synced LRCLIB record carries a Lyricsfile YAML document. Prefer it
     // when the API says it has word-level timings; the line-only LRC path below
     // remains the fallback if the YAML cannot be read. When there is no LRC at
@@ -1168,12 +1283,7 @@
     // those as a static, already-filled set instead of reporting "no lyrics".
     // Synced lyrics always win when both are present.
     if (data && data.syncedLyrics) {
-      staticLyricsActive = false;
-      const parsed = parseLRC(data.syncedLyrics, (durationMs || 0) / 1000);
-      const applied = applyParsedLyrics(parsed);
-        adBreakNoteResult(applied ? "found" : "none", currentProvider);
-      setTTMLExportVisibility();
-      return applied;
+      return applySyncedLRC(parseLRC(data.syncedLyrics, (durationMs || 0) / 1000));
     }
     if (data && data.plainLyrics) {
       staticLyricsActive = true;

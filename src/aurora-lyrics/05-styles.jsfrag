@@ -894,6 +894,9 @@
       justify-content: center;
       text-align: center;
     }
+    /* ALF export is useful for any loaded lyrics, not just a saved upload, so it
+       takes its own full-width row under Upload + Delete saved. */
+    .ym-sl-options-file-actions .ym-sl-export-alf-button { grid-column: 1 / -1; }
     /* This stylesheet has NO global .hidden rule, so the class the JS toggles on
        this button was cosmetic and "Delete saved" stayed on screen even with a
        track saved. Made it real here, scoped to the button. */
@@ -9759,6 +9762,9 @@
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-import {
       width: 100%;
     }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-export-alf-button {
+      grid-column: 1 / -1;
+    }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -10159,20 +10165,23 @@
       opacity: 0;
       pointer-events: none;
     }
-    /* Stage idle: clear the dock's controls, but NOT the dock itself — the
-       title is lifted out of it by JS and moved to the free corner. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls {
+    /* Stage moves the title out of the dock before fading the controls. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls,
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls * {
       pointer-events: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
       opacity: 0;
-      pointer-events: none;
       transition: opacity .28s ease;
     }
-    /* The real title element, reparented out of the dock on idle. It lands on
-       the artwork's side, so it flips with ym-sl-fs-cover-left; the dock title
-       is unchanged whenever the chrome returns. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) :is(.ym-sl-fs-video-meta, .ym-sl-fs-volume-group) {
+      transition: opacity .28s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions {
+      margin-inline-start: auto;
+    }
+    /* The idle title follows the artwork side. The video stage stays left. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
       position: absolute;
       top: auto;
       bottom: clamp(22px, 4vh, 48px);
@@ -10186,10 +10195,10 @@
       pointer-events: none;
       transform: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
       align-items: flex-start;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
       justify-content: flex-start;
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
