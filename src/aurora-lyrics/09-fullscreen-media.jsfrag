@@ -392,7 +392,7 @@
       // then been overtaken by an audio track. Drop the class or the pane would
       // stay in video geometry with nothing in it.
       if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-has-video")) {
-        fsOverlay.classList.remove("ym-sl-fs-has-video");
+        setFsVideoLayout(false);
         syncFsChromeStructure();
         // The optimistic video flip is being rolled back to cover art. If its
         // chrome fade already started, restore it now instead of waiting for
@@ -416,7 +416,7 @@
       if (fsOverlay && !fsOverlay.classList.contains("ym-sl-fs-has-video")) {
         // This is the cover-art composition changing to video geometry.
         fsChromeFadeOut();
-        fsOverlay.classList.add("ym-sl-fs-has-video");
+        setFsVideoLayout(true);
         syncFsChromeStructure();
         // Hits is cover-art only; a video appearing mid-session moves straight
         // to the side-by-side composition without rewriting the stored MV layout.
@@ -473,7 +473,7 @@
           next: lv.nextSibling,
           cssText: lv.style.cssText,
         };
-        fsOverlay.classList.add("ym-sl-fs-has-video");
+        setFsVideoLayout(true);
         publishFsVideoAspect(lv);
         // The mode changed, so the volume group's home may have to change with it.
         syncFsChromeStructure();
@@ -570,7 +570,7 @@
           fsMediaHost.removeChild(saved.node);
         }
         fsSavedVideo = null;
-        fsOverlay.classList.remove("ym-sl-fs-has-video");
+        setFsVideoLayout(false);
         // The mode changed, so the volume group's home may have to change with it.
         syncFsChromeStructure();
         // Drop the video's aspect ratio too — it is stale the instant the video

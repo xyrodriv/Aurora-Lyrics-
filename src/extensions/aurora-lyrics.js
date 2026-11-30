@@ -3335,21 +3335,28 @@
         top .45s cubic-bezier(.22, .61, .36, 1),
         transform .45s cubic-bezier(.22, .61, .36, 1);
     }
-    /* The offset is measured in JS (distance from the pane's normal column to
-       the middle) and applied as a transform, so the cover AND the transport
-       travel the same distance. A transform also composites, where changing
-       left relayouts every frame of the slide. */
-    /* The translate property, NOT transform: .ym-sl-fs-media already carries
-       its own vertical-centring transform, and a transform here would replace
-       it (which is why a video track never moved - the pane is excluded from the
-       horizontal rule by the media's own transform, and the controls are not).
-       Serving both panes through translate composes with whatever transform
-       each one already has. Music videos in the side-by-side composition are
-       included; Video Background is not, because there the media is the whole
-       frame and there is nothing to centre against. */
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-mode-background) .ym-sl-fs-media,
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
-      translate: var(--ym-sl-fs-nolyr-dx, 0px) 0;
+    /* Use the side layout's own dimensions so the empty-state offset follows
+       a resize and stays correct when Studio is switched off. */
+    @media (min-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics {
+        --ym-sl-fs-nolyr-center: calc(50vw - var(--ym-am-inset) - var(--ym-am-cover) / 2);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-cover-left {
+        --ym-sl-fs-nolyr-center: calc(var(--ym-am-inset) + var(--ym-am-cover) / 2 - 50vw);
+      }
+    }
+    @media (aspect-ratio > 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-has-video {
+        --ym-sl-fs-nolyr-center: 23vw;
+      }
+    }
+    @media (aspect-ratio < 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) {
+        --ym-sl-fs-nolyr-center: calc(50vw - 24px - var(--ym-sl-fs-portrait-art) / 2);
+      }
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-hits, .ym-sl-fs-mode-background) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      translate: var(--ym-sl-fs-nolyr-dx, var(--ym-sl-fs-nolyr-center, 0px)) 0;
     }
     /* The base .ym-sl-fs-media rule lower down declares transition: opacity
        only, which is why the first pass snapped: a later single-class rule beat
@@ -3400,9 +3407,13 @@
     /* The sheet normally drops from the panel's top edge, which in fullscreen
        lands it under the header. With the composition cleared there is nothing
        up there, so it opens from the bottom instead, where the CTA was. */
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-search {
-      top: auto !important;
-      bottom: clamp(18px, 2.6vh, 34px) !important;
+    .ym-sl-fs-overlay .ym-sl-search.ym-sl-search-bottom {
+      --ym-sl-search-edge: clamp(18px, 2.6vh, 34px);
+      top: auto;
+      bottom: var(--ym-sl-search-edge);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-lyrics:has(.ym-sl-search-bottom) {
+      mask-image: none !important;
     }
     /* The sheet is a descendant of .ym-sl-fs-lyrics (z-index 3), so its own
        z-index 30 was trapped in that stacking context and it painted UNDER the
@@ -6625,34 +6636,32 @@
       .ym-sl-skeleton-row::after { display: none; }
     }
     .ym-sl-search {
+      --ym-sl-search-edge: 48px;
+      --ym-sl-search-accent: #eeeeef;
+      --ym-sl-search-muted: #aaaab1;
+      --ym-sl-search-rule: rgba(235, 235, 240, .12);
       position: absolute;
-      top: 48px;
-      left: 14px;
+      top: var(--ym-sl-search-edge);
       right: 14px;
       z-index: 30;
+      box-sizing: border-box;
+      width: min(480px, calc(100% - 28px));
+      max-height: min(480px, calc(100% - var(--ym-sl-search-edge) - 12px));
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding: 14px;
-      border: 1px solid rgba(255,255,255,.12);
-      border-radius: 16px;
-      background: rgba(20,20,26,.97);
+      padding: 14px 14px 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      border: 1px solid rgba(235, 235, 240, .19);
+      border-radius: 18px;
+      background: #1b1b1e;
+      color: #f2f2f4;
+      font-size: 13px;
       pointer-events: auto;
-      animation: ym-sl-search-in .42s cubic-bezier(.32,.72,0,1) both;
     }
     .ym-sl-search.hidden { display: none !important; }
-    .ym-sl-search.closing {
-      animation: ym-sl-search-out .2s cubic-bezier(.4,0,1,1) both;
-      pointer-events: none;
-    }
-    @keyframes ym-sl-search-out {
-      from { opacity: 1; transform: none; filter: blur(0); }
-      to { opacity: 0; transform: translateY(6px) scale(.972); filter: blur(6px); }
-    }
-    @keyframes ym-sl-search-in {
-      from { opacity: 0; transform: translateY(10px) scale(.965); filter: blur(8px); }
-      to { opacity: 1; transform: none; filter: blur(0); }
-    }
+    .ym-sl-search.ym-sl-search-closing { pointer-events: none; }
     .ym-sl-search-head {
       display: flex;
       align-items: center;
@@ -6660,158 +6669,290 @@
       gap: 8px;
     }
     .ym-sl-search-title {
-      font-size: 14px;
+      font-size: 20px;
       font-weight: 700;
-      letter-spacing: -.01em;
-      color: rgba(255,255,255,.94);
+      letter-spacing: -.025em;
+      line-height: 1.2;
     }
     .ym-sl-search-close {
       flex: 0 0 auto;
-      width: 26px;
-      height: 26px;
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
       border: 0;
       border-radius: 8px;
-      background: rgba(255,255,255,.08);
-      color: rgba(255,255,255,.7);
-      font-size: 13px;
+      background: transparent;
+      color: var(--ym-sl-search-muted);
+      font: inherit;
+      font-size: 23px;
       line-height: 1;
       cursor: pointer;
-      transition: background .18s ease, color .18s ease, transform .18s ease;
     }
     .ym-sl-search-close:hover {
-      background: rgba(255,255,255,.16);
+      background: rgba(235, 235, 240, .08);
       color: #fff;
-      transform: scale(1.06);
     }
-    .ym-sl-search-form { display: flex; gap: 8px; }
-    .ym-sl-search-input {
-      flex: 1 1 auto;
-      min-height: 34px;
-      padding: 0 12px;
-      border: 1px solid rgba(255,255,255,.14);
+    .ym-sl-search-form {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 4px 4px 12px;
+      border: 1px solid var(--ym-sl-search-rule);
       border-radius: 10px;
-      background: rgba(255,255,255,.06);
-      color: rgba(255,255,255,.94);
+      background: #121214;
+      color: var(--ym-sl-search-muted);
+    }
+    .ym-sl-search-form:focus-within { border-color: var(--ym-sl-search-accent); }
+    .ym-sl-search-icon {
+      position: relative;
+      flex: 0 0 auto;
+      box-sizing: border-box;
+      width: 12px;
+      height: 12px;
+      margin: 0 3px 3px 0;
+      border: 1.5px solid currentColor;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .ym-sl-search-icon::after {
+      content: "";
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 5px;
+      border-top: 1.5px solid currentColor;
+      transform: rotate(45deg);
+      transform-origin: left;
+    }
+    .ym-sl-search-input {
+      flex: 1 1 0;
+      min-width: 0;
+      align-self: stretch;
+      padding: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #f2f2f4;
       font: inherit;
-      font-size: 12.5px;
-      transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
     }
-    .ym-sl-search-input:focus {
-      outline: none;
-      border-color: rgba(63,224,197,.55);
-      background: rgba(255,255,255,.09);
-      box-shadow: 0 0 0 3px rgba(63,224,197,.14);
+    .ym-sl-search-input::placeholder { color: var(--ym-sl-search-muted); }
+    .ym-sl-search-input::selection {
+      background: var(--ym-sl-search-accent);
+      color: #171719;
     }
-    .ym-sl-search-input::placeholder { color: rgba(255,255,255,.4); }
+    .ym-sl-search-input::-webkit-search-cancel-button {
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      margin-inline: 4px;
+      background:
+        linear-gradient(45deg, transparent 43%, #aaaab1 44% 56%, transparent 57%),
+        linear-gradient(-45deg, transparent 43%, #aaaab1 44% 56%, transparent 57%);
+      background-size: 8px 8px;
+      background-repeat: no-repeat;
+      background-position: center;
+      cursor: pointer;
+    }
+    .ym-sl-search-submit {
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--ym-sl-search-accent);
+      color: #171719;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color .14s ease;
+    }
+    .ym-sl-search-submit:hover:not(:disabled) { background: #fff; }
+    .ym-sl-search-submit:disabled {
+      background: #303035;
+      color: var(--ym-sl-search-muted);
+      cursor: not-allowed;
+    }
+    .ym-sl-search-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      margin: 0 2px;
+      color: var(--ym-sl-search-muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .ym-sl-search-status { flex: 1 1 140px; }
+    .ym-sl-search-current-duration {
+      margin-inline-start: auto;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      color: #dddde2;
+    }
+    .ym-sl-search-current-duration:empty,
+    .ym-sl-search-results:empty,
+    .ym-sl-search-foot:empty { display: none; }
+    .ym-sl-search-link {
+      display: inline-block;
+      margin-top: 3px;
+      color: var(--ym-sl-search-accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .ym-sl-search-foot {
+      margin: 0 2px;
+      color: #d5d5da;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .ym-sl-search-results {
+      flex: 1 1 auto;
+      min-height: 52px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin: 0;
+      padding: 0 2px;
+      border-top: 1px solid var(--ym-sl-search-rule);
+      list-style: none;
+      scrollbar-width: thin;
+      scrollbar-color: #55555d transparent;
+      animation: ym-sl-search-results-in .21s cubic-bezier(.22, .61, .36, 1);
+    }
+    @keyframes ym-sl-search-results-in {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: none; }
+    }
+    .ym-sl-search-results li + li { border-top: 1px solid var(--ym-sl-search-rule); }
+    .ym-sl-search-result {
+      box-sizing: border-box;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto 7px;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      min-height: 52px;
+      padding: 7px 7px 7px 3px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+      transition: background-color .14s ease;
+    }
+    .ym-sl-search-result:hover:not(:disabled),
+    .ym-sl-search-result:focus-visible { background: #29292d; }
+    .ym-sl-search-result:disabled {
+      color: var(--ym-sl-search-muted);
+      cursor: not-allowed;
+    }
+    .ym-sl-search-result:not(:disabled)::after {
+      content: "";
+      display: block;
+      width: 5px;
+      height: 5px;
+      border-top: 1.5px solid currentColor;
+      border-right: 1.5px solid currentColor;
+      color: var(--ym-sl-search-muted);
+      transform: rotate(45deg);
+    }
+    .ym-sl-search-result:hover::after,
+    .ym-sl-search-result:focus-visible::after { color: var(--ym-sl-search-accent); }
+    .ym-sl-search-info,
+    .ym-sl-search-timing {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      line-height: 1.36;
+    }
+    .ym-sl-search-name {
+      font-size: 13.5px;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+    .ym-sl-search-meta {
+      color: var(--ym-sl-search-muted);
+      overflow-wrap: anywhere;
+    }
+    .ym-sl-search-meta:empty { display: none; }
+    .ym-sl-search-meta,
+    .ym-sl-search-kind { font-size: 11.5px; }
+    .ym-sl-search-timing {
+      justify-items: end;
+      text-align: end;
+      white-space: nowrap;
+    }
+    .ym-sl-search-duration {
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+    }
+    .ym-sl-search-kind { color: var(--ym-sl-search-muted); }
     .ym-sl-search-remember {
       display: flex;
       align-items: center;
-      gap: 7px;
-      font-size: 11px;
-      color: rgba(255,255,255,.62);
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 42px;
+      padding: 2px 2px 3px;
+      border-top: 1px solid var(--ym-sl-search-rule);
+      color: #dddde2;
       cursor: pointer;
       user-select: none;
     }
-    .ym-sl-search-status {
-      min-height: 14px;
-      font-size: 11px;
-      line-height: 1.45;
-      color: rgba(255,255,255,.55);
-    }
-    /* The empty state's Discord invite: the status line is the only place the
-       panel explains a miss, so the link has to read as one at 11px. */
-    .ym-sl-search-link {
-      color: rgba(63,224,197,.95);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-      cursor: pointer;
-    }
-    .ym-sl-search-link:hover { color: #3fe0c5; }
-    /* Shown once the three tries are spent, under the empty-state sentence. */
-    .ym-sl-search-empty-note {
-      margin-top: 4px;
-      color: rgba(255,255,255,.72);
-    }
-    .ym-sl-search-foot {
-      font-size: 10.5px;
-      line-height: 1.4;
-      letter-spacing: .01em;
-      color: rgba(255,140,140,.82);
-    }
-    .ym-sl-search-foot:empty { display: none; }
-    .ym-sl-search-results {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 250px;
-      overflow-y: auto;
+    .ym-sl-search-remember-box {
+      appearance: none;
+      display: grid;
+      align-items: center;
+      flex: 0 0 auto;
+      box-sizing: border-box;
+      width: 33px;
+      height: 19px;
       margin: 0;
       padding: 2px;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(255,255,255,.2) transparent;
+      border: 1px solid #67676e;
+      border-radius: 999px;
+      background: #303035;
+      color: #dddde2;
+      cursor: inherit;
     }
-    .ym-sl-search-results::-webkit-scrollbar { width: 6px; }
-    .ym-sl-search-results::-webkit-scrollbar-thumb {
-      background: rgba(255,255,255,.18);
-      border-radius: 3px;
+    .ym-sl-search-remember-box::before {
+      content: "";
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: currentColor;
+      transition: transform .14s ease;
     }
-    /* Each row rises + unblurs in, staggered down the list. --r-op carries the
-       per-state opacity so .no-sync can stay dim without the animation's
-       fill-mode overriding it. */
-    .ym-sl-search-result {
-      --r-op: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
-      text-align: left;
-      padding: 9px 11px;
-      border: 1px solid rgba(255,255,255,.08);
-      border-radius: 10px;
-      background: rgba(255,255,255,.045);
-      color: rgba(255,255,255,.92);
-      font: inherit;
-      cursor: pointer;
-      opacity: var(--r-op);
-      animation: ym-sl-result-in .44s cubic-bezier(.34,1.3,.5,1) both;
-      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    .ym-sl-search-remember-box:checked {
+      border-color: var(--ym-sl-search-accent);
+      background: var(--ym-sl-search-accent);
+      color: #242428;
     }
-    .ym-sl-search-result:nth-child(2) { animation-delay: .04s; }
-    .ym-sl-search-result:nth-child(3) { animation-delay: .08s; }
-    .ym-sl-search-result:nth-child(4) { animation-delay: .12s; }
-    .ym-sl-search-result:nth-child(5) { animation-delay: .16s; }
-    .ym-sl-search-result:nth-child(6) { animation-delay: .2s; }
-    .ym-sl-search-result:nth-child(n+7) { animation-delay: .24s; }
-    @keyframes ym-sl-result-in {
-      from { opacity: 0; transform: translateY(9px); filter: blur(5px); }
-      to { opacity: var(--r-op, 1); transform: none; filter: blur(0); }
+    .ym-sl-search-remember-box:checked::before { transform: translateX(14px); }
+    .ym-sl-search :is(button, a, .ym-sl-search-remember-box):focus-visible {
+      outline: 2px solid var(--ym-sl-search-accent);
+      outline-offset: 2px;
     }
-    .ym-sl-search-result:hover {
-      background: rgba(255,255,255,.08);
-      border-color: rgba(63,224,197,.38);
-      transform: translateX(2px);
+    .ym-sl-search .ym-sl-search-result:focus-visible { outline-offset: -2px; }
+    @media (pointer: coarse) {
+      .ym-sl-search-close { width: 44px; height: 44px; }
+      .ym-sl-search-submit { min-height: 44px; }
+      .ym-sl-search-remember { min-height: 44px; }
     }
-    .ym-sl-search-result.no-sync {
-      --r-op: .42;
-      cursor: not-allowed;
-      background: rgba(255,255,255,.03);
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-search-results { animation: none; }
+      .ym-sl-search-remember-box::before { transition: none; }
     }
-    .ym-sl-search-result.no-sync:hover {
-      background: rgba(255,255,255,.03);
-      border-color: rgba(255,255,255,.08);
-      transform: none;
+    @media (forced-colors: active) {
+      .ym-sl-search-remember-box { appearance: auto; }
+      .ym-sl-search-remember-box::before { display: none; }
     }
-    .ym-sl-search-result.no-sync-available {
-      --r-op: .62;
-      cursor: pointer;
-    }
-    .ym-sl-search-result.no-sync-available:hover {
-      background: rgba(255,255,255,.08);
-      border-color: rgba(63,224,197,.38);
-      transform: translateX(2px);
-    }
-    .ym-sl-search-name { font-size: 12.5px; font-weight: 600; }
-    .ym-sl-search-meta { font-size: 11px; color: rgba(255,255,255,.55); }
     .ym-sl-jump {
       position: absolute;
       right: 18px;
@@ -12556,7 +12697,7 @@
        A video gets the same full-height stage, but never mirrors: the side
        switch is artwork-only, so the pane is pinned left and the feather always
        faces the lyrics. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):where(:not(.ym-sl-fs-no-lyrics)) .ym-sl-fs-media {
       left: 0;
       right: auto;
       top: 0;
@@ -12580,7 +12721,7 @@
        column starts at 52.5% (it sits further right than cover art's 44%), so
        the dock gets the extra room that column leaves: it ends 64px before the
        column's left edge rather than at an arbitrary pixel cap. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):where(:not(.ym-sl-fs-no-lyrics)) .ym-sl-fs-player-controls {
       left: 38px;
       right: auto;
       top: auto;
@@ -12643,6 +12784,75 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
       left: auto;
       right: clamp(16px, 3vw, 44px);
+    }
+
+    /* Fade the Studio picture into the existing backdrop on both sides.
+       The mask goes on the picture and scrim, leaving the UI fully visible. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+      --ym-sl-fs-stage-picture-width: min(86vw, calc(100vh * var(--ym-sl-fs-video-ratio, 1.7777778)));
+      --ym-sl-fs-stage-dock-width: min(48vw, 68vh, 720px);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media {
+      --ym-sl-fs-stage-side-mask: linear-gradient(90deg,
+        transparent, rgba(0,0,0,.24) 7%, rgba(0,0,0,.82) 16%, #000 25%,
+        #000 75%, rgba(0,0,0,.82) 84%, rgba(0,0,0,.24) 93%, transparent);
+      --ym-sl-fs-stage-top-mask: linear-gradient(180deg, transparent, rgba(0,0,0,.45) 5%, #000 14%);
+      top: 0;
+      left: calc((100% - var(--ym-sl-fs-stage-picture-width)) / 2);
+      bottom: 0;
+      width: var(--ym-sl-fs-stage-picture-width);
+      height: 100%;
+      max-height: none;
+      border-radius: 0;
+      transform: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media > video,
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
+      mask-image: var(--ym-sl-fs-stage-side-mask), var(--ym-sl-fs-stage-top-mask);
+      mask-composite: intersect;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
+      background: linear-gradient(to top, rgba(0,0,0,.68), rgba(0,0,0,.28) 23%, transparent 46%);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
+      inset: auto auto clamp(16px, 3vh, 40px) calc((100% - var(--ym-sl-fs-stage-dock-width)) / 2);
+      width: var(--ym-sl-fs-stage-dock-width);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+      left: 0;
+      right: 0;
+      width: max-content;
+      margin-inline: auto;
+      text-align: center;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+      align-items: center;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+      justify-content: center;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art-ui {
+      justify-content: center;
+      padding: clamp(14px, 3vh, 32px) 0 0;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) .ym-sl-fs-stage-toggle:disabled {
+      display: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-nextup {
+      bottom: calc(clamp(18px, 2.6vh, 34px) + 58px);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-media-layout-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        transition: left .45s cubic-bezier(.22, .61, .36, 1), width .45s cubic-bezier(.22, .61, .36, 1), opacity .25s ease;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        transition: opacity .25s ease;
+      }
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:is(.ym-sl-fs-stage-anim, .ym-sl-fs-no-anim) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      transition: none;
     }
 
   `;
@@ -14780,9 +14990,13 @@
   }
 
   function applyFsStage(animateChange = false) {
-    const available = !fsPortraitViewport.matches;
+    // Audio tracks without lyrics use the standard cover card. The saved
+    // Studio preference still applies to music videos and tracks with lyrics.
+    const available = !fsPortraitViewport.matches &&
+      (hasFsVideo() || !fsOverlay?.classList.contains("ym-sl-fs-no-lyrics"));
     const next = available && fsStagePreferred;
-    const animate = animateChange && next !== fsStage && fsOverlay &&
+    const changed = next !== fsStage;
+    const animate = animateChange && changed && fsOverlay &&
       fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
     const chromeStart = animate ? captureFsChromeFlip() : null;
@@ -14795,6 +15009,7 @@
       fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
       fsStageBtn.classList.toggle("is-on", fsStage);
     }
+    if (changed && fsIdleHidden) stackFsChrome();
     if (!mediaStart) return;
     // The pane's corner radius is the one piece CSS can animate on its own; it
     // lives on the <video>, so arm it for the length of the switch.
@@ -14807,6 +15022,12 @@
     void fsOverlay.offsetWidth;
     animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
     if (chromeStart) fsStageChromeAnimations = animateFsChromeFlip(chromeStart);
+  }
+
+  function setFsVideoLayout(hasVideo) {
+    if (hasVideo === hasFsVideo()) return;
+    fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
+    if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
   }
 
   function syncFsStageViewport() {
@@ -15012,7 +15233,7 @@
     stageBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (fsPortraitViewport.matches) return;
+      if (stageBtn.disabled) return;
       fsStagePreferred = !fsStagePreferred;
       try { localStorage.setItem(FS_STAGE_KEY, fsStagePreferred ? "1" : "0"); } catch (_) {}
       applyFsStage(true);
@@ -17627,7 +17848,7 @@
       // then been overtaken by an audio track. Drop the class or the pane would
       // stay in video geometry with nothing in it.
       if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-has-video")) {
-        fsOverlay.classList.remove("ym-sl-fs-has-video");
+        setFsVideoLayout(false);
         syncFsChromeStructure();
         // The optimistic video flip is being rolled back to cover art. If its
         // chrome fade already started, restore it now instead of waiting for
@@ -17651,7 +17872,7 @@
       if (fsOverlay && !fsOverlay.classList.contains("ym-sl-fs-has-video")) {
         // This is the cover-art composition changing to video geometry.
         fsChromeFadeOut();
-        fsOverlay.classList.add("ym-sl-fs-has-video");
+        setFsVideoLayout(true);
         syncFsChromeStructure();
         // Hits is cover-art only; a video appearing mid-session moves straight
         // to the side-by-side composition without rewriting the stored MV layout.
@@ -17708,7 +17929,7 @@
           next: lv.nextSibling,
           cssText: lv.style.cssText,
         };
-        fsOverlay.classList.add("ym-sl-fs-has-video");
+        setFsVideoLayout(true);
         publishFsVideoAspect(lv);
         // The mode changed, so the volume group's home may have to change with it.
         syncFsChromeStructure();
@@ -17805,7 +18026,7 @@
           fsMediaHost.removeChild(saved.node);
         }
         fsSavedVideo = null;
-        fsOverlay.classList.remove("ym-sl-fs-has-video");
+        setFsVideoLayout(false);
         // The mode changed, so the volume group's home may have to change with it.
         syncFsChromeStructure();
         // Drop the video's aspect ratio too — it is stale the instant the video
@@ -18676,7 +18897,7 @@
         next: video.nextSibling,
         cssText: video.style.cssText,
       };
-      fsOverlay.classList.add("ym-sl-fs-has-video");
+      setFsVideoLayout(true);
       publishFsVideoAspect(video);
 
       // Ambient backdrop: Kawarp fed by the LIVE video. This replaces the old
@@ -19158,6 +19379,7 @@
   function handleFsKeydown(event) {
     if (!fsActive) return;
     if (event.key === "Escape") {
+      if (handleSearchEscape(event)) return;
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
       if (document.fullscreenElement) return;
       if (fsLayoutMode === "hits" && fsHits?.expand.getAttribute("aria-expanded") === "true") {
@@ -19169,7 +19391,7 @@
       exitFullscreenMode();
       return;
     }
-    if (!handleFsArrowKey(event)) return;
+    if (searchPanelEl?.contains(event.target) || !handleFsArrowKey(event)) return;
     event.preventDefault();
     event.stopPropagation();
   }
@@ -21361,71 +21583,43 @@
   let fsNoLyricsOutTimer = 0;
 
   function setFsNoLyricsState(on) {
-    if (!fsOverlay) return;
-    if (!on) {
-      if (!fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) return;
-      if (fsNoLyricsOutTimer) window.clearTimeout(fsNoLyricsOutTimer);
-      // Return the offset first and drop the class once the panes have arrived:
-      // the transition lives on that class, so removing it up front would also
-      // remove the animation and the return would snap.
-      fsOverlay.style.setProperty("--ym-sl-fs-nolyr-dx", "0px");
-      fsNoLyricsOutTimer = window.setTimeout(() => {
-        fsNoLyricsOutTimer = 0;
-        if (!fsOverlay) return;
-        fsOverlay.classList.remove("ym-sl-fs-no-lyrics");
-        fsOverlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-      }, 480);
-      return;
-    }
+    const overlay = fsOverlay;
+    if (!overlay) return;
     if (fsNoLyricsOutTimer) {
       window.clearTimeout(fsNoLyricsOutTimer);
       fsNoLyricsOutTimer = 0;
     }
-    if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) return;
-    // Measure BEFORE the class lands: the panes still sit in their normal
-    // column, and that is the distance they have to travel. Translating by a
-    // measured offset rather than snapping to left:50% is what makes both the
-    // cover and the transport slide (the cover jumped).
-    const media = fsOverlay.querySelector(".ym-sl-fs-media");
-    // Hits is not a valid composition without lyrics (its layout is measured
-    // from the header above the column), so an empty-state track in Hits falls
-    // back to the Apple-Music side layout. That switch has to happen BEFORE the
-    // measurement: in Hits the media host is a full-bleed, hidden box whose
-    // centre IS the screen centre, so measuring there produced dx=0 and the
-    // cover only centred once something measured again - the move to the left
-    // edge followed by the jump to the middle.
-    const forcingSide = fsOverlay.classList.contains("ym-sl-fs-mode-hits");
-    let restoreAnim = false;
-    if (forcingSide) {
-      // Transitions off for the switch itself: the cover is invisible in Hits,
-      // so any motion it makes on the way to its column is wasted, and letting
-      // the layout transition run is what made the jump visible. It is painted
-      // already centred instead.
-      fsOverlay.classList.add("ym-sl-fs-no-anim");
-      applyFullscreenLayout("side", false);
-      void fsOverlay.offsetWidth;
-      restoreAnim = true;
-    }
-    const rect = media ? media.getBoundingClientRect() : null;
-    const dx = rect && rect.width
-      ? Math.round(window.innerWidth / 2 - (rect.left + rect.width / 2))
-      : 0;
-    if (restoreAnim) {
-      fsOverlay.style.setProperty("--ym-sl-fs-nolyr-dx", dx + "px");
-      fsOverlay.classList.add("ym-sl-fs-no-lyrics");
-      window.requestAnimationFrame(() => {
-        if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-no-anim");
-      });
+    if (!on) {
+      if (!overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+      if (fsStage && fsLayoutMode === "side") {
+        overlay.classList.remove("ym-sl-fs-no-lyrics");
+        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
+        return;
+      }
+      // Slide the standard side layout back before dropping its transition.
+      overlay.style.setProperty("--ym-sl-fs-nolyr-dx", "0px");
+      fsNoLyricsOutTimer = window.setTimeout(() => {
+        fsNoLyricsOutTimer = 0;
+        overlay.classList.remove("ym-sl-fs-no-lyrics");
+        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
+        if (fsOverlay === overlay) applyFsStage();
+      }, 480);
       return;
     }
-    // A frame between the measurement and the class gives the browser a start
-    // position to animate from; setting both in one frame has nothing to
-    // interpolate and reads as a jump.
-    window.requestAnimationFrame(() => {
-      if (!fsOverlay) return;
-      fsOverlay.style.setProperty("--ym-sl-fs-nolyr-dx", dx + "px");
-      fsOverlay.classList.add("ym-sl-fs-no-lyrics");
-    });
+    overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
+    if (overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+    // Hits falls back to side with the image already centred on its first paint.
+    const forcingSide = overlay.classList.contains("ym-sl-fs-mode-hits");
+    if (forcingSide) {
+      overlay.classList.add("ym-sl-fs-no-anim");
+      applyFullscreenLayout("side", false);
+    }
+    overlay.classList.add("ym-sl-fs-no-lyrics");
+    if (!hasFsVideo()) applyFsStage();
+    if (forcingSide) {
+      void overlay.offsetWidth;
+      window.requestAnimationFrame(() => overlay.classList.remove("ym-sl-fs-no-anim"));
+    }
   }
 
   // Lyrics can arrive from the manual Search pick (or a retry) at any time, so
@@ -24740,25 +24934,21 @@
   //   - a thrown request means LRCLIB itself did not answer (it rate-limits
   //     bursty clients, so a busy spell is the usual cause)
   function showSearchEmptyState(panel) {
+    const spent = panel._emptyTries >= SEARCH_EMPTY_LIMIT;
     panel._status.replaceChildren(
-      h("span", {
-        text: "There are no lyrics for this track on LRCLIB yet — they may be added later. " +
-          "Want to contribute them yourself? Join our Discord: ",
+      h("div", {
+        text: spent
+          ? "No matches on LRCLIB. Search is paused for this track."
+          : "No matches on LRCLIB. Try a different title or artist.",
       }),
       h("a", {
         class: "ym-sl-search-link",
         href: LRCLIB_DISCORD_INVITE,
         target: "_blank",
         rel: "noopener noreferrer",
-        text: "discord.gg/stz5vZqczC",
+        text: "Join the Discord to contribute lyrics",
       })
     );
-    if (panel._emptyTries >= SEARCH_EMPTY_LIMIT) {
-      panel._status.appendChild(h("div", {
-        class: "ym-sl-search-empty-note",
-        text: "Search is off for this track for now — try again in a little while.",
-      }));
-    }
   }
 
   function ensureSearchPanel() {
@@ -24766,49 +24956,46 @@
     const panel = h("div", {
       class: "ym-sl-search hidden",
       role: "dialog",
-      "aria-label": "Search lyrics",
+      "aria-labelledby": "ym-sl-search-title",
     });
-    const head = h("div", { class: "ym-sl-search-head" });
-    const title = h("span", { class: "ym-sl-search-title", text: "Search lyrics" });
+    const title = h("div", { class: "ym-sl-search-title", id: "ym-sl-search-title", text: "Search lyrics" });
     const closeBtn = h("button", {
       class: "ym-sl-search-close",
       type: "button",
       "aria-label": "Close search",
-      text: "✕",
+      text: "×",
     });
-    head.append(title, closeBtn);
+    const head = h("div", { class: "ym-sl-search-head" }, title, closeBtn);
 
-    const form = h("form", { class: "ym-sl-search-form" });
     const input = h("input", {
       class: "ym-sl-search-input",
       type: "search",
-      placeholder: "Song title — artist",
+      placeholder: "Song title or artist",
       "aria-label": "Lyric search query",
       autocomplete: "off",
     });
-    const submit = h("button", { class: "ym-sl-import", type: "submit", text: "Search" });
-    form.append(input, submit);
+    const submit = h("button", { class: "ym-sl-search-submit", type: "submit", text: "Search" });
+    const form = h("form", { class: "ym-sl-search-form" },
+      h("span", { class: "ym-sl-search-icon", "aria-hidden": "true" }), input, submit);
 
-    const rememberRow = h("label", { class: "ym-sl-search-remember" });
-    const remember = h("input", { type: "checkbox", class: "ym-sl-search-remember-box" });
-    // ON by default. A manual pick exists precisely because the automatic
-    // resolver could not find this track, so without remembering it the next
-    // play (or a page reload) goes back to "No lyrics found" and the pick is
-    // lost — the exact report. Untick it for a one-off answer.
-    remember.checked = true;
-    rememberRow.append(remember, h("span", { text: "Remember for this track" }));
-
-    const status = h("div", { class: "ym-sl-search-status", role: "status" });
-    const results = h("div", {
+    const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
+    const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
+    const summary = h("div", { class: "ym-sl-search-summary" }, status, trackDuration);
+    const results = h("ul", {
       class: "ym-sl-search-results",
-      role: "listbox",
+      role: "list",
       "aria-label": "Search results",
     });
-
     const foot = h("div", { class: "ym-sl-search-foot", role: "note" });
 
-    panel.append(head, form, rememberRow, status, results, foot);
+    const remember = h("input", { type: "checkbox", class: "ym-sl-search-remember-box" });
+    remember.checked = true;
+    const rememberRow = h("label", { class: "ym-sl-search-remember" },
+      h("span", { text: "Remember for this track" }), remember);
+
+    panel.append(head, form, summary, foot, results, rememberRow);
     panel._input = input;
+    panel._trackDuration = trackDuration;
     panel._remember = remember;
     panel._status = status;
     panel._results = results;
@@ -24816,14 +25003,13 @@
     panel._submit = submit;
     panel._emptyTries = 0;
 
-    // Click anywhere outside the sheet (or its Search trigger) to dismiss it.
     document.addEventListener("pointerdown", (event) => {
-      if (panel.classList.contains("hidden") || panel.classList.contains("closing")) return;
       if (panel.contains(event.target)) return;
-      if (event.target.closest && event.target.closest(".ym-sl-empty-search")) return;
-      closeSearchPanelAnimated();
+      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-search-cta")) return;
+      closeSearchPanelAnimated(false);
     }, true);
 
+    panel.addEventListener("keydown", handleSearchEscape);
     closeBtn.addEventListener("click", () => toggleSearchPanel(false));
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -24835,24 +25021,64 @@
     return panel;
   }
 
-  function closeSearchPanelAnimated() {
+  function handleSearchEscape(event) {
+    if (event.key !== "Escape" || !searchPanelEl?.contains(event.target) || !closeSearchPanelAnimated()) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  function animateSearchPanel(panel, opening) {
+    const previous = panel._motion;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      panel._motion = null;
+      previous?.cancel();
+      return null;
+    }
+    const full = "inset(0% 0% 0% 0% round 18px)";
+    const folded = panel.classList.contains("ym-sl-search-bottom")
+      ? "inset(100% 0% 0% 0% round 18px)"
+      : "inset(0% 0% 100% 0% round 18px)";
+    // Reuse the visible edge if the listener reverses direction mid-animation.
+    const from = previous ? getComputedStyle(panel).clipPath : opening ? folded : full;
+    previous?.cancel();
+    const animation = panel.animate({ clipPath: [from, opening ? full : folded] }, {
+      duration: opening ? 260 : 215,
+      easing: opening ? "cubic-bezier(.23,.72,.27,1)" : "cubic-bezier(.4,0,.3,1)",
+      fill: "both",
+    });
+    panel._motion = animation;
+    return animation;
+  }
+
+  function closeSearchPanelAnimated(restoreFocus = true) {
     const panel = searchPanelEl;
-    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("closing")) return;
+    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("ym-sl-search-closing")) return false;
     if (searchAbortController) {
       searchAbortController.abort();
       searchAbortController = null;
+      panel._status.textContent = "Search canceled.";
     }
-    panel.classList.add("closing");
-    let done = false;
+    const focusWasInside = panel.contains(document.activeElement);
+    const trigger = panel._trigger;
+    panel.classList.add("ym-sl-search-closing");
+    panel.inert = true;
+    const animation = animateSearchPanel(panel, false);
     const finish = () => {
-      if (done) return;
-      done = true;
-      panel.classList.remove("closing");
+      if (panel._motion !== animation || !panel.classList.contains("ym-sl-search-closing")) return;
       panel.classList.add("hidden");
+      panel.classList.remove("ym-sl-search-closing");
+      panel._motion = null;
+      animation?.cancel();
       syncFsSearchCta(false);
+      const focus = document.activeElement;
+      if (restoreFocus && focusWasInside && trigger?.isConnected && (focus === document.body || panel.contains(focus))) {
+        trigger.focus({ preventScroll: true });
+      }
     };
-    panel.addEventListener("animationend", finish, { once: true });
-    window.setTimeout(finish, 280);
+    if (animation) animation.finished.then(finish, finish);
+    else finish();
+    return true;
   }
 
   // Fullscreen only: the Search CTA must yield to the sheet it opened, then come
@@ -24870,30 +25096,55 @@
     if (!cta) return;
     cta.style.opacity = open ? "0" : "";
     cta.style.pointerEvents = open ? "none" : "";
+    cta.inert = open;
+  }
+
+  function formatSearchDuration(ms) {
+    const duration = Number(ms);
+    return Number.isFinite(duration) && duration > 0 ? formatClock(duration) : "";
+  }
+
+  function syncSearchTrackDuration(panel, track) {
+    const duration = formatSearchDuration(track?.durationMs);
+    const label = duration ? "Playing " + duration : "";
+    if (panel._trackDuration.textContent !== label) panel._trackDuration.textContent = label;
   }
 
   function toggleSearchPanel(force) {
     const panel = ensureSearchPanel();
-    const show = force == null ? panel.classList.contains("hidden") : !!force;
-    if (show) {
+    const reopening = panel.classList.contains("ym-sl-search-closing");
+    const show = force ?? (panel.classList.contains("hidden") || reopening);
+    if (!show) {
+      closeSearchPanelAnimated();
+      return;
+    }
+    if (!reopening) {
       const track = getCurrentTrack();
+      syncSearchTrackDuration(panel, track);
       panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
       panel._results.replaceChildren();
-      panel._status.textContent = "";
-      // A fresh visit gets its three tries back, so a spent button is never a
-      // dead end for the rest of the session.
+      panel._status.textContent = "LRCLIB";
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
       panel._foot.textContent = lastLyricsError
-        ? "ERR: rate limited — try again in a couple of minutes."
+        ? "The lyrics provider is rate-limiting requests. Try again in a couple of minutes."
         : "";
-      panel.classList.remove("hidden", "closing");
-      syncFsSearchCta(true);
-      panel._input.focus();
-      panel._input.select();
-    } else {
-      closeSearchPanelAnimated();
+      panel._trigger = document.activeElement;
+      panel.classList.toggle("ym-sl-search-bottom", !!panel.closest(".ym-sl-fs-overlay.ym-sl-fs-no-lyrics"));
     }
+    panel.classList.remove("hidden", "ym-sl-search-closing");
+    panel.inert = false;
+    const animation = animateSearchPanel(panel, true);
+    if (animation) {
+      animation.finished.then(() => {
+        if (panel._motion !== animation) return;
+        panel._motion = null;
+        animation.cancel();
+      }, () => {});
+    }
+    syncFsSearchCta(true);
+    panel._input.focus({ preventScroll: true });
+    if (!reopening) panel._input.select();
   }
 
   async function runLyricSearch() {
@@ -24928,15 +25179,16 @@
       // A hit clears the strike count, so a later miss on another query starts fresh.
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
-      panel._status.textContent = `${list.length} result${list.length === 1 ? "" : "s"} — pick one to load.`;
-      list.slice(0, 25).forEach((item) => {
-        panel._results.appendChild(makeSearchResultRow(item, panel, panel._status));
-      });
+      const matches = list.slice(0, 25);
+      panel._status.textContent = matches.length === list.length
+        ? `${matches.length} ${matches.length === 1 ? "match" : "matches"}`
+        : `Showing ${matches.length} of ${list.length} matches`;
+      panel._results.replaceChildren(...matches.map(item => makeSearchResultRow(item, panel, panel._status)));
+      panel._results.scrollTop = 0;
     } catch (error) {
-      if (error && error.name === "AbortError") return;
-      if (requestId !== searchRequestSeq) return;
+      if (controller.signal.aborted || error?.name === "AbortError" || requestId !== searchRequestSeq) return;
       searchAbortController = null;
-      panel._status.textContent = "LRCLIB is currently busy — please try a few more times.";
+      panel._status.textContent = "Couldn’t reach LRCLIB. Try again in a moment.";
       alWarn("manual lyric search failed:", error);
     }
   }
@@ -24944,33 +25196,29 @@
   // `panel`, not a captured `remember` boolean: the tick can be changed after
   // the rows render, so the state that counts is the one at click time.
   function makeSearchResultRow(item, panel, status) {
-    const row = h("button", { class: "ym-sl-search-result", type: "button", role: "option" });
+    const row = h("button", { class: "ym-sl-search-result", type: "button" });
     const name = h("span", { class: "ym-sl-search-name", text: item.trackName || "Unknown track" });
-    // A timed LRCLIB row may carry only a Lyricsfile. Plain-only records also
-    // carry one now, so parse it rather than treating any lyricsfile as synced.
+    const meta = h("span", {
+      class: "ym-sl-search-meta",
+      text: [item.artistName, item.albumName].filter(Boolean).join(" · "),
+    });
+    // Plain-only Lyricsfile records exist, so only timed lines count as synced.
     const hasLyricsfileLines = lyricsfileHasTimedLines(item);
     const hasSync = !!item.syncedLyrics || hasLyricsfileLines;
     const hasWordSync = item.hasWordSync === true && hasLyricsfileLines;
     const hasPlain = !!item.plainLyrics;
-    const metaBits = [item.artistName, item.albumName].filter(Boolean);
-    if (hasWordSync) metaBits.push("word-synced");
-    else if (!hasSync && hasPlain) metaBits.push("unsynced");
-    const meta = h("span", { class: "ym-sl-search-meta", text: metaBits.join(" · ") });
-    row.append(name, meta);
-    if (hasSync || hasPlain) {
-      // Both synced and plain matches are now loadable. Plain ones render as a
-      // static, already-filled set with no karaoke sweep.
-      if (!hasSync) {
-        row.classList.add("no-sync-available");
-        row.title = "Load unsynced lyrics (no timestamps)";
-      }
+    const kind = hasWordSync ? "Word synced" : hasSync ? "Line synced" : hasPlain ? "Plain text" : "Unavailable";
+
+    const timing = h("span", { class: "ym-sl-search-timing" });
+    const duration = formatSearchDuration(Number(item.duration) * 1000);
+    if (duration) timing.append(h("span", { class: "ym-sl-search-duration", text: duration }));
+    timing.append(h("span", { class: "ym-sl-search-kind", text: kind }));
+    row.append(h("span", { class: "ym-sl-search-info" }, name, meta), timing);
+    row.disabled = !hasSync && !hasPlain;
+    if (!row.disabled) {
       row.addEventListener("click", () => applySearchResult(item, panel._remember.checked, status));
-    } else {
-      row.classList.add("no-sync");
-      row.disabled = true;
-      row.title = "No lyrics for this match";
     }
-    return row;
+    return h("li", {}, row);
   }
 
   function applySearchResult(item, remember, status) {
@@ -25011,6 +25259,9 @@
 
   async function syncTrackLyrics(force) {
     const track = getCurrentTrack();
+    if (searchPanelEl?.isConnected && !searchPanelEl.classList.contains("hidden")) {
+      syncSearchTrackDuration(searchPanelEl, track);
+    }
     const key = getTrackKey(track);
     if (!key) return;
     if (editorPreviewDraft) {
