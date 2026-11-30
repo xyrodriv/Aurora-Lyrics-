@@ -179,7 +179,7 @@
         next: video.nextSibling,
         cssText: video.style.cssText,
       };
-      fsOverlay.classList.add("ym-sl-fs-has-video");
+      setFsVideoLayout(true);
       publishFsVideoAspect(video);
 
       // Ambient backdrop: Kawarp fed by the LIVE video. This replaces the old
@@ -661,6 +661,7 @@
   function handleFsKeydown(event) {
     if (!fsActive) return;
     if (event.key === "Escape") {
+      if (handleSearchEscape(event)) return;
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
       if (document.fullscreenElement) return;
       if (fsLayoutMode === "hits" && fsHits?.expand.getAttribute("aria-expanded") === "true") {
@@ -672,7 +673,7 @@
       exitFullscreenMode();
       return;
     }
-    if (!handleFsArrowKey(event)) return;
+    if (searchPanelEl?.contains(event.target) || !handleFsArrowKey(event)) return;
     event.preventDefault();
     event.stopPropagation();
   }

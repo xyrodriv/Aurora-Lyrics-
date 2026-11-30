@@ -769,6 +769,208 @@
     }));
   }
 
+  /* ===================== ALRC lyrics files ====================================
+     ALRC v1 is the line-synced Aurora Lyrics File shared with the TTML editor.
+     The reference codec is:
+       aurora ttml editor/fork/src/modules/project/logic/alf-format.ts
+     Keep the rules in step with it: the [1] header, metadata only before the
+     first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an optional explicit end,
+     (bg) / (duet) flags, and the same end-inference order.
+
+     Everything below is pure: no DOM, no bundle state. That keeps the codec
+     testable on its own and stops a parser detail from depending on the panel. */
+  const ALF_VERSION_LINE = "[1]";
+  const ALF_TIME_TOKEN = String.raw`\[(\d+):([0-5]\d)\.(\d{2,3})\]`;
+  const ALF_START_RE = new RegExp("^" + ALF_TIME_TOKEN);
+  const ALF_END_RE = new RegExp(ALF_TIME_TOKEN + "$");
+  const ALF_METADATA_RE = /^\[(title|artist|songwriters):(.*)\]$/;
+  // The editor's agreed fallback when the track length is unknown and no later
+  // line can close this one.
+  const ALF_UNKNOWN_TAIL_MS = 10000;
+
+  function alfFail(message) {
+    const error = new Error(message);
+    error.alf = true;
+    return error;
+  }
+
+  function alfReadTime(match, lineNumber) {
+    // `.cc` is centiseconds, `.mmm` milliseconds: padEnd turns 1.05 into 1050.
+    const time = Number(match[1]) * 60000 +
+      Number(match[2]) * 1000 +
+      Number(match[3].padEnd(3, "0"));
+    if (!Number.isSafeInteger(time)) {
+      throw alfFail(`ALRC line ${lineNumber} has an invalid timestamp.`);
+    }
+    return time;
+  }
+
+  function alfReadRow(row, lineNumber) {
+    // (bg) and (duet) may repeat and come in either order, but only as a prefix.
+    const flags = /^(?:\((?:bg|duet)\))*/.exec(row)[0];
+    const content = row.slice(flags.length);
+    const start = ALF_START_RE.exec(content);
+    if (!start) {
+      throw alfFail(`ALRC line ${lineNumber} needs a start timestamp like [00:04.000].`);
+    }
+    const startMs = alfReadTime(start, lineNumber);
+    const body = content.slice(start[0].length);
+    const candidateEnd = ALF_END_RE.exec(body);
+    // An ODD number of backslashes before a trailing timestamp escapes it, so
+    // the row is text that happens to end in something that looks like a time.
+    const precedingSlashes = candidateEnd
+      ? (/\\*$/.exec(body.slice(0, candidateEnd.index)) || [""])[0].length
+      : 0;
+    const end = precedingSlashes % 2 === 0 ? candidateEnd : null;
+    const endMs = end ? alfReadTime(end, lineNumber) : undefined;
+    const text = (end ? body.slice(0, end.index) : body)
+      .trim()
+      .replace(/\\([\\[])/g, "$1");
+    if (!text) throw alfFail(`ALRC line ${lineNumber} has no lyric text.`);
+    if (endMs !== undefined && endMs <= startMs) {
+      throw alfFail(`ALRC line ${lineNumber} must end after it starts.`);
+    }
+    return {
+      text,
+      startMs,
+      endMs,
+      background: flags.includes("(bg)"),
+      duet: flags.includes("(duet)"),
+    };
+  }
+
+  function parseALF(source) {
+    const rows = String(source == null ? "" : source)
+      .replace(/^\uFEFF/, "")
+      .trimStart()
+      .split(/\r\n|\n|\r/);
+    if ((rows[0] || "").trim() !== ALF_VERSION_LINE) {
+      throw alfFail("ALRC v1 files must start with [1].");
+    }
+    const alfDoc = { titles: [], artists: [], songwriters: [], lines: [] };
+    for (let index = 1; index < rows.length; index++) {
+      const row = rows[index].trim();
+      if (!row) continue;
+      // Metadata is only metadata BEFORE the first lyric row. Afterwards a
+      // [tag:value] row is a lyric row and fails the timestamp check, which is
+      // the reference codec's behaviour too.
+      const tag = alfDoc.lines.length === 0 ? ALF_METADATA_RE.exec(row) : null;
+      if (!tag) {
+        alfDoc.lines.push(alfReadRow(row, index + 1));
+        continue;
+      }
+      const value = tag[2].trim();
+      if (!value) continue;
+      if (tag[1] === "songwriters") {
+        const writers = value.match(/(?:\\[\\,]|[^,])+/g) || [];
+        for (const writer of writers) {
+          const name = writer.trim().replace(/\\([\\,])/g, "$1");
+          if (name) alfDoc.songwriters.push(name);
+        }
+      } else if (tag[1] === "title") {
+        alfDoc.titles.push(value);
+      } else {
+        alfDoc.artists.push(value);
+      }
+    }
+    if (!alfDoc.lines.length) throw alfFail("This ALRC file has no lyric lines.");
+    return alfDoc;
+  }
+
+  // End inference, in the reference order, returning GROUPS so a (bg) row stays
+  // attached to the foreground row it belongs to instead of becoming a line of
+  // its own: group[0] is the lead and the rest are its backing vocals.
+  //
+  // Explicit ends are what make overlaps possible, so they are never rewritten.
+  // Otherwise: a backing vocal borrows its lead's resolved end when that lands
+  // after it starts, then the next later foreground start, then the track end,
+  // then the 10s tail. A foreground line starts at step two.
+  function resolveALFLines(lines, durationMs) {
+    const list = Array.isArray(lines) ? lines : [];
+    const foregroundStarts = Array.from(new Set(
+      list.filter((line) => !line.background).map((line) => line.startMs)
+    )).sort((a, b) => a - b);
+    const groups = [];
+    // [lead lane, duet lane]; only foreground rows become parents.
+    const previousForeground = [];
+    const trackEnd = Math.round(Number(durationMs) || 0);
+    for (const line of list) {
+      const lane = line.duet ? 1 : 0;
+      const parent = line.background ? previousForeground[lane] : null;
+      const parentEnd = parent ? parent[0].endMs : undefined;
+      let endMs = line.endMs;
+      if (endMs === undefined) {
+        if (parentEnd !== undefined && parentEnd > line.startMs) {
+          endMs = parentEnd;
+        } else {
+          const nextStart = foregroundStarts.find((time) => time > line.startMs);
+          if (nextStart !== undefined) endMs = nextStart;
+          else if (Number.isSafeInteger(trackEnd) && trackEnd > line.startMs) endMs = trackEnd;
+          else endMs = line.startMs + ALF_UNKNOWN_TAIL_MS;
+        }
+      }
+      const resolved = Object.assign({}, line, { endMs });
+      if (parent) {
+        parent.push(resolved);
+        continue;
+      }
+      const group = [resolved];
+      groups.push(group);
+      if (!line.background) previousForeground[lane] = group;
+    }
+    return groups;
+  }
+
+  function alfWriteTime(timeMs) {
+    const minutes = String(Math.floor(timeMs / 60000)).padStart(2, "0");
+    const seconds = String(Math.floor(timeMs / 1000) % 60).padStart(2, "0");
+    const fraction = String(timeMs % 1000).padStart(3, "0");
+    return `[${minutes}:${seconds}.${fraction}]`;
+  }
+
+  function alfOneLine(text) {
+    return String(text == null ? "" : text).replace(/[\r\n]+/g, " ").trim();
+  }
+
+  function stringifyALF(alfDoc) {
+    const doc = alfDoc || {};
+    const lines = Array.isArray(doc.lines) ? doc.lines : [];
+    if (!lines.length) throw alfFail("Add lyric lines before exporting ALRC.");
+    const header = [ALF_VERSION_LINE];
+    const tags = [
+      ["title", doc.titles || []],
+      ["artist", doc.artists || []],
+      ["songwriters", [(doc.songwriters || [])
+        .map((name) => alfOneLine(name).replace(/[\\,]/g, "\\$&"))
+        .filter(Boolean)
+        .join(", ")]],
+    ];
+    for (const [tag, values] of tags) {
+      for (const value of values.map(alfOneLine).filter(Boolean)) {
+        header.push(`[${tag}:${value}]`);
+      }
+    }
+    const rows = lines.map((line, index) => {
+      const start = Math.round(line.startMs);
+      const end = line.endMs === undefined ? undefined : Math.round(line.endMs);
+      if (
+        !Number.isSafeInteger(start) ||
+        start < 0 ||
+        (end !== undefined && (!Number.isSafeInteger(end) || end <= start))
+      ) {
+        throw alfFail(
+          `Set valid start and end times on lyric line ${index + 1} before exporting ALRC.`
+        );
+      }
+      const flags = (line.background ? "(bg)" : "") + (line.duet ? "(duet)" : "");
+      // A backslash of its own must be doubled, and a trailing timestamp-shaped
+      // tail must be escaped so the reader does not take it for an end.
+      const text = alfOneLine(line.text).replace(/\\/g, "\\\\").replace(ALF_END_RE, "\\$&");
+      if (!text) throw alfFail("ALRC lyric lines must contain text.");
+      return flags + alfWriteTime(start) + text + (end === undefined ? "" : alfWriteTime(end));
+    });
+    return [header.join("\n"), "", rows.join("\n"), ""].join("\n");
+  }
   /* ===================== original renderer primitives ===================== */
 
   // Adapted from Fraktality/spr, matching the source project's Spring.ts.
@@ -1647,15 +1849,9 @@
   const FS_JUMP_RETURN_MS = 8000;
   let manualScrollReturnTimer = 0;
   let jumpButton = null;
-  // MUST be module scope, not a `const` inside buildUI(). refreshPermanentDeleteState()
-  // and deletePermanentTTMLForCurrentTrack() both live out here and read it, so
-  // declaring it inside buildUI made every call throw ReferenceError — which,
-  // because both callers are `async`, surfaced only as an unhandled rejection in
-  // the console while silently breaking the whole "Delete saved" button.
+  // File actions and status updates share these references with buildUI().
   let deletePermanentButton = null;
-  // File-tab state. Same rule as deletePermanentButton above: refreshFileTabState()
-  // and the queue/clear helpers live outside buildUI(), so the refs have to.
-  let fileImportedNote = null;      // "Imported TTML · …" line in the File tab
+  let fileImportedNote = null;
   let songCacheStatus = null;       // this-song cache line
   let songCacheClearButton = null;  // "Clear cache for this song"
   // { trackKey, track } queued by that button and released on the next track
@@ -1718,16 +1914,18 @@
 
   let manualLyricsTrackKey = "";
   let manualLyricsIsPermanent = false;
+  let fileImportRequestSeq = 0;
+  // Set by the ALRC codec when a file is rejected, so the File tab can show the
+  // parser's line-numbered reason instead of a generic failure.
+  let lastLyricsFileError = "";
+  let importedLyricsFormat = "";
   let currentLyricsIsTTML = false;
   // Raw TTML is retained only for user-imported lyrics so export can preserve
   // the original file. Auto-fetched lyrics never populate this value.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";
-  // True only while the lines on screen were loaded from the track's PERMANENT
-  // saved TTML. Those load through the generic "external" path, so source alone
-  // cannot tell them apart from an API result — and "Delete saved" must offer
-  // itself only when the file it would delete is the one being displayed.
-  let currentLyricsFromSavedTTML = false;
+  // "Delete saved" should only act on the stored file currently on screen.
+  let currentLyricsFromSavedFile = false;
   // True when the currently displayed lyrics are plain (unsynced) text loaded
   // from an LRCLIB result that had no synced lyrics. Static lines render fully
   // filled and never auto-scroll — see loadLRCLyrics / makeWord.
@@ -1862,9 +2060,7 @@
     // amllWordTracks/spicyLineTracks booleans are still read once to migrate an
     // existing install, then ignored.
     wordRenderer: "spicy",
-    // Better Lyrics is the main line-by-line renderer: line-synced tracks are
-    // the engine's native case. Spicy and Apple Music remain selectable.
-    lineRenderer: "braccato",
+    lineRenderer: "spicy",
     // Better Lyrics' per-letter rise/fall. ON by default; the Renderer tab
     // exposes it so a quieter karaoke look is one switch away.
     braccatoLetterWave: true,
@@ -2068,7 +2264,9 @@
     // this install predates them. The old values are defaults here, not live
     // settings: once the name exists the name is the only thing consulted.
     const legacyWordRenderer = booleanValue(currentSettings.amllWordTracks, false) ? "amll" : "spicy";
-    const legacyLineRenderer = booleanValue(currentSettings.spicyLineTracks, false) ? "spicy" : "amll";
+    const legacyLineRenderer = incomingHasLegacyRenderer && !booleanValue(currentSettings.spicyLineTracks, false)
+      ? "amll"
+      : DEFAULT_SETTINGS.lineRenderer;
     // A partial settings patch (Aurora Bloom sends brightness only) has neither
     // shape and must not re-run migration against stale defaults: preserve the
     // choice it did not mention. Only a payload that actually carries the old
@@ -3141,6 +3339,9 @@
       justify-content: center;
       text-align: center;
     }
+    /* ALF export is useful for any loaded lyrics, not just a saved upload, so it
+       takes its own full-width row under Upload + Delete saved. */
+    .ym-sl-options-file-actions .ym-sl-export-alf-button { grid-column: 1 / -1; }
     /* This stylesheet has NO global .hidden rule, so the class the JS toggles on
        this button was cosmetic and "Delete saved" stayed on screen even with a
        track saved. Made it real here, scoped to the button. */
@@ -3336,21 +3537,28 @@
         top .45s cubic-bezier(.22, .61, .36, 1),
         transform .45s cubic-bezier(.22, .61, .36, 1);
     }
-    /* The offset is measured in JS (distance from the pane's normal column to
-       the middle) and applied as a transform, so the cover AND the transport
-       travel the same distance. A transform also composites, where changing
-       left relayouts every frame of the slide. */
-    /* The translate property, NOT transform: .ym-sl-fs-media already carries
-       its own vertical-centring transform, and a transform here would replace
-       it (which is why a video track never moved - the pane is excluded from the
-       horizontal rule by the media's own transform, and the controls are not).
-       Serving both panes through translate composes with whatever transform
-       each one already has. Music videos in the side-by-side composition are
-       included; Video Background is not, because there the media is the whole
-       frame and there is nothing to centre against. */
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-mode-background) .ym-sl-fs-media,
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
-      translate: var(--ym-sl-fs-nolyr-dx, 0px) 0;
+    /* Use the side layout's own dimensions so the empty-state offset follows
+       a resize and stays correct when Studio is switched off. */
+    @media (min-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics {
+        --ym-sl-fs-nolyr-center: calc(50vw - var(--ym-am-inset) - var(--ym-am-cover) / 2);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-cover-left {
+        --ym-sl-fs-nolyr-center: calc(var(--ym-am-inset) + var(--ym-am-cover) / 2 - 50vw);
+      }
+    }
+    @media (aspect-ratio > 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-has-video {
+        --ym-sl-fs-nolyr-center: 23vw;
+      }
+    }
+    @media (aspect-ratio < 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) {
+        --ym-sl-fs-nolyr-center: calc(50vw - 24px - var(--ym-sl-fs-portrait-art) / 2);
+      }
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-hits, .ym-sl-fs-mode-background) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      translate: var(--ym-sl-fs-nolyr-dx, var(--ym-sl-fs-nolyr-center, 0px)) 0;
     }
     /* The base .ym-sl-fs-media rule lower down declares transition: opacity
        only, which is why the first pass snapped: a later single-class rule beat
@@ -3401,9 +3609,13 @@
     /* The sheet normally drops from the panel's top edge, which in fullscreen
        lands it under the header. With the composition cleared there is nothing
        up there, so it opens from the bottom instead, where the CTA was. */
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-search {
-      top: auto !important;
-      bottom: clamp(18px, 2.6vh, 34px) !important;
+    .ym-sl-fs-overlay .ym-sl-search.ym-sl-search-bottom {
+      --ym-sl-search-edge: clamp(18px, 2.6vh, 34px);
+      top: auto;
+      bottom: var(--ym-sl-search-edge);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-lyrics:has(.ym-sl-search-bottom) {
+      mask-image: none !important;
     }
     /* The sheet is a descendant of .ym-sl-fs-lyrics (z-index 3), so its own
        z-index 30 was trapped in that stacking context and it painted UNDER the
@@ -6626,34 +6838,32 @@
       .ym-sl-skeleton-row::after { display: none; }
     }
     .ym-sl-search {
+      --ym-sl-search-edge: 48px;
+      --ym-sl-search-accent: #eeeeef;
+      --ym-sl-search-muted: #aaaab1;
+      --ym-sl-search-rule: rgba(235, 235, 240, .12);
       position: absolute;
-      top: 48px;
-      left: 14px;
+      top: var(--ym-sl-search-edge);
       right: 14px;
       z-index: 30;
+      box-sizing: border-box;
+      width: min(480px, calc(100% - 28px));
+      max-height: min(480px, calc(100% - var(--ym-sl-search-edge) - 12px));
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding: 14px;
-      border: 1px solid rgba(255,255,255,.12);
-      border-radius: 16px;
-      background: rgba(20,20,26,.97);
+      padding: 14px 14px 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      border: 1px solid rgba(235, 235, 240, .19);
+      border-radius: 18px;
+      background: #1b1b1e;
+      color: #f2f2f4;
+      font-size: 13px;
       pointer-events: auto;
-      animation: ym-sl-search-in .42s cubic-bezier(.32,.72,0,1) both;
     }
     .ym-sl-search.hidden { display: none !important; }
-    .ym-sl-search.closing {
-      animation: ym-sl-search-out .2s cubic-bezier(.4,0,1,1) both;
-      pointer-events: none;
-    }
-    @keyframes ym-sl-search-out {
-      from { opacity: 1; transform: none; filter: blur(0); }
-      to { opacity: 0; transform: translateY(6px) scale(.972); filter: blur(6px); }
-    }
-    @keyframes ym-sl-search-in {
-      from { opacity: 0; transform: translateY(10px) scale(.965); filter: blur(8px); }
-      to { opacity: 1; transform: none; filter: blur(0); }
-    }
+    .ym-sl-search.ym-sl-search-closing { pointer-events: none; }
     .ym-sl-search-head {
       display: flex;
       align-items: center;
@@ -6661,158 +6871,290 @@
       gap: 8px;
     }
     .ym-sl-search-title {
-      font-size: 14px;
+      font-size: 20px;
       font-weight: 700;
-      letter-spacing: -.01em;
-      color: rgba(255,255,255,.94);
+      letter-spacing: -.025em;
+      line-height: 1.2;
     }
     .ym-sl-search-close {
       flex: 0 0 auto;
-      width: 26px;
-      height: 26px;
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
       border: 0;
       border-radius: 8px;
-      background: rgba(255,255,255,.08);
-      color: rgba(255,255,255,.7);
-      font-size: 13px;
+      background: transparent;
+      color: var(--ym-sl-search-muted);
+      font: inherit;
+      font-size: 23px;
       line-height: 1;
       cursor: pointer;
-      transition: background .18s ease, color .18s ease, transform .18s ease;
     }
     .ym-sl-search-close:hover {
-      background: rgba(255,255,255,.16);
+      background: rgba(235, 235, 240, .08);
       color: #fff;
-      transform: scale(1.06);
     }
-    .ym-sl-search-form { display: flex; gap: 8px; }
-    .ym-sl-search-input {
-      flex: 1 1 auto;
-      min-height: 34px;
-      padding: 0 12px;
-      border: 1px solid rgba(255,255,255,.14);
+    .ym-sl-search-form {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 4px 4px 12px;
+      border: 1px solid var(--ym-sl-search-rule);
       border-radius: 10px;
-      background: rgba(255,255,255,.06);
-      color: rgba(255,255,255,.94);
+      background: #121214;
+      color: var(--ym-sl-search-muted);
+    }
+    .ym-sl-search-form:focus-within { border-color: var(--ym-sl-search-accent); }
+    .ym-sl-search-icon {
+      position: relative;
+      flex: 0 0 auto;
+      box-sizing: border-box;
+      width: 12px;
+      height: 12px;
+      margin: 0 3px 3px 0;
+      border: 1.5px solid currentColor;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .ym-sl-search-icon::after {
+      content: "";
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 5px;
+      border-top: 1.5px solid currentColor;
+      transform: rotate(45deg);
+      transform-origin: left;
+    }
+    .ym-sl-search-input {
+      flex: 1 1 0;
+      min-width: 0;
+      align-self: stretch;
+      padding: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #f2f2f4;
       font: inherit;
-      font-size: 12.5px;
-      transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
     }
-    .ym-sl-search-input:focus {
-      outline: none;
-      border-color: rgba(63,224,197,.55);
-      background: rgba(255,255,255,.09);
-      box-shadow: 0 0 0 3px rgba(63,224,197,.14);
+    .ym-sl-search-input::placeholder { color: var(--ym-sl-search-muted); }
+    .ym-sl-search-input::selection {
+      background: var(--ym-sl-search-accent);
+      color: #171719;
     }
-    .ym-sl-search-input::placeholder { color: rgba(255,255,255,.4); }
+    .ym-sl-search-input::-webkit-search-cancel-button {
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      margin-inline: 4px;
+      background:
+        linear-gradient(45deg, transparent 43%, #aaaab1 44% 56%, transparent 57%),
+        linear-gradient(-45deg, transparent 43%, #aaaab1 44% 56%, transparent 57%);
+      background-size: 8px 8px;
+      background-repeat: no-repeat;
+      background-position: center;
+      cursor: pointer;
+    }
+    .ym-sl-search-submit {
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--ym-sl-search-accent);
+      color: #171719;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color .14s ease;
+    }
+    .ym-sl-search-submit:hover:not(:disabled) { background: #fff; }
+    .ym-sl-search-submit:disabled {
+      background: #303035;
+      color: var(--ym-sl-search-muted);
+      cursor: not-allowed;
+    }
+    .ym-sl-search-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      margin: 0 2px;
+      color: var(--ym-sl-search-muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .ym-sl-search-status { flex: 1 1 140px; }
+    .ym-sl-search-current-duration {
+      margin-inline-start: auto;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      color: #dddde2;
+    }
+    .ym-sl-search-current-duration:empty,
+    .ym-sl-search-results:empty,
+    .ym-sl-search-foot:empty { display: none; }
+    .ym-sl-search-link {
+      display: inline-block;
+      margin-top: 3px;
+      color: var(--ym-sl-search-accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .ym-sl-search-foot {
+      margin: 0 2px;
+      color: #d5d5da;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .ym-sl-search-results {
+      flex: 1 1 auto;
+      min-height: 52px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin: 0;
+      padding: 0 2px;
+      border-top: 1px solid var(--ym-sl-search-rule);
+      list-style: none;
+      scrollbar-width: thin;
+      scrollbar-color: #55555d transparent;
+      animation: ym-sl-search-results-in .21s cubic-bezier(.22, .61, .36, 1);
+    }
+    @keyframes ym-sl-search-results-in {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: none; }
+    }
+    .ym-sl-search-results li + li { border-top: 1px solid var(--ym-sl-search-rule); }
+    .ym-sl-search-result {
+      box-sizing: border-box;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto 7px;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      min-height: 52px;
+      padding: 7px 7px 7px 3px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+      transition: background-color .14s ease;
+    }
+    .ym-sl-search-result:hover:not(:disabled),
+    .ym-sl-search-result:focus-visible { background: #29292d; }
+    .ym-sl-search-result:disabled {
+      color: var(--ym-sl-search-muted);
+      cursor: not-allowed;
+    }
+    .ym-sl-search-result:not(:disabled)::after {
+      content: "";
+      display: block;
+      width: 5px;
+      height: 5px;
+      border-top: 1.5px solid currentColor;
+      border-right: 1.5px solid currentColor;
+      color: var(--ym-sl-search-muted);
+      transform: rotate(45deg);
+    }
+    .ym-sl-search-result:hover::after,
+    .ym-sl-search-result:focus-visible::after { color: var(--ym-sl-search-accent); }
+    .ym-sl-search-info,
+    .ym-sl-search-timing {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      line-height: 1.36;
+    }
+    .ym-sl-search-name {
+      font-size: 13.5px;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+    .ym-sl-search-meta {
+      color: var(--ym-sl-search-muted);
+      overflow-wrap: anywhere;
+    }
+    .ym-sl-search-meta:empty { display: none; }
+    .ym-sl-search-meta,
+    .ym-sl-search-kind { font-size: 11.5px; }
+    .ym-sl-search-timing {
+      justify-items: end;
+      text-align: end;
+      white-space: nowrap;
+    }
+    .ym-sl-search-duration {
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+    }
+    .ym-sl-search-kind { color: var(--ym-sl-search-muted); }
     .ym-sl-search-remember {
       display: flex;
       align-items: center;
-      gap: 7px;
-      font-size: 11px;
-      color: rgba(255,255,255,.62);
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 42px;
+      padding: 2px 2px 3px;
+      border-top: 1px solid var(--ym-sl-search-rule);
+      color: #dddde2;
       cursor: pointer;
       user-select: none;
     }
-    .ym-sl-search-status {
-      min-height: 14px;
-      font-size: 11px;
-      line-height: 1.45;
-      color: rgba(255,255,255,.55);
-    }
-    /* The empty state's Discord invite: the status line is the only place the
-       panel explains a miss, so the link has to read as one at 11px. */
-    .ym-sl-search-link {
-      color: rgba(63,224,197,.95);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-      cursor: pointer;
-    }
-    .ym-sl-search-link:hover { color: #3fe0c5; }
-    /* Shown once the three tries are spent, under the empty-state sentence. */
-    .ym-sl-search-empty-note {
-      margin-top: 4px;
-      color: rgba(255,255,255,.72);
-    }
-    .ym-sl-search-foot {
-      font-size: 10.5px;
-      line-height: 1.4;
-      letter-spacing: .01em;
-      color: rgba(255,140,140,.82);
-    }
-    .ym-sl-search-foot:empty { display: none; }
-    .ym-sl-search-results {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 250px;
-      overflow-y: auto;
+    .ym-sl-search-remember-box {
+      appearance: none;
+      display: grid;
+      align-items: center;
+      flex: 0 0 auto;
+      box-sizing: border-box;
+      width: 33px;
+      height: 19px;
       margin: 0;
       padding: 2px;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(255,255,255,.2) transparent;
+      border: 1px solid #67676e;
+      border-radius: 999px;
+      background: #303035;
+      color: #dddde2;
+      cursor: inherit;
     }
-    .ym-sl-search-results::-webkit-scrollbar { width: 6px; }
-    .ym-sl-search-results::-webkit-scrollbar-thumb {
-      background: rgba(255,255,255,.18);
-      border-radius: 3px;
+    .ym-sl-search-remember-box::before {
+      content: "";
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: currentColor;
+      transition: transform .14s ease;
     }
-    /* Each row rises + unblurs in, staggered down the list. --r-op carries the
-       per-state opacity so .no-sync can stay dim without the animation's
-       fill-mode overriding it. */
-    .ym-sl-search-result {
-      --r-op: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
-      text-align: left;
-      padding: 9px 11px;
-      border: 1px solid rgba(255,255,255,.08);
-      border-radius: 10px;
-      background: rgba(255,255,255,.045);
-      color: rgba(255,255,255,.92);
-      font: inherit;
-      cursor: pointer;
-      opacity: var(--r-op);
-      animation: ym-sl-result-in .44s cubic-bezier(.34,1.3,.5,1) both;
-      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    .ym-sl-search-remember-box:checked {
+      border-color: var(--ym-sl-search-accent);
+      background: var(--ym-sl-search-accent);
+      color: #242428;
     }
-    .ym-sl-search-result:nth-child(2) { animation-delay: .04s; }
-    .ym-sl-search-result:nth-child(3) { animation-delay: .08s; }
-    .ym-sl-search-result:nth-child(4) { animation-delay: .12s; }
-    .ym-sl-search-result:nth-child(5) { animation-delay: .16s; }
-    .ym-sl-search-result:nth-child(6) { animation-delay: .2s; }
-    .ym-sl-search-result:nth-child(n+7) { animation-delay: .24s; }
-    @keyframes ym-sl-result-in {
-      from { opacity: 0; transform: translateY(9px); filter: blur(5px); }
-      to { opacity: var(--r-op, 1); transform: none; filter: blur(0); }
+    .ym-sl-search-remember-box:checked::before { transform: translateX(14px); }
+    .ym-sl-search :is(button, a, .ym-sl-search-remember-box):focus-visible {
+      outline: 2px solid var(--ym-sl-search-accent);
+      outline-offset: 2px;
     }
-    .ym-sl-search-result:hover {
-      background: rgba(255,255,255,.08);
-      border-color: rgba(63,224,197,.38);
-      transform: translateX(2px);
+    .ym-sl-search .ym-sl-search-result:focus-visible { outline-offset: -2px; }
+    @media (pointer: coarse) {
+      .ym-sl-search-close { width: 44px; height: 44px; }
+      .ym-sl-search-submit { min-height: 44px; }
+      .ym-sl-search-remember { min-height: 44px; }
     }
-    .ym-sl-search-result.no-sync {
-      --r-op: .42;
-      cursor: not-allowed;
-      background: rgba(255,255,255,.03);
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-search-results { animation: none; }
+      .ym-sl-search-remember-box::before { transition: none; }
     }
-    .ym-sl-search-result.no-sync:hover {
-      background: rgba(255,255,255,.03);
-      border-color: rgba(255,255,255,.08);
-      transform: none;
+    @media (forced-colors: active) {
+      .ym-sl-search-remember-box { appearance: auto; }
+      .ym-sl-search-remember-box::before { display: none; }
     }
-    .ym-sl-search-result.no-sync-available {
-      --r-op: .62;
-      cursor: pointer;
-    }
-    .ym-sl-search-result.no-sync-available:hover {
-      background: rgba(255,255,255,.08);
-      border-color: rgba(63,224,197,.38);
-      transform: translateX(2px);
-    }
-    .ym-sl-search-name { font-size: 12.5px; font-weight: 600; }
-    .ym-sl-search-meta { font-size: 11px; color: rgba(255,255,255,.55); }
     .ym-sl-jump {
       position: absolute;
       right: 18px;
@@ -12006,6 +12348,9 @@
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-import {
       width: 100%;
     }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-export-alf-button {
+      grid-column: 1 / -1;
+    }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -12406,20 +12751,23 @@
       opacity: 0;
       pointer-events: none;
     }
-    /* Stage idle: clear the dock's controls, but NOT the dock itself — the
-       title is lifted out of it by JS and moved to the free corner. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls {
+    /* Stage moves the title out of the dock before fading the controls. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls,
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls * {
       pointer-events: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits).ym-sl-fs-idle .ym-sl-fs-player-controls > :not(.ym-sl-fs-title) {
       opacity: 0;
-      pointer-events: none;
       transition: opacity .28s ease;
     }
-    /* The real title element, reparented out of the dock on idle. It lands on
-       the artwork's side, so it flips with ym-sl-fs-cover-left; the dock title
-       is unchanged whenever the chrome returns. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) :is(.ym-sl-fs-video-meta, .ym-sl-fs-volume-group) {
+      transition: opacity .28s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions {
+      margin-inline-start: auto;
+    }
+    /* The idle title follows the artwork side. The video stage stays left. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
       position: absolute;
       top: auto;
       bottom: clamp(22px, 4vh, 48px);
@@ -12433,10 +12781,10 @@
       pointer-events: none;
       transform: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
       align-items: flex-start;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
       justify-content: flex-start;
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
@@ -12551,7 +12899,7 @@
        A video gets the same full-height stage, but never mirrors: the side
        switch is artwork-only, so the pane is pinned left and the feather always
        faces the lyrics. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):where(:not(.ym-sl-fs-no-lyrics)) .ym-sl-fs-media {
       left: 0;
       right: auto;
       top: 0;
@@ -12575,7 +12923,7 @@
        column starts at 52.5% (it sits further right than cover art's 44%), so
        the dock gets the extra room that column leaves: it ends 64px before the
        column's left edge rather than at an arbitrary pixel cap. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):where(:not(.ym-sl-fs-no-lyrics)) .ym-sl-fs-player-controls {
       left: 38px;
       right: auto;
       top: auto;
@@ -12638,6 +12986,75 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
       left: auto;
       right: clamp(16px, 3vw, 44px);
+    }
+
+    /* Fade the Studio picture into the existing backdrop on both sides.
+       The mask goes on the picture and scrim, leaving the UI fully visible. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+      --ym-sl-fs-stage-picture-width: min(86vw, calc(100vh * var(--ym-sl-fs-video-ratio, 1.7777778)));
+      --ym-sl-fs-stage-dock-width: min(48vw, 68vh, 720px);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media {
+      --ym-sl-fs-stage-side-mask: linear-gradient(90deg,
+        transparent, rgba(0,0,0,.24) 7%, rgba(0,0,0,.82) 16%, #000 25%,
+        #000 75%, rgba(0,0,0,.82) 84%, rgba(0,0,0,.24) 93%, transparent);
+      --ym-sl-fs-stage-top-mask: linear-gradient(180deg, transparent, rgba(0,0,0,.45) 5%, #000 14%);
+      top: 0;
+      left: calc((100% - var(--ym-sl-fs-stage-picture-width)) / 2);
+      bottom: 0;
+      width: var(--ym-sl-fs-stage-picture-width);
+      height: 100%;
+      max-height: none;
+      border-radius: 0;
+      transform: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media > video,
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
+      mask-image: var(--ym-sl-fs-stage-side-mask), var(--ym-sl-fs-stage-top-mask);
+      mask-composite: intersect;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
+      background: linear-gradient(to top, rgba(0,0,0,.68), rgba(0,0,0,.28) 23%, transparent 46%);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
+      inset: auto auto clamp(16px, 3vh, 40px) calc((100% - var(--ym-sl-fs-stage-dock-width)) / 2);
+      width: var(--ym-sl-fs-stage-dock-width);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+      left: 0;
+      right: 0;
+      width: max-content;
+      margin-inline: auto;
+      text-align: center;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+      align-items: center;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+      justify-content: center;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art-ui {
+      justify-content: center;
+      padding: clamp(14px, 3vh, 32px) 0 0;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) .ym-sl-fs-stage-toggle:disabled {
+      display: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-nextup {
+      bottom: calc(clamp(18px, 2.6vh, 34px) + 58px);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-media-layout-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        transition: left .45s cubic-bezier(.22, .61, .36, 1), width .45s cubic-bezier(.22, .61, .36, 1), opacity .25s ease;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        transition: opacity .25s ease;
+      }
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:is(.ym-sl-fs-stage-anim, .ym-sl-fs-no-anim) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      transition: none;
     }
 
   `;
@@ -12816,12 +13233,12 @@
     const importButton = h("button", {
       class: "ym-sl-import ym-sl-op-btn ym-sl-op-btn-primary",
       type: "button",
-      title: "Import TTML lyrics",
-      "aria-label": "Import TTML lyrics",
+      title: "Import a TTML, LRC or ALRC (.alrc) file",
+      "aria-label": "Import a TTML, LRC or ALRC file",
       text: "Upload",
     });
     const importMode = buildSegmentedControl({
-      "aria-label": "TTML import duration",
+      "aria-label": "Lyrics file import duration",
       value: "permanent",
       options: [
         { value: "permanent", label: "Permanent" },
@@ -12839,7 +13256,7 @@
     const fileInput = h("input", {
       id: "ym-sl-file",
       type: "file",
-      accept: ".ttml,.xml,application/ttml+xml",
+      accept: ".ttml,.xml,.lrc,.alf,.alrc,application/ttml+xml",
       style: "display:none",
     });
     importButton.addEventListener("click", () => fileInput.click());
@@ -13020,15 +13437,26 @@
     const exportActions = h("div", { class: "ym-sl-export-actions hidden" }, exportButton, exportSyncButton);
     exportButton.addEventListener("click", () => exportImportedTTML(false));
     exportSyncButton.addEventListener("click", () => exportImportedTTML(true));
+    // ALRC export works from whatever the panel is drawing (LRC, TTML or a
+    // fetched file), not just from an imported TTML, so it sits outside the
+    // TTML-only group above.
+    const alfExportButton = h("button", {
+      class: "ym-sl-import ym-sl-export-alf-button",
+      type: "button",
+      title: "Download the current lyrics as an ALRC (.alrc) file with the offset applied",
+      "aria-label": "Export the current lyrics as an ALRC file",
+      text: "Export .alrc",
+    });
+    alfExportButton.addEventListener("click", () => exportALF(true));
     deletePermanentButton = h("button", {
       class: "ym-sl-import ym-sl-delete-permanent-button hidden",
       type: "button",
-      title: "Delete the permanently-saved TTML for this track",
-      "aria-label": "Delete permanently saved TTML",
+      title: "Delete the saved lyrics file for this track",
+      "aria-label": "Delete the saved lyrics file",
       text: "Delete saved",
     });
-    deletePermanentButton.addEventListener("click", deletePermanentTTMLForCurrentTrack);
-    optionsBottom.append(importMode, importButton, exportActions, deletePermanentButton);
+    deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
+    optionsBottom.append(importMode, importButton, alfExportButton, exportActions, deletePermanentButton);
 
     // (H) Cache section. Spicy Lyrics and Aurora Community results are cached
     // for up to 30 days; this exposes an explicit purge so a stale or wrong
@@ -13213,7 +13641,7 @@
     // global purge lives in the Cache tab; this one only ever touches the track
     // that is on screen, and it cannot run while that track is playing — see
     // queueSongCacheClear() in 12-track-offset-sync.
-    fileImportedNote = h("div", { class: "ym-sl-file-note hidden" });
+    fileImportedNote = h("div", { class: "ym-sl-file-note hidden", role: "status" });
     songCacheStatus = h("div", { class: "ym-sl-file-note ym-sl-song-cache-status" });
     songCacheClearButton = h("button", {
       class: "ym-sl-import ym-sl-song-cache-clear hidden",
@@ -13235,13 +13663,13 @@
     },
       optionPageHead(
         "Lyrics file",
-        "Bring your own TTML, export the current sync, or clear this song's lookup."
+        "Import a lyrics file, export ALRC or a TTML sync, or clear this song's lookup."
       ),
       optionCard(
         "Import",
-        "Choose a TTML file and whether it should stay for this session or permanently.",
+        "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
         importMode,
-        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
+        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton, alfExportButton),
         exportActions,
         fileImportedNote
       ),
@@ -13589,7 +14017,7 @@
     linesRoot = h("div", { class: "VirtualLyricsContainer" });
     linesRoot.appendChild(h("div", {
       class: "ym-sl-empty",
-      text: "Drop a .ttml file here, or use Upload to load synced lyrics.",
+      text: "Drop a .ttml or .lrc file here, or use Upload to load synced lyrics.",
     }));
     scrollContainer.appendChild(linesRoot);
     content.appendChild(scrollContainer);
@@ -14764,9 +15192,13 @@
   }
 
   function applyFsStage(animateChange = false) {
-    const available = !fsPortraitViewport.matches;
+    // Audio tracks without lyrics use the standard cover card. The saved
+    // Studio preference still applies to music videos and tracks with lyrics.
+    const available = !fsPortraitViewport.matches &&
+      (hasFsVideo() || !fsOverlay?.classList.contains("ym-sl-fs-no-lyrics"));
     const next = available && fsStagePreferred;
-    const animate = animateChange && next !== fsStage && fsOverlay &&
+    const changed = next !== fsStage;
+    const animate = animateChange && changed && fsOverlay &&
       fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
     const chromeStart = animate ? captureFsChromeFlip() : null;
@@ -14779,6 +15211,7 @@
       fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
       fsStageBtn.classList.toggle("is-on", fsStage);
     }
+    if (changed && fsIdleHidden) stackFsChrome();
     if (!mediaStart) return;
     // The pane's corner radius is the one piece CSS can animate on its own; it
     // lives on the <video>, so arm it for the length of the switch.
@@ -14791,6 +15224,12 @@
     void fsOverlay.offsetWidth;
     animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
     if (chromeStart) fsStageChromeAnimations = animateFsChromeFlip(chromeStart);
+  }
+
+  function setFsVideoLayout(hasVideo) {
+    if (hasVideo === hasFsVideo()) return;
+    fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
+    if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
   }
 
   function syncFsStageViewport() {
@@ -14996,7 +15435,7 @@
     stageBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (fsPortraitViewport.matches) return;
+      if (stageBtn.disabled) return;
       fsStagePreferred = !fsStagePreferred;
       try { localStorage.setItem(FS_STAGE_KEY, fsStagePreferred ? "1" : "0"); } catch (_) {}
       applyFsStage(true);
@@ -17611,7 +18050,7 @@
       // then been overtaken by an audio track. Drop the class or the pane would
       // stay in video geometry with nothing in it.
       if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-has-video")) {
-        fsOverlay.classList.remove("ym-sl-fs-has-video");
+        setFsVideoLayout(false);
         syncFsChromeStructure();
         // The optimistic video flip is being rolled back to cover art. If its
         // chrome fade already started, restore it now instead of waiting for
@@ -17635,7 +18074,7 @@
       if (fsOverlay && !fsOverlay.classList.contains("ym-sl-fs-has-video")) {
         // This is the cover-art composition changing to video geometry.
         fsChromeFadeOut();
-        fsOverlay.classList.add("ym-sl-fs-has-video");
+        setFsVideoLayout(true);
         syncFsChromeStructure();
         // Hits is cover-art only; a video appearing mid-session moves straight
         // to the side-by-side composition without rewriting the stored MV layout.
@@ -17692,7 +18131,7 @@
           next: lv.nextSibling,
           cssText: lv.style.cssText,
         };
-        fsOverlay.classList.add("ym-sl-fs-has-video");
+        setFsVideoLayout(true);
         publishFsVideoAspect(lv);
         // The mode changed, so the volume group's home may have to change with it.
         syncFsChromeStructure();
@@ -17789,7 +18228,7 @@
           fsMediaHost.removeChild(saved.node);
         }
         fsSavedVideo = null;
-        fsOverlay.classList.remove("ym-sl-fs-has-video");
+        setFsVideoLayout(false);
         // The mode changed, so the volume group's home may have to change with it.
         syncFsChromeStructure();
         // Drop the video's aspect ratio too — it is stale the instant the video
@@ -18660,7 +19099,7 @@
         next: video.nextSibling,
         cssText: video.style.cssText,
       };
-      fsOverlay.classList.add("ym-sl-fs-has-video");
+      setFsVideoLayout(true);
       publishFsVideoAspect(video);
 
       // Ambient backdrop: Kawarp fed by the LIVE video. This replaces the old
@@ -19142,6 +19581,7 @@
   function handleFsKeydown(event) {
     if (!fsActive) return;
     if (event.key === "Escape") {
+      if (handleSearchEscape(event)) return;
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
       if (document.fullscreenElement) return;
       if (fsLayoutMode === "hits" && fsHits?.expand.getAttribute("aria-expanded") === "true") {
@@ -19153,7 +19593,7 @@
       exitFullscreenMode();
       return;
     }
-    if (!handleFsArrowKey(event)) return;
+    if (searchPanelEl?.contains(event.target) || !handleFsArrowKey(event)) return;
     event.preventDefault();
     event.stopPropagation();
   }
@@ -19768,10 +20208,9 @@
     return !!(
       fsOverlay && fsTitleEl && fsPlayerControls &&
       fsOverlay.classList.contains("ym-sl-fs-stage") &&
-      !fsOverlay.classList.contains("ym-sl-fs-has-video") &&
       !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
       !fsOverlay.classList.contains("ym-sl-fs-mode-hits") &&
-      fsTitleEl.parentElement === fsPlayerControls
+      fsPlayerControls.contains(fsTitleEl)
     );
   }
 
@@ -19782,7 +20221,7 @@
   }
 
   function animateFsTitleCorner(from) {
-    if (!fsTitleEl) return;
+    if (!fsTitleEl || !fsMotionOK()) return;
     const to = fsTitleEl.getBoundingClientRect();
     if (!from || !from.width || !from.height || !to.width || !to.height) return;
     const dx = from.left - to.left;
@@ -19823,7 +20262,9 @@
     const from = fsTitleEl.getBoundingClientRect();
     stopFsTitleCornerAnim();
     fsTitleEl.classList.remove("ym-sl-fs-title-corner");
-    fsPlayerControls.insertBefore(fsTitleEl, fsPlayerControls.firstChild);
+    const videoMeta = hasFsVideo() && fsPlayerControls.querySelector(".ym-sl-fs-video-meta");
+    const dock = videoMeta || fsPlayerControls;
+    dock.insertBefore(fsTitleEl, dock.firstChild);
     animateFsTitleCorner(from);
     updateFsTitleMarquee();
   }
@@ -20081,6 +20522,7 @@
     const videoSide = side && hasVideo;
     const column = chip.parentElement;
     if (!column) return;
+    let titleDock = side ? column : fsOverlay;
 
     // Music videos get a real metadata row: track/artist on the left, the two
     // rating buttons on the right. It lives INSIDE the same column as the seek
@@ -20111,9 +20553,7 @@
           fsArtLikeButton.parentElement !== actions) {
         actions.appendChild(fsArtLikeButton);
       }
-      if (fsTitleEl && fsTitleEl.parentElement !== meta) {
-        meta.insertBefore(fsTitleEl, meta.firstChild);
-      }
+      titleDock = meta;
       if (meta.parentElement !== column || column.firstElementChild !== meta) {
         column.insertBefore(meta, column.firstElementChild);
       }
@@ -20123,14 +20563,23 @@
         btn.style.left = "";
         btn.style.top = "";
       }
-    } else if (side) {
-      // Cover art keeps the title as the first child of the column.
-      if (fsTitleEl && fsTitleEl.parentElement !== column) {
-        column.insertBefore(fsTitleEl, column.firstChild);
+    }
+
+    if (fsTitleEl) {
+      const titleInCorner = fsTitleEl.classList.contains("ym-sl-fs-title-corner");
+      // A song can switch between cover art and video while the stage is idle.
+      const keepTitleInCorner = titleInCorner && fsIdleHidden && side &&
+        fsOverlay.classList.contains("ym-sl-fs-stage");
+      if (!keepTitleInCorner) {
+        if (titleInCorner) {
+          stopFsTitleCornerAnim();
+          fsTitleEl.classList.remove("ym-sl-fs-title-corner");
+        }
+        if (fsTitleEl.parentElement !== titleDock) {
+          if (side) titleDock.insertBefore(fsTitleEl, titleDock.firstChild);
+          else titleDock.appendChild(fsTitleEl);
+        }
       }
-    } else if (fsTitleEl && fsTitleEl.parentElement !== fsOverlay) {
-      // Back to an overlay child for background/Hits.
-      fsOverlay.appendChild(fsTitleEl);
     }
 
     // The side layouts and the Hits popout have a separate volume row.
@@ -20150,6 +20599,7 @@
         fsCoverSwitch.ui.appendChild(fsArtLikeButton);
       }
     }
+    if (fsIdleHidden) moveFsTitleToIdleCorner();
   }
 
   // STATIC CHROME STRUCTURE.
@@ -20978,51 +21428,46 @@
       typeof window.YTMod.player.isPaused === "function" && window.YTMod.player.isPaused());
   }
 
-  function getPermanentTTML(trackKey) {
+  function getSavedLyricsFile(trackKey) {
     if (!window.YTMod || typeof window.YTMod.getPermanentLyrics !== "function") {
       return Promise.resolve(null);
     }
     return window.YTMod.getPermanentLyrics(trackKey);
   }
 
-  function savePermanentTTML(trackKey, xml) {
+  function saveLyricsFile(trackKey, file) {
     if (!window.YTMod || typeof window.YTMod.setPermanentLyrics !== "function") {
       return Promise.reject(new Error("Permanent lyrics storage is unavailable."));
     }
-    return window.YTMod.setPermanentLyrics(trackKey, xml);
+    return window.YTMod.setPermanentLyrics(trackKey, file);
   }
 
-  function removePermanentTTML(trackKey) {
+  function removeSavedLyricsFile(trackKey) {
     if (!window.YTMod || typeof window.YTMod.removePermanentLyrics !== "function") {
       return Promise.resolve();
     }
     return window.YTMod.removePermanentLyrics(trackKey);
   }
 
-  // (G) Delete the permanently-saved TTML for the current track. Lets the user
-  // undo an accidental "Permanent" import.
-  //
-  // The file being deleted is the one RENDERED right now, so deleting it has to
-  // take it off the screen too. Re-resolve the track exactly like a fresh play
-  // (force=true also skips the permanent-TTML read), and the API result replaces
-  // the imported lines instead of leaving them stranded under a hidden file.
-  async function deletePermanentTTMLForCurrentTrack() {
+  // Deleting the active file returns the current song to normal lyric lookup.
+  async function deletePermanentLyricsForCurrentTrack() {
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (!key) {
       showLyricsMessage("No track loaded, so there is nothing to delete.");
       return;
     }
     try {
-      await removePermanentTTML(key);
+      await removeSavedLyricsFile(key);
     } catch (error) {
-      alWarn("Could not delete permanent TTML:", error);
-      showLyricsMessage("Could not delete the saved TTML for this track.");
-      refreshFileTabState();
+      alWarn("Could not delete saved lyrics:", error);
+      if (key === getTrackKey(getCurrentTrack())) setFileImportedNote("Could not delete the saved lyrics file.");
       return;
     }
+    if (key !== getTrackKey(getCurrentTrack())) return;
     manualLyricsIsPermanent = false;
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
     manualLyricsTrackKey = "";
+    importedLyricsFormat = "";
     currentTTMLSource = "none";
     importedTTMLXml = "";
     setTTMLExportVisibility();
@@ -21031,11 +21476,11 @@
     // file on screen until the next song.
     currentTrackKey = "";
     refreshFileTabState();
-    showLyricsMessage("Saved TTML removed. Searching for lyrics…");
+    showLyricsMessage("Saved lyrics removed. Searching for lyrics…");
     syncTrackLyrics(true);
   }
 
-  // Shows the "Delete saved" button only when a permanent TTML actually exists
+  // Shows the "Delete saved" button only when a permanent file exists
   // for the current track, so it is obvious there is something to remove.
   async function refreshPermanentDeleteState() {
     const btn = deletePermanentButton;
@@ -21047,15 +21492,13 @@
     }
     let saved = null;
     try {
-      saved = await getPermanentTTML(key);
+      saved = await getSavedLyricsFile(key);
     } catch (error) {
       saved = null;
     }
     // Offer the button only when the file it would delete is what is on screen.
-    // It used to appear for ANY track that had a permanent TTML stored, even when
-    // that track was playing API lyrics — so a song with no TTML in sight still
-    // showed "Delete saved".
-    const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedTTML);
+    if (key !== (currentTrackKey || getTrackKey(getCurrentTrack()))) return;
+    const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedFile);
     btn.classList.toggle("hidden", !showingSaved);
     refreshFileImportedNote(saved);
   }
@@ -21063,18 +21506,26 @@
   // The File tab says where the lyrics on screen came from whenever that was not
   // the API: a file uploaded during this session (permanent or one-play), or one
   // saved earlier and loaded automatically on this track.
-  function refreshFileImportedNote(savedTTML) {
+  function setFileImportedNote(text) {
     if (!fileImportedNote) return;
-    let text = "";
-    if (currentTTMLSource === "imported" && importedTTMLXml) {
-      text = manualLyricsIsPermanent
-        ? "Imported TTML · Permanent — saved for this song."
-        : "Imported TTML · Temporary — this session only.";
-    } else if (savedTTML) {
-      text = "Saved TTML · Permanent — loaded automatically for this song.";
-    }
     fileImportedNote.textContent = text;
     fileImportedNote.classList.toggle("hidden", !text);
+  }
+
+  function refreshFileImportedNote(saved) {
+    if (importedLyricsFormat) {
+      const format = importedLyricsFormat.toUpperCase();
+      setFileImportedNote(manualLyricsIsPermanent
+        ? `Imported ${format} · Saved for this song.`
+        : `Imported ${format} · Temporary.`);
+    } else if (saved && currentLyricsFromSavedFile) {
+      const format = typeof saved === "string"
+        ? "TTML"
+        : (saved.format === "alf" || saved.format === "alrc" ? "ALRC" : "LRC");
+      setFileImportedNote(`Saved ${format} · Loaded for this song.`);
+    } else {
+      setFileImportedNote("");
+    }
   }
 
   // "Clear cache for this song" must not run while that song is on screen: the
@@ -21334,71 +21785,43 @@
   let fsNoLyricsOutTimer = 0;
 
   function setFsNoLyricsState(on) {
-    if (!fsOverlay) return;
-    if (!on) {
-      if (!fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) return;
-      if (fsNoLyricsOutTimer) window.clearTimeout(fsNoLyricsOutTimer);
-      // Return the offset first and drop the class once the panes have arrived:
-      // the transition lives on that class, so removing it up front would also
-      // remove the animation and the return would snap.
-      fsOverlay.style.setProperty("--ym-sl-fs-nolyr-dx", "0px");
-      fsNoLyricsOutTimer = window.setTimeout(() => {
-        fsNoLyricsOutTimer = 0;
-        if (!fsOverlay) return;
-        fsOverlay.classList.remove("ym-sl-fs-no-lyrics");
-        fsOverlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-      }, 480);
-      return;
-    }
+    const overlay = fsOverlay;
+    if (!overlay) return;
     if (fsNoLyricsOutTimer) {
       window.clearTimeout(fsNoLyricsOutTimer);
       fsNoLyricsOutTimer = 0;
     }
-    if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) return;
-    // Measure BEFORE the class lands: the panes still sit in their normal
-    // column, and that is the distance they have to travel. Translating by a
-    // measured offset rather than snapping to left:50% is what makes both the
-    // cover and the transport slide (the cover jumped).
-    const media = fsOverlay.querySelector(".ym-sl-fs-media");
-    // Hits is not a valid composition without lyrics (its layout is measured
-    // from the header above the column), so an empty-state track in Hits falls
-    // back to the Apple-Music side layout. That switch has to happen BEFORE the
-    // measurement: in Hits the media host is a full-bleed, hidden box whose
-    // centre IS the screen centre, so measuring there produced dx=0 and the
-    // cover only centred once something measured again - the move to the left
-    // edge followed by the jump to the middle.
-    const forcingSide = fsOverlay.classList.contains("ym-sl-fs-mode-hits");
-    let restoreAnim = false;
-    if (forcingSide) {
-      // Transitions off for the switch itself: the cover is invisible in Hits,
-      // so any motion it makes on the way to its column is wasted, and letting
-      // the layout transition run is what made the jump visible. It is painted
-      // already centred instead.
-      fsOverlay.classList.add("ym-sl-fs-no-anim");
-      applyFullscreenLayout("side", false);
-      void fsOverlay.offsetWidth;
-      restoreAnim = true;
-    }
-    const rect = media ? media.getBoundingClientRect() : null;
-    const dx = rect && rect.width
-      ? Math.round(window.innerWidth / 2 - (rect.left + rect.width / 2))
-      : 0;
-    if (restoreAnim) {
-      fsOverlay.style.setProperty("--ym-sl-fs-nolyr-dx", dx + "px");
-      fsOverlay.classList.add("ym-sl-fs-no-lyrics");
-      window.requestAnimationFrame(() => {
-        if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-no-anim");
-      });
+    if (!on) {
+      if (!overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+      if (fsStage && fsLayoutMode === "side") {
+        overlay.classList.remove("ym-sl-fs-no-lyrics");
+        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
+        return;
+      }
+      // Slide the standard side layout back before dropping its transition.
+      overlay.style.setProperty("--ym-sl-fs-nolyr-dx", "0px");
+      fsNoLyricsOutTimer = window.setTimeout(() => {
+        fsNoLyricsOutTimer = 0;
+        overlay.classList.remove("ym-sl-fs-no-lyrics");
+        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
+        if (fsOverlay === overlay) applyFsStage();
+      }, 480);
       return;
     }
-    // A frame between the measurement and the class gives the browser a start
-    // position to animate from; setting both in one frame has nothing to
-    // interpolate and reads as a jump.
-    window.requestAnimationFrame(() => {
-      if (!fsOverlay) return;
-      fsOverlay.style.setProperty("--ym-sl-fs-nolyr-dx", dx + "px");
-      fsOverlay.classList.add("ym-sl-fs-no-lyrics");
-    });
+    overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
+    if (overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+    // Hits falls back to side with the image already centred on its first paint.
+    const forcingSide = overlay.classList.contains("ym-sl-fs-mode-hits");
+    if (forcingSide) {
+      overlay.classList.add("ym-sl-fs-no-anim");
+      applyFullscreenLayout("side", false);
+    }
+    overlay.classList.add("ym-sl-fs-no-lyrics");
+    if (!hasFsVideo()) applyFsStage();
+    if (forcingSide) {
+      void overlay.offsetWidth;
+      window.requestAnimationFrame(() => overlay.classList.remove("ym-sl-fs-no-anim"));
+    }
   }
 
   // Lyrics can arrive from the manual Search pick (or a retry) at any time, so
@@ -22513,6 +22936,91 @@
     }));
   }
 
+  // ALRC (.alrc) -> the same parsed-line model parseTTML/parseLRC produce.
+  // (bg) rows never become top-level lines: they are folded into their lead's
+  // `background` array, which is the shape all three renderers already draw.
+  //
+  // Each row is ONE line-synced word. Its start/end are kept, but it is marked
+  // `timed: false` so `toSyllableContent` emits `LineTimed: true`: an ALRC row
+  // is a line, not a word. The renderer still gets the row's window, and the
+  // background rows folded into `background` keep their own windows. This is
+  // also the shape the line-level background paths expect: they draw backing
+  // vocals from a line- synced lead, not from a word-timed one.
+  function parseALFLyrics(source, durationMs) {
+    const alfDoc = parseALF(source);
+    const groups = resolveALFLines(alfDoc.lines, durationMs);
+    // File order is normally chronological; sorting makes a hand-edited file
+    // behave like LRC, and the stable sort keeps simultaneous rows in file order.
+    groups.sort((a, b) => a[0].startMs - b[0].startMs);
+    const syllablesFor = (line) => [{
+      text: line.text,
+      start: line.startMs / 1000,
+      end: Math.max(line.startMs + 10, line.endMs) / 1000,
+      timed: false,
+      isPartOfWord: false,
+      disableLetterAnimation: true,
+    }];
+    const lines = groups.map((group) => {
+      const lead = group[0];
+      // A (bg) row with no earlier foreground row of its singer has no lead to
+      // attach to. Render it as an ordinary line rather than lose the words.
+      //
+      // Widen the lead's window over its backing vocals, exactly as parseTTML
+      // does: every renderer gates the background fill on the line being
+      // Active, so a bg that starts before or runs past its lead would sit
+      // frozen (or be treated as finished) for part of its own window.
+      let startMs = lead.startMs;
+      let endMs = lead.endMs;
+      for (let index = 1; index < group.length; index++) {
+        const backing = group[index];
+        startMs = Math.min(startMs, backing.startMs);
+        endMs = Math.max(endMs, backing.endMs);
+      }
+      if (endMs <= startMs) endMs = startMs + 10;
+      const parsed = {
+        start: startMs / 1000,
+        end: endMs / 1000,
+        text: lead.text,
+        words: syllablesFor(lead),
+        background: [],
+        timed: true,
+        positioned: true,
+        oppositeAligned: !!lead.duet,
+        singer: null,
+      };
+      for (let index = 1; index < group.length; index++) {
+        const backing = group[index];
+        parsed.background.push({
+          start: backing.startMs / 1000,
+          end: backing.endMs / 1000,
+          words: syllablesFor(backing),
+        });
+      }
+      return parsed;
+    });
+    return {
+      lines,
+      titles: alfDoc.titles,
+      artists: alfDoc.artists,
+      songwriters: alfDoc.songwriters,
+    };
+  }
+
+  function loadALFLyrics(text, durationMs, source) {
+    let parsed = null;
+    try {
+      parsed = parseALFLyrics(text, Number(durationMs) || 0);
+    } catch (error) {
+      lastLyricsFileError = error && error.message ? String(error.message) : "";
+      return false;
+    }
+    if (!parsed || !parsed.lines.length) return false;
+    setLRCLyricsSource("", "", { uploader: LOCAL_LYRICS_UPLOADER });
+    currentSongwriters = parsed.songwriters.slice();
+    if (source === "imported") importedLyricsFormat = "alrc";
+    return applySyncedLRC(parsed.lines);
+  }
+
   function applyParsedLyrics(parsed) {
     if (!parsed || !parsed.length) {
       showLyricsMessage(NO_LYRICS_MESSAGE);
@@ -22552,10 +23060,12 @@
     exportActions.classList.toggle("hidden", currentTTMLSource !== "imported" || !importedTTMLXml);
   }
 
+  const LOCAL_LYRICS_UPLOADER = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
+
   function loadTTML(xml, source) {
     const rawXml = String(xml || "");
-    // Set again by the caller when this load IS the permanent save (15-prefetch).
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
+    importedLyricsFormat = "";
     currentLyricsfileArtist = "";
     currentWordSyncQualityWarning = false;
     let parsed = parseTTML(rawXml);
@@ -22591,11 +23101,10 @@
       // A TTML loaded from a local file (not via the Spicy Lyrics API) has no
       // provider and no credited people — the attribution rule governs API
       // responses, not files the user brought. Surface it as a Local Database
-      // credit instead of showing nothing —. No url, so
-      // buildPersonRow renders it as plain text (no dead link).
+      // credit. buildPersonRow renders it as plain text because it has no URL.
       currentProvider = "";
       currentMaker = null;
-      currentUploader = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
+      currentUploader = LOCAL_LYRICS_UPLOADER;
       currentCommunityUploadId = "";
       currentCommunityUploadTest = false;
     } else {
@@ -22608,18 +23117,21 @@
       currentCommunityUploadTest = false;
     }
     currentTTMLSource = source === "imported" ? "imported" : "external";
+    importedLyricsFormat = currentTTMLSource === "imported" ? "ttml" : "";
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
-        adBreakNoteResult(applied ? "found" : "none", currentProvider);
+    adBreakNoteResult(applied ? "found" : "none", currentProvider);
     setTTMLExportVisibility();
     return applied;
   }
 
-  function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+  function setLRCLyricsSource(lyricsfile, provider, attribution) {
+    currentLyricsFromSavedFile = false;
+    importedLyricsFormat = "";
     currentLyricsIsTTML = false;
     currentTTMLSource = "none";
     importedTTMLXml = "";
-    currentLyricsfileArtist = lyricsfileArtistName(data && data.lyricsfile);
+    currentLyricsfileArtist = lyricsfileArtistName(lyricsfile);
     currentWordSyncQualityWarning = false;
     currentSongwriters = attribution && Array.isArray(attribution.songwriters)
       ? attribution.songwriters
@@ -22630,6 +23142,32 @@
     currentCommunityUploadTest = false;
     currentProvider = typeof provider === "string" ? provider : "LRCLIB";
     autoScrollUserPaused = false;
+  }
+
+  function applySyncedLRC(parsed) {
+    staticLyricsActive = false;
+    const applied = applyParsedLyrics(parsed);
+    adBreakNoteResult(applied ? "found" : "none", currentProvider);
+    setTTMLExportVisibility();
+    return applied;
+  }
+
+  function loadLyricsFile(file, durationMs, source) {
+    lastLyricsFileError = "";
+    if (typeof file === "string") return loadTTML(file, source);
+    if (file?.format === "alf" || file?.format === "alrc") {
+      return typeof file.text === "string" ? loadALFLyrics(file.text, durationMs, source) : false;
+    }
+    if (file?.format !== "lrc" || typeof file.text !== "string") return false;
+    const parsed = parseLRC(file.text, (Number(durationMs) || 0) / 1000);
+    if (!parsed.length) return false;
+    setLRCLyricsSource("", "", { uploader: LOCAL_LYRICS_UPLOADER });
+    if (source === "imported") importedLyricsFormat = "lrc";
+    return applySyncedLRC(parsed);
+  }
+
+  function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+    setLRCLyricsSource(data && data.lyricsfile, provider, attribution);
     // A word-synced LRCLIB record carries a Lyricsfile YAML document. Prefer it
     // when the API says it has word-level timings; the line-only LRC path below
     // remains the fallback if the YAML cannot be read. When there is no LRC at
@@ -22656,12 +23194,7 @@
     // those as a static, already-filled set instead of reporting "no lyrics".
     // Synced lyrics always win when both are present.
     if (data && data.syncedLyrics) {
-      staticLyricsActive = false;
-      const parsed = parseLRC(data.syncedLyrics, (durationMs || 0) / 1000);
-      const applied = applyParsedLyrics(parsed);
-        adBreakNoteResult(applied ? "found" : "none", currentProvider);
-      setTTMLExportVisibility();
-      return applied;
+      return applySyncedLRC(parseLRC(data.syncedLyrics, (durationMs || 0) / 1000));
     }
     if (data && data.plainLyrics) {
       staticLyricsActive = true;
@@ -24603,25 +25136,21 @@
   //   - a thrown request means LRCLIB itself did not answer (it rate-limits
   //     bursty clients, so a busy spell is the usual cause)
   function showSearchEmptyState(panel) {
+    const spent = panel._emptyTries >= SEARCH_EMPTY_LIMIT;
     panel._status.replaceChildren(
-      h("span", {
-        text: "There are no lyrics for this track on LRCLIB yet — they may be added later. " +
-          "Want to contribute them yourself? Join our Discord: ",
+      h("div", {
+        text: spent
+          ? "No matches on LRCLIB. Search is paused for this track."
+          : "No matches on LRCLIB. Try a different title or artist.",
       }),
       h("a", {
         class: "ym-sl-search-link",
         href: LRCLIB_DISCORD_INVITE,
         target: "_blank",
         rel: "noopener noreferrer",
-        text: "discord.gg/stz5vZqczC",
+        text: "Join the Discord to contribute lyrics",
       })
     );
-    if (panel._emptyTries >= SEARCH_EMPTY_LIMIT) {
-      panel._status.appendChild(h("div", {
-        class: "ym-sl-search-empty-note",
-        text: "Search is off for this track for now — try again in a little while.",
-      }));
-    }
   }
 
   function ensureSearchPanel() {
@@ -24629,49 +25158,46 @@
     const panel = h("div", {
       class: "ym-sl-search hidden",
       role: "dialog",
-      "aria-label": "Search lyrics",
+      "aria-labelledby": "ym-sl-search-title",
     });
-    const head = h("div", { class: "ym-sl-search-head" });
-    const title = h("span", { class: "ym-sl-search-title", text: "Search lyrics" });
+    const title = h("div", { class: "ym-sl-search-title", id: "ym-sl-search-title", text: "Search lyrics" });
     const closeBtn = h("button", {
       class: "ym-sl-search-close",
       type: "button",
       "aria-label": "Close search",
-      text: "✕",
+      text: "×",
     });
-    head.append(title, closeBtn);
+    const head = h("div", { class: "ym-sl-search-head" }, title, closeBtn);
 
-    const form = h("form", { class: "ym-sl-search-form" });
     const input = h("input", {
       class: "ym-sl-search-input",
       type: "search",
-      placeholder: "Song title — artist",
+      placeholder: "Song title or artist",
       "aria-label": "Lyric search query",
       autocomplete: "off",
     });
-    const submit = h("button", { class: "ym-sl-import", type: "submit", text: "Search" });
-    form.append(input, submit);
+    const submit = h("button", { class: "ym-sl-search-submit", type: "submit", text: "Search" });
+    const form = h("form", { class: "ym-sl-search-form" },
+      h("span", { class: "ym-sl-search-icon", "aria-hidden": "true" }), input, submit);
 
-    const rememberRow = h("label", { class: "ym-sl-search-remember" });
-    const remember = h("input", { type: "checkbox", class: "ym-sl-search-remember-box" });
-    // ON by default. A manual pick exists precisely because the automatic
-    // resolver could not find this track, so without remembering it the next
-    // play (or a page reload) goes back to "No lyrics found" and the pick is
-    // lost — the exact report. Untick it for a one-off answer.
-    remember.checked = true;
-    rememberRow.append(remember, h("span", { text: "Remember for this track" }));
-
-    const status = h("div", { class: "ym-sl-search-status", role: "status" });
-    const results = h("div", {
+    const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
+    const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
+    const summary = h("div", { class: "ym-sl-search-summary" }, status, trackDuration);
+    const results = h("ul", {
       class: "ym-sl-search-results",
-      role: "listbox",
+      role: "list",
       "aria-label": "Search results",
     });
-
     const foot = h("div", { class: "ym-sl-search-foot", role: "note" });
 
-    panel.append(head, form, rememberRow, status, results, foot);
+    const remember = h("input", { type: "checkbox", class: "ym-sl-search-remember-box" });
+    remember.checked = true;
+    const rememberRow = h("label", { class: "ym-sl-search-remember" },
+      h("span", { text: "Remember for this track" }), remember);
+
+    panel.append(head, form, summary, foot, results, rememberRow);
     panel._input = input;
+    panel._trackDuration = trackDuration;
     panel._remember = remember;
     panel._status = status;
     panel._results = results;
@@ -24679,14 +25205,13 @@
     panel._submit = submit;
     panel._emptyTries = 0;
 
-    // Click anywhere outside the sheet (or its Search trigger) to dismiss it.
     document.addEventListener("pointerdown", (event) => {
-      if (panel.classList.contains("hidden") || panel.classList.contains("closing")) return;
       if (panel.contains(event.target)) return;
-      if (event.target.closest && event.target.closest(".ym-sl-empty-search")) return;
-      closeSearchPanelAnimated();
+      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-search-cta")) return;
+      closeSearchPanelAnimated(false);
     }, true);
 
+    panel.addEventListener("keydown", handleSearchEscape);
     closeBtn.addEventListener("click", () => toggleSearchPanel(false));
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -24698,24 +25223,64 @@
     return panel;
   }
 
-  function closeSearchPanelAnimated() {
+  function handleSearchEscape(event) {
+    if (event.key !== "Escape" || !searchPanelEl?.contains(event.target) || !closeSearchPanelAnimated()) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  function animateSearchPanel(panel, opening) {
+    const previous = panel._motion;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      panel._motion = null;
+      previous?.cancel();
+      return null;
+    }
+    const full = "inset(0% 0% 0% 0% round 18px)";
+    const folded = panel.classList.contains("ym-sl-search-bottom")
+      ? "inset(100% 0% 0% 0% round 18px)"
+      : "inset(0% 0% 100% 0% round 18px)";
+    // Reuse the visible edge if the listener reverses direction mid-animation.
+    const from = previous ? getComputedStyle(panel).clipPath : opening ? folded : full;
+    previous?.cancel();
+    const animation = panel.animate({ clipPath: [from, opening ? full : folded] }, {
+      duration: opening ? 260 : 215,
+      easing: opening ? "cubic-bezier(.23,.72,.27,1)" : "cubic-bezier(.4,0,.3,1)",
+      fill: "both",
+    });
+    panel._motion = animation;
+    return animation;
+  }
+
+  function closeSearchPanelAnimated(restoreFocus = true) {
     const panel = searchPanelEl;
-    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("closing")) return;
+    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("ym-sl-search-closing")) return false;
     if (searchAbortController) {
       searchAbortController.abort();
       searchAbortController = null;
+      panel._status.textContent = "Search canceled.";
     }
-    panel.classList.add("closing");
-    let done = false;
+    const focusWasInside = panel.contains(document.activeElement);
+    const trigger = panel._trigger;
+    panel.classList.add("ym-sl-search-closing");
+    panel.inert = true;
+    const animation = animateSearchPanel(panel, false);
     const finish = () => {
-      if (done) return;
-      done = true;
-      panel.classList.remove("closing");
+      if (panel._motion !== animation || !panel.classList.contains("ym-sl-search-closing")) return;
       panel.classList.add("hidden");
+      panel.classList.remove("ym-sl-search-closing");
+      panel._motion = null;
+      animation?.cancel();
       syncFsSearchCta(false);
+      const focus = document.activeElement;
+      if (restoreFocus && focusWasInside && trigger?.isConnected && (focus === document.body || panel.contains(focus))) {
+        trigger.focus({ preventScroll: true });
+      }
     };
-    panel.addEventListener("animationend", finish, { once: true });
-    window.setTimeout(finish, 280);
+    if (animation) animation.finished.then(finish, finish);
+    else finish();
+    return true;
   }
 
   // Fullscreen only: the Search CTA must yield to the sheet it opened, then come
@@ -24733,30 +25298,55 @@
     if (!cta) return;
     cta.style.opacity = open ? "0" : "";
     cta.style.pointerEvents = open ? "none" : "";
+    cta.inert = open;
+  }
+
+  function formatSearchDuration(ms) {
+    const duration = Number(ms);
+    return Number.isFinite(duration) && duration > 0 ? formatClock(duration) : "";
+  }
+
+  function syncSearchTrackDuration(panel, track) {
+    const duration = formatSearchDuration(track?.durationMs);
+    const label = duration ? "Playing " + duration : "";
+    if (panel._trackDuration.textContent !== label) panel._trackDuration.textContent = label;
   }
 
   function toggleSearchPanel(force) {
     const panel = ensureSearchPanel();
-    const show = force == null ? panel.classList.contains("hidden") : !!force;
-    if (show) {
+    const reopening = panel.classList.contains("ym-sl-search-closing");
+    const show = force ?? (panel.classList.contains("hidden") || reopening);
+    if (!show) {
+      closeSearchPanelAnimated();
+      return;
+    }
+    if (!reopening) {
       const track = getCurrentTrack();
+      syncSearchTrackDuration(panel, track);
       panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
       panel._results.replaceChildren();
-      panel._status.textContent = "";
-      // A fresh visit gets its three tries back, so a spent button is never a
-      // dead end for the rest of the session.
+      panel._status.textContent = "LRCLIB";
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
       panel._foot.textContent = lastLyricsError
-        ? "ERR: rate limited — try again in a couple of minutes."
+        ? "The lyrics provider is rate-limiting requests. Try again in a couple of minutes."
         : "";
-      panel.classList.remove("hidden", "closing");
-      syncFsSearchCta(true);
-      panel._input.focus();
-      panel._input.select();
-    } else {
-      closeSearchPanelAnimated();
+      panel._trigger = document.activeElement;
+      panel.classList.toggle("ym-sl-search-bottom", !!panel.closest(".ym-sl-fs-overlay.ym-sl-fs-no-lyrics"));
     }
+    panel.classList.remove("hidden", "ym-sl-search-closing");
+    panel.inert = false;
+    const animation = animateSearchPanel(panel, true);
+    if (animation) {
+      animation.finished.then(() => {
+        if (panel._motion !== animation) return;
+        panel._motion = null;
+        animation.cancel();
+      }, () => {});
+    }
+    syncFsSearchCta(true);
+    panel._input.focus({ preventScroll: true });
+    if (!reopening) panel._input.select();
   }
 
   async function runLyricSearch() {
@@ -24791,15 +25381,16 @@
       // A hit clears the strike count, so a later miss on another query starts fresh.
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
-      panel._status.textContent = `${list.length} result${list.length === 1 ? "" : "s"} — pick one to load.`;
-      list.slice(0, 25).forEach((item) => {
-        panel._results.appendChild(makeSearchResultRow(item, panel, panel._status));
-      });
+      const matches = list.slice(0, 25);
+      panel._status.textContent = matches.length === list.length
+        ? `${matches.length} ${matches.length === 1 ? "match" : "matches"}`
+        : `Showing ${matches.length} of ${list.length} matches`;
+      panel._results.replaceChildren(...matches.map(item => makeSearchResultRow(item, panel, panel._status)));
+      panel._results.scrollTop = 0;
     } catch (error) {
-      if (error && error.name === "AbortError") return;
-      if (requestId !== searchRequestSeq) return;
+      if (controller.signal.aborted || error?.name === "AbortError" || requestId !== searchRequestSeq) return;
       searchAbortController = null;
-      panel._status.textContent = "LRCLIB is currently busy — please try a few more times.";
+      panel._status.textContent = "Couldn’t reach LRCLIB. Try again in a moment.";
       alWarn("manual lyric search failed:", error);
     }
   }
@@ -24807,33 +25398,29 @@
   // `panel`, not a captured `remember` boolean: the tick can be changed after
   // the rows render, so the state that counts is the one at click time.
   function makeSearchResultRow(item, panel, status) {
-    const row = h("button", { class: "ym-sl-search-result", type: "button", role: "option" });
+    const row = h("button", { class: "ym-sl-search-result", type: "button" });
     const name = h("span", { class: "ym-sl-search-name", text: item.trackName || "Unknown track" });
-    // A timed LRCLIB row may carry only a Lyricsfile. Plain-only records also
-    // carry one now, so parse it rather than treating any lyricsfile as synced.
+    const meta = h("span", {
+      class: "ym-sl-search-meta",
+      text: [item.artistName, item.albumName].filter(Boolean).join(" · "),
+    });
+    // Plain-only Lyricsfile records exist, so only timed lines count as synced.
     const hasLyricsfileLines = lyricsfileHasTimedLines(item);
     const hasSync = !!item.syncedLyrics || hasLyricsfileLines;
     const hasWordSync = item.hasWordSync === true && hasLyricsfileLines;
     const hasPlain = !!item.plainLyrics;
-    const metaBits = [item.artistName, item.albumName].filter(Boolean);
-    if (hasWordSync) metaBits.push("word-synced");
-    else if (!hasSync && hasPlain) metaBits.push("unsynced");
-    const meta = h("span", { class: "ym-sl-search-meta", text: metaBits.join(" · ") });
-    row.append(name, meta);
-    if (hasSync || hasPlain) {
-      // Both synced and plain matches are now loadable. Plain ones render as a
-      // static, already-filled set with no karaoke sweep.
-      if (!hasSync) {
-        row.classList.add("no-sync-available");
-        row.title = "Load unsynced lyrics (no timestamps)";
-      }
+    const kind = hasWordSync ? "Word synced" : hasSync ? "Line synced" : hasPlain ? "Plain text" : "Unavailable";
+
+    const timing = h("span", { class: "ym-sl-search-timing" });
+    const duration = formatSearchDuration(Number(item.duration) * 1000);
+    if (duration) timing.append(h("span", { class: "ym-sl-search-duration", text: duration }));
+    timing.append(h("span", { class: "ym-sl-search-kind", text: kind }));
+    row.append(h("span", { class: "ym-sl-search-info" }, name, meta), timing);
+    row.disabled = !hasSync && !hasPlain;
+    if (!row.disabled) {
       row.addEventListener("click", () => applySearchResult(item, panel._remember.checked, status));
-    } else {
-      row.classList.add("no-sync");
-      row.disabled = true;
-      row.title = "No lyrics for this match";
     }
-    return row;
+    return h("li", {}, row);
   }
 
   function applySearchResult(item, remember, status) {
@@ -24854,7 +25441,7 @@
     // permanent upload, so the File tab must stop offering to delete that file.
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -24874,6 +25461,9 @@
 
   async function syncTrackLyrics(force) {
     const track = getCurrentTrack();
+    if (searchPanelEl?.isConnected && !searchPanelEl.classList.contains("hidden")) {
+      syncSearchTrackDuration(searchPanelEl, track);
+    }
     const key = getTrackKey(track);
     if (!key) return;
     if (editorPreviewDraft) {
@@ -24924,7 +25514,7 @@
 
     // A *temporary* manual upload should fall back to the API-synced lyrics when
     // the same track is replayed. A *permanent* upload must survive the restart,
-    // so we leave currentTrackKey alone and let the existing TTML DOM persist.
+    // so we leave currentTrackKey alone and keep the existing lyrics on screen.
     if (restartedTemporaryTrack && !manualLyricsIsPermanent) {
       manualLyricsTrackKey = "";
       currentTrackKey = "";
@@ -24965,26 +25555,24 @@
     // lines on screen for the whole lookup.
     amllShowSkeleton();
 
-    let savedTTML = null;
+    let savedFile = null;
     try {
-      savedTTML = await getPermanentTTML(key);
+      savedFile = await getSavedLyricsFile(key);
     } catch (error) {
-      alWarn("Could not read permanent TTML:", error);
+      alWarn("Could not read the saved lyrics file:", error);
     }
     if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
 
-    if (!force && savedTTML) {
-      if (loadTTML(savedTTML, "external")) {
-        // This IS the permanently saved file, so the File tab may offer to delete
-        // it (and nothing else claims it once the TRACK changes).
-        currentLyricsFromSavedTTML = true;
+    if (!force && savedFile) {
+      if (loadLyricsFile(savedFile, durationMs, "external")) {
+        currentLyricsFromSavedFile = true;
         refreshFileTabState();
         return;
       }
       try {
-        await removePermanentTTML(key);
+        await removeSavedLyricsFile(key);
       } catch (error) {
-        alWarn("Could not remove invalid permanent TTML:", error);
+        alWarn("Could not remove the invalid lyrics file:", error);
       }
       if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
     }
@@ -26014,10 +26602,6 @@
     spicyLiveMount(content);
   }
 
-  function loadLyrics(xml) {
-    return loadTTML(xml, "imported");
-  }
-
   function escapeDownloadName(value) {
     return String(value || "lyrics")
       .replace(/[<>:"/\\|?*\x00-\x1F]+/g, " ")
@@ -26083,38 +26667,121 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // Export whatever the panel is drawing as ALRC, so it can be opened in the
+  // TTML editor (or brought back as an .alrc). The content model carries the
+  // already-resolved line windows, including overlaps and backing vocals.
+  function exportALF(withSync) {
+    const content = Array.isArray(lastRendererContent) ? lastRendererContent : [];
+    const track = getCurrentTrack();
+    const title = track && track.title ? track.title : "lyrics";
+    const offset = withSync ? getActiveOffsetMs() : 0;
+    const shift = (value) => Math.max(0, Math.round(Number(value) * 1000 + offset));
+    const lines = [];
+    content.forEach((line) => {
+      const lead = line && line.Lead;
+      if (!lead || !Array.isArray(lead.Syllables) || !lead.Syllables.length) return;
+      const text = syllablesToText(lead.Syllables).trim();
+      if (!text) return;
+      const startMs = shift(lead.StartTime);
+      // ALRC requires an end after its start; a source line with a zero-width
+      // window still gets a readable row instead of aborting the whole export.
+      const endMs = Math.max(startMs + 1, shift(lead.EndTime));
+      lines.push({ text, startMs, endMs, background: false, duet: !!line.OppositeAligned });
+      (Array.isArray(line.Background) ? line.Background : []).forEach((backing) => {
+        if (!backing || !Array.isArray(backing.Syllables)) return;
+        const backingText = syllablesToText(backing.Syllables).trim();
+        if (!backingText) return;
+        const backingStart = shift(backing.StartTime);
+        lines.push({
+          text: backingText,
+          startMs: backingStart,
+          endMs: Math.max(backingStart + 1, shift(backing.EndTime)),
+          background: true,
+          duet: !!line.OppositeAligned,
+        });
+      });
+    });
+    if (!lines.length) {
+      setFileImportedNote("Load lyrics before exporting an ALRC file.");
+      return;
+    }
+    let output = "";
+    try {
+      output = stringifyALF({
+        titles: title ? [title] : [],
+        artists: track && track.artist ? [track.artist] : [],
+        songwriters: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
+        lines,
+      });
+    } catch (error) {
+      setFileImportedNote(error && error.message ? error.message : "Could not export these lyrics.");
+      return;
+    }
+    const suffix = withSync && offset ? "-synced" : "";
+    const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${escapeDownloadName(title)}${suffix}.alrc`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFileImportedNote("Exported the current lyrics as an ALRC (.alrc) file.");
+  }
+
   function readFile(file, importMode) {
+    const track = getCurrentTrack();
+    const trackKey = getTrackKey(track);
+    const importId = ++fileImportRequestSeq;
+    if (!trackKey) {
+      setFileImportedNote("Play a song before importing lyrics.");
+      return;
+    }
+    const isImportTrack = () => panelEl && trackKey === getTrackKey(getCurrentTrack());
+    const isCurrentImport = () => isImportTrack() && importId === fileImportRequestSeq;
+    const isLrc = /\.lrc$/i.test(file.name);
+    const isAlf = /\.(?:alf|alrc)$/i.test(file.name);
     const reader = new FileReader();
-    const mode = importMode === "permanent" ? "permanent" : "temporary";
-    const trackKey = currentTrackKey || getTrackKey(getCurrentTrack());
+    reader.onerror = () => {
+      if (isCurrentImport()) setFileImportedNote("Could not read that lyrics file.");
+    };
     reader.onload = async () => {
-      const xml = String(reader.result || "");
-      if (!loadLyrics(xml)) return;
-      importedTTMLXml = xml;
-      currentTTMLSource = "imported";
-      setTTMLExportVisibility();
+      if (!isCurrentImport()) return;
+      const text = String(reader.result || "");
+      const lyricsFile = isLrc
+        ? { format: "lrc", text }
+        : (isAlf ? { format: "alrc", text } : text);
+      if (!loadLyricsFile(lyricsFile, track.durationMs, "imported")) {
+        let note = "Could not read the timings in that TTML file.";
+        if (isLrc) note = "This LRC file has no timed lyrics.";
+        else if (isAlf) note = lastLyricsFileError || "Could not read that ALRC file.";
+        setFileImportedNote(note);
+        return;
+      }
 
       if (activeTrackAbort) {
         activeTrackAbort.abort();
         activeTrackAbort = null;
       }
-      ++trackRequestSeq;
-
-      if (mode === "permanent") {
-        manualLyricsIsPermanent = true;
-        manualLyricsTrackKey = "";
+      const requestId = ++trackRequestSeq;
+      manualLyricsIsPermanent = importMode === "permanent";
+      manualLyricsTrackKey = manualLyricsIsPermanent ? "" : trackKey;
+      let saveFailed = false;
+      if (manualLyricsIsPermanent) {
         try {
-          await savePermanentTTML(trackKey, xml);
+          await saveLyricsFile(trackKey, lyricsFile);
         } catch (error) {
+          if (!isImportTrack() || requestId !== trackRequestSeq) return;
           manualLyricsIsPermanent = false;
           manualLyricsTrackKey = trackKey;
-          alWarn("Could not save permanent TTML:", error);
+          saveFailed = true;
+          alWarn("Could not save the lyrics file:", error);
         }
-      } else {
-        manualLyricsIsPermanent = false;
-        manualLyricsTrackKey = trackKey;
       }
-      refreshFileTabState();
+      if (!isCurrentImport() || requestId !== trackRequestSeq) return;
+      await refreshFileTabState();
+      if (saveFailed && isCurrentImport() && requestId === trackRequestSeq) {
+        setFileImportedNote("Could not save this file. The lyrics are loaded temporarily.");
+      }
     };
     reader.readAsText(file);
   }
@@ -27492,7 +28159,9 @@
     currentTrackKey = "";
     manualLyricsTrackKey = "";
     manualLyricsIsPermanent = false;
-    currentLyricsFromSavedTTML = false;
+    ++fileImportRequestSeq;
+    importedLyricsFormat = "";
+    currentLyricsFromSavedFile = false;
     currentLyricsIsTTML = false;
     lastObservedTrackKey = "";
     lastObservedPositionMs = null;
@@ -27560,15 +28229,8 @@
   let amllPrevTime = 0;
   let amllWasPlaying = false;
   let amllCssInjected = false;
-  /* Apple-style lyrics is ONE SETTING, TWO RENDERERS:
-   *  - by default, word-synced lyrics render through Aurora's own Spicy
-   *    renderer exactly as they always have (same DOM, springs, glow, scroll),
-   *    and line-synced ones through the AMLL engine.
-   *
-   * WHICH renderer takes which kind of track is now the user's choice, not a
-   * hard rule any more: the two Renderer rows in the panel (`amllWordTracks` /
-   * `spicyLineTracks`, content.js) point either kind of track at either
-   * renderer. See rendererChoiceForContent.
+  /* The Renderer settings choose an engine separately for word-synced and
+   * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
    *
    * Two earlier attempts are gone and should not come back: (1) taking over the
    * engine's line contents to get Spicy words inside AMLL's scroll, which could
@@ -27612,8 +28274,8 @@
     if (!Array.isArray(content) || !content.length) return "spicy";
     const wordTimed = amllContentHasWordTiming(content);
     const choice = wordTimed
-      ? normalizeRendererChoice(currentSettings.wordRenderer, "spicy")
-      : normalizeRendererChoice(currentSettings.lineRenderer, "braccato");
+      ? normalizeRendererChoice(currentSettings.wordRenderer, DEFAULT_SETTINGS.wordRenderer)
+      : normalizeRendererChoice(currentSettings.lineRenderer, DEFAULT_SETTINGS.lineRenderer);
     if (choice === "amll" && !amllContentIsTimed(content)) return "spicy";
     return choice;
   }
@@ -27919,7 +28581,9 @@
   contain: layout style;
   margin: -1em;
   padding: 1em;
-  transition: opacity .3s .1s;
+  /* Swap container opacity and word masks in the same paint. The mask
+     alphas on the outer line still animate as it becomes active or retires. */
+  transition: none;
 
   & span {
     text-align: start;
@@ -27988,8 +28652,16 @@
 
 .FmKaba_lyricBgLine {
   opacity: .4;
+  /* The backing row keeps the same vertical position whether or not it is
+     singing - the space between it and the lead stays put. Its entrance is the
+     engine's native scale pop plus the active opacity, not a second translate. */
   font-size: max(calc(1em * var(--amll-lp-bg-line-scale, .7)), 10px);
-  transition: background-color .25s,
+  /* Pull the backing row up into the lead's generous line padding, which is
+     what the engine's own -80% wrapper slide did before the host took over
+     the wrapper's position. */
+  margin-top: -.55em;
+  transition: opacity .32s ease,
+		background-color .25s,
 		box-shadow .25s,
 		--bright-mask-alpha var(--mask-alpha-duration) ease-out,
 		--dark-mask-alpha var(--mask-alpha-duration) ease-out;
@@ -27999,8 +28671,13 @@
   }
 
   &.FmKaba_active {
-    opacity: .4;
-    transition: background-color .25s,
+    /* The engine's stock value is .4 here too, which leaves the backing line
+       exactly as dim while it sings. On line-synced tracks it has no per-word
+       mask, so that was the whole highlight: none. Brighten the active row
+       while keeping it quieter than the lead. */
+    opacity: .78;
+    transition: opacity .32s ease,
+			background-color .25s,
 			box-shadow .25s,
 			--bright-mask-alpha var(--mask-alpha-duration) ease-out,
 			--dark-mask-alpha var(--mask-alpha-duration) ease-out;
@@ -29074,6 +29751,24 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // mask renders fully lit with no left-to-right fill. This also covers a
       // track change after a no-lyrics result called amllHide().
       amllShow();
+      // Line-timed ALRC rows already carry the windows the renderer needs:
+      // the parser widens the lead over its backgrounds, while each background
+      // keeps its own start/end. The engine's stock optimizer would undo BOTH
+      // pieces - resetLineTimestamps rewrites a line from its first/last word
+      // (dropping the widened lead end) and syncMainAndBackgroundLines copies
+      // the lead's window onto the bg (dropping the bg's entrance). Disable
+      // both for line-timed content so the engine's own highlight, wrapper,
+      // fade and scroll handle the union exactly like a word-timed track.
+      // Word-timed tracks keep the stock optimizations.
+      try {
+        const hasWordTiming = amllContentHasWordTiming(content);
+        amllPlayer.setLyricProcessConfig({
+          optimizeOptions: {
+            syncMainAndBackgroundLines: hasWordTiming,
+            resetLineTimestamps: hasWordTiming,
+          },
+        });
+      } catch (e) {}
       amllPlayer.setLyricLines(lines, amllLastPositionMs || 0);
       // After the set: buildLyricGroups() has created a fresh line element per
       // line by now, and those are the ones that need the name hung on them.
@@ -29355,6 +30050,33 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       return p;
     } catch (err) { return null; }
   }
+  function amllEnableLine(line, time, playing) {
+    if (!line) return;
+    amllCallMaybeAsync(line.enable, line, time, playing);
+    amllCallMaybeAsync(line.resume, line);
+    // The idle stamp is computed from the gradient classes, and a line whose
+    // group just retired no longer has them. Drop the cheap-path class the
+    // moment the host re-enables the line so its masks come straight back.
+    try { line.getElement().classList.remove("ym-sl-idle"); } catch (e) {}
+  }
+  // Use the engine's own line-scale spring for the bg's entrance/exit, the
+  // same animation a focused line gets. The CSS scale transition looked like a
+  // separate custom effect; this sets the spring target the renderer already
+  // uses for every other line.
+  function amllSetBgZoom(line, active, playing) {
+    if (!line) return;
+    try {
+      let parked = 100;
+      if (!active && playing) {
+        const enableScale = amllPlayer && typeof amllPlayer.getEnableScale === "function"
+          ? amllPlayer.getEnableScale()
+          : true;
+        parked = enableScale ? 97 : 100;
+      }
+      const scale = active || !playing ? 100 : parked;
+      line.setTransform(scale, line.opacity, line.blur, 0, line.renderMode);
+    } catch (e) {}
+  }
 
   // Re-seek the active line's word animations from the media clock. The engine
   // positions them once, when the line becomes active, and after that they run
@@ -29385,12 +30107,38 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           s = ln.startTime;
           e = ln.endTime;
         } catch (err) { continue; }
-        if (t < s || t > e) continue;
-        amllCallMaybeAsync(group.mainLine.enable, group.mainLine, t, playing);
-        amllCallMaybeAsync(group.mainLine.resume, group.mainLine);
+        // A background vocal can start before, or run past, its lead. The
+        // group's window is the union of the two, and each line is only
+        // re-seeked while its OWN window contains the playhead — otherwise the
+        // bg froze at its first frame for the part of its window outside the
+        // lead, and the lead was kept lit after it had ended.
+        let bs = s;
+        let be = e;
         if (group.bgLine) {
-          amllCallMaybeAsync(group.bgLine.enable, group.bgLine);
-          amllCallMaybeAsync(group.bgLine.resume, group.bgLine);
+          try {
+            const bg = group.bgLine.getLine();
+            bs = bg.startTime;
+            be = bg.endTime;
+          } catch (err) {}
+        }
+        const inGroup = t >= Math.min(s, bs) && t <= Math.max(e, be);
+        // The group is still the engine's current highlight through the whole
+        // widened window, so its wrapper stays open natively. Only the lines
+        // inside their OWN windows are re-seeked.
+        if (!inGroup && !group.mainLine.isEnabled && !(group.bgLine && group.bgLine.isEnabled)) continue;
+        if (inGroup && t >= s && t <= e) {
+          amllEnableLine(group.mainLine, t, playing);
+        }
+        if (group.bgLine) {
+          const bgActive = inGroup && t >= bs && t <= be;
+          if (bgActive) {
+            const wasEnabled = !!group.bgLine.isEnabled;
+            amllEnableLine(group.bgLine, t, playing);
+            if (!wasEnabled) amllSetBgZoom(group.bgLine, true, playing);
+          } else if (group.bgLine.isEnabled) {
+            amllCallMaybeAsync(group.bgLine.disable, group.bgLine);
+            amllSetBgZoom(group.bgLine, false, playing);
+          }
         }
       }
       amllMarkIdleLines();
@@ -29409,20 +30157,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     let lines = null;
     try { lines = document.querySelectorAll(".amll-lyric-player .FmKaba_lyricLine"); } catch (e) { return; }
     if (!lines || !lines.length) return;
-    // Two rules, both learned the hard way:
-    //
-    //  1. A two-line margin around the playhead keeps its real masks. The mask
-    //     is what carries the wipe position, so a line that regains one while
-    //     it is only dimmed comes back showing a stale, fully-lit gradient for
-    //     a frame - a bright flash. At one line of margin that flash landed on
-    //     the second-to-last sung row, where it is still in the corner of your
-    //     eye; at two it is out of the readable area.
-    //
-    //  2. The strip is NOT sticky. Keeping it sticky made the approach rows sit
-    //     at a flat 20% while the engine was already pre-lighting them for the
-    //     takeover, so the next line went dark. Rows inside the margin have to
-    //     be handed back their masks; because the margin is two, that hand-back
-    //     happens out on the third row, away from the line being sung.
+    // Keep masks around the focused row so an approaching line has its
+    // karaoke wipe ready before the engine starts lighting it.
     let focusIndex = -1;
     for (let index = 0; index < lines.length; index++) {
       if (lines[index].classList.contains("FmKaba_gradientMask")) { focusIndex = index; break; }
@@ -29430,7 +30166,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
       let idle = false;
-      if (!line.classList.contains("FmKaba_gradientMask")) {
+      // An enabled line is being sung. Stamping it idle is what dropped its
+      // masks to 20% and made the bg row disappear while it was playing.
+      const enabled = line.classList.contains("FmKaba_active");
+      if (!enabled && !line.classList.contains("FmKaba_gradientMask")) {
         if (focusIndex >= 0 && Math.abs(index - focusIndex) <= 2) {
           idle = false;
         } else {
@@ -30641,6 +31380,29 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return (content || []).some((line) => line && line.OppositeAligned);
   }
 
+  // The engine's own line-synced path turns each word into a zero-duration part
+  // and staggers the words by this much (its
+  // --blyrics-line-synced-animation-delay default). ALRC rows are already
+  // line-level, but the engine only draws background vocals from `parts`, so a
+  // row that has one must still hand over a parts array. Give it the
+  // line-synced lead shape plus the background parts.
+  const BRACCATO_LINE_SYNC_STEP_MS = 50;
+
+  function braccatoLineSyncParts(text, startMs) {
+    const tokens = String(text || "").match(/\s+|\S+/gu) || [];
+    const parts = [];
+    let wordIndex = 0;
+    for (const token of tokens) {
+      parts.push({
+        startTimeMs: startMs + wordIndex * BRACCATO_LINE_SYNC_STEP_MS,
+        durationMs: 0,
+        words: token,
+      });
+      if (!/^\s+$/.test(token)) wordIndex++;
+    }
+    return parts;
+  }
+
   function braccatoLyrics(content) {
     const source = Array.isArray(content) ? content : [];
     const hasDuet = braccatoContentHasDuet(source);
@@ -30665,20 +31427,23 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       const leadEnd = Math.max(start, braccatoMs(lead.EndTime));
       if (start > cursor + gapMs) pushInstrumental(cursor, start);
 
-      const parts = [];
-      lead.Syllables.forEach((_, syllableIndex) => {
-        parts.push(braccatoPart(lead.Syllables, syllableIndex, false, 0));
-      });
+      const leadParts = [];
+      if (!line.LineTimed) {
+        lead.Syllables.forEach((_, syllableIndex) => {
+          leadParts.push(braccatoPart(lead.Syllables, syllableIndex, false, 0));
+        });
+      }
+      const backgroundParts = [];
       (line.Background || []).forEach((background, backgroundIndex) => {
         if (!background || !Array.isArray(background.Syllables)) return;
         background.Syllables.forEach((_, syllableIndex) => {
-          parts.push(braccatoPart(background.Syllables, syllableIndex, true, backgroundIndex));
+          backgroundParts.push(braccatoPart(background.Syllables, syllableIndex, true, backgroundIndex));
         });
       });
       // Background syllables interleave with the lead by time, not by source
       // array: Better Lyrics groups them into their own sub-line in timeline
       // order.
-      parts.sort((a, b) => a.startTimeMs - b.startTimeMs);
+      backgroundParts.sort((a, b) => a.startTimeMs - b.startTimeMs);
 
       let end = leadEnd;
       (line.Background || []).forEach((background) => {
@@ -30694,12 +31459,35 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         words: syllablesToText(lead.Syllables),
         agent: hasDuet ? (line.OppositeAligned ? "v2" : "v1") : "v1",
       };
-      // Line-timed tracks have no per-syllable windows. Handing the engine
-      // zero-length parts makes it classify them as unsynced, so leave `parts`
-      // off and let it derive line-synced word timing from the line duration.
+      // A line-synced track has no per-syllable windows. The engine's own
+      // line-synced path (a zero-duration part per word) is what makes the
+      // line light up as one unit. Use it directly when there is no background
+      // to carry; when there IS one, its parts must travel with the line, and
+      // a matching line-synced lead part set keeps the main text in place.
+      //
       // Static lyrics follow the same rule and use the passive autoscroll.
-      if (!line.LineTimed && parts.some((part) => part.durationMs > 0)) {
-        lyric.parts = parts;
+      if (line.LineTimed) {
+        lyric.lineSynced = true;
+        if (backgroundParts.length) {
+          // Background parts also have to be zero-duration. A positive duration
+          // makes the engine take its word-by-word path for the background
+          // line; zero keeps the same line-synced word classes the lead uses,
+          // so the whole backing phrase lights as one unit.
+          const lineSyncedBackgrounds = backgroundParts.map((part) => ({
+            ...part,
+            durationMs: 0,
+          }));
+          // Background parts first: each zero-duration lead part then runs to
+          // the NEXT part, and the last lead word must run to the line end,
+          // not stop at the first background start.
+          lyric.parts = lineSyncedBackgrounds.concat(
+            braccatoLineSyncParts(syllablesToText(lead.Syllables), start)
+          );
+        }
+      } else {
+        const parts = leadParts.concat(backgroundParts);
+        parts.sort((a, b) => a.startTimeMs - b.startTimeMs);
+        if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
       out.push(lyric);
@@ -31428,6 +32216,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // Line-timed tracks must go through Spicy's LINE renderer. Feeding a whole
     // line through the syllable renderer turns it into one giant "word": it
     // cannot wrap, and Spicy letter-animates it (the wavy, clipped line bug).
+    //
+    // The line payload carries background rows on the SAME entry. The line
+    // renderer has no syllable body to hide them in, so the iframe builds a
+    // sibling .line.bg-line for each one (see appendLineBackgrounds in its
+    // entry.ts). Without this every ALRC background row is simply dropped.
     if (!amllContentHasWordTiming(content)) {
       const lines = [];
       for (let index = 0; index < content.length; index++) {
@@ -31436,12 +32229,49 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         const syllables = lead && Array.isArray(lead.Syllables) ? lead.Syllables : [];
         const text = spicyLiveSpicySyllables(syllables).map((word) => word.Text).join("");
         if (!text.trim()) continue;
+        // The parser widens the lead over its backing vocals so the LINE group
+        // stays active for the whole answer. Spicy draws each row independently,
+        // so the lead must keep its own window: otherwise its line fill runs on
+        // to the end of a background phrase that starts after the vocal ended.
+        // Use the lead syllable window; it is always the row's real end.
+        let leadStart = Number(lead && lead.StartTime) || 0;
+        let leadEnd = Number(lead && lead.EndTime) || 0;
+        if (syllables.length) {
+          const starts = syllables
+            .map((syllable) => Number(syllable && syllable.StartTime))
+            .filter((value) => Number.isFinite(value));
+          const ends = syllables
+            .map((syllable) => Number(syllable && syllable.EndTime))
+            .filter((value) => Number.isFinite(value));
+          if (starts.length) leadStart = Math.min(...starts);
+          if (ends.length) leadEnd = Math.max(...ends);
+        }
+        const backgrounds = (line && Array.isArray(line.Background) ? line.Background : [])
+          .map((background, bgIndex) => {
+            const bgSyllables = background && Array.isArray(background.Syllables)
+              ? background.Syllables
+              : [];
+            const bgText = spicyLiveSpicySyllables(bgSyllables)
+              .map((word) => word.Text)
+              .join("");
+            if (!bgText.trim()) return null;
+            return {
+              Text: bgText,
+              StartTime: Number(background && background.StartTime) || 0,
+              EndTime: Number(background && background.EndTime) || 0,
+              __ymBgIndex: bgIndex,
+            };
+          })
+          .filter(Boolean);
         lines.push({
           Text: text,
-          StartTime: Number(lead && lead.StartTime) || 0,
-          EndTime: Number(lead && lead.EndTime) || 0,
+          StartTime: leadStart,
+          EndTime: leadEnd,
           OppositeAligned: !!(line && line.OppositeAligned),
           __ymIndex: index,
+          // NOT `Background`: Spicy's line cleaner treats any line with a
+          // Background property as a syllable-shaped entry and drops it.
+          __ymBackground: backgrounds,
         });
       }
       return {

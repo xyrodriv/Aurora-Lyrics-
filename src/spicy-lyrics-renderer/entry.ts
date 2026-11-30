@@ -221,6 +221,9 @@ function activeLines() {
 function lineIndexAt(ms: number): number {
 	const lines = activeLines();
 	for (let i = 0; i < lines.length; i++) {
+		// Background rows share their lead's scroll slot; they must never become
+		// the active line that drives scrolling or the depth blur.
+		if (lines[i].BGLine) continue;
 		if (ms >= lines[i].StartTime && ms < lines[i].EndTime) return i;
 	}
 	return -1;
@@ -555,10 +558,20 @@ function tagTranslationKeys(lyrics: any) {
 		if (line && line.HTMLElement) line.HTMLElement.dataset.ymTransKey = key;
 	};
 	if (lyrics.Type === "Line") {
-		const entries = lines.filter((line) => line && line.HTMLElement && !line.DotLine);
+		const entries = lines.filter((line) => line && line.HTMLElement && !line.DotLine && !line.BGLine);
 		content.forEach((line: any, index: number) => {
-			const entry = entries[index];
-			if (entry) setKey(entry, `${line.__ymIndex != null ? line.__ymIndex : index}:-1`);
+			const wanted = line.__ymIndex != null ? line.__ymIndex : index;
+			const entry = entries.find((candidate) => candidate.__ymContentIndex === wanted) || entries[index];
+			if (entry) setKey(entry, `${wanted}:-1`);
+			(line && Array.isArray(line.__ymBackground) ? line.__ymBackground : []).forEach((bg: any, bgIndex: number) => {
+				const bgWanted = bg.__ymBgIndex != null ? bg.__ymBgIndex : bgIndex;
+				const bgEntry = lines.find((candidate) =>
+					candidate && candidate.BGLine &&
+					candidate.__ymContentIndex === wanted &&
+					candidate.__ymBgIndex === bgWanted
+				);
+				if (bgEntry) setKey(bgEntry, `${wanted}:${bgWanted}`);
+			});
 		});
 		return;
 	}
@@ -624,14 +637,99 @@ function applyTranslations(translations: any) {
 	if (scroller) smoothMax = smoothMaxScroll();
 }
 
+// Line-synced payloads have no syllable body to hang a background row in, so
+// the upstream line applier cannot draw one. Build a sibling .line.bg-line per
+// (bg) row, attach it to the lead line's model entry, and keep both arrays in
+// timeline order. Backgrounds use their own windows; the lead already covers
+// them, so the row is active while it sings without becoming the scroll/active
+// line itself (lineIndexAt skips BGLine).
+function appendLineBackgrounds(lyrics: any) {
+	if (!lyrics || lyrics.Type !== "Line" || !Array.isArray(lyrics.Content)) return;
+	const lines = LyricsObject.Types.Line.Lines as any[];
+	if (!Array.isArray(lines) || !lines.length) return;
+	const leadObjects = lines.filter((line) => line && !line.DotLine && !line.BGLine);
+	const extrasByLead = new Map<any, any[]>();
+	const domByLead = new Map<any, HTMLElement[]>();
+
+	const toMs = (value: any): number => Math.round((Number(value) || 0) * 1000);
+
+	lyrics.Content.forEach((contentLine: any, index: number) => {
+		const lead = leadObjects[index];
+		if (!lead) return;
+		lead.__ymContentIndex = index;
+		const backgrounds = Array.isArray(contentLine && contentLine.__ymBackground)
+			? contentLine.__ymBackground
+			: [];
+		const extras: any[] = [];
+		const doms: HTMLElement[] = [];
+		backgrounds.forEach((bg: any, bgIndex: number) => {
+			if (!bg) return;
+			const text = bg.Text != null ? String(bg.Text).trim() : "";
+			if (!text) return;
+			const element = document.createElement("div");
+			element.className = "line bg-line";
+			element.textContent = text;
+			if (contentLine.OppositeAligned) element.classList.add("OppositeAligned");
+			const start = toMs(bg.StartTime);
+			const end = Math.max(start, toMs(bg.EndTime));
+			extras.push({
+				HTMLElement: element,
+				StartTime: start,
+				EndTime: end,
+				TotalTime: end - start,
+				BGLine: true,
+				__ymContentIndex: index,
+				__ymBgIndex: bgIndex,
+			});
+			doms.push(element);
+		});
+		if (extras.length) {
+			extrasByLead.set(lead, extras);
+			domByLead.set(lead, doms);
+		}
+	});
+	if (!extrasByLead.size) return;
+
+	// DOM: each background row sits immediately after the lead it belongs to.
+	extrasByLead.forEach((extras, lead) => {
+		let anchor = lead && lead.HTMLElement;
+		const doms = domByLead.get(lead) || [];
+		for (const element of doms) {
+			if (!anchor || !anchor.parentNode) break;
+			anchor.insertAdjacentElement("afterend", element);
+			anchor = element;
+		}
+	});
+
+	// Model: same order, so the line-state pass and depth blur see each row next
+	// to its lead instead of after the whole song.
+	const rebuilt: any[] = [];
+	for (const line of lines) {
+		rebuilt.push(line);
+		const extras = extrasByLead.get(line);
+		if (!extras) continue;
+		const leadIndex = rebuilt.length - 1;
+		for (const extra of extras) {
+			extra.LeadIndex = leadIndex;
+			rebuilt.push(extra);
+		}
+	}
+	lines.length = 0;
+	for (const line of rebuilt) lines.push(line);
+}
+
 const loadIncomingLyrics = (lyrics: any, credits: any, translations: any) => {
 	if (lyricsLoaded) return;
 	if (!lyrics || !Array.isArray(lyrics.Content) || !lyrics.Content.length) return;
 	try {
 		lyricsType = lyrics.Type === "Line" ? "Line" : "Syllable";
 		$currentLyricsType.set(lyricsType);
-		if (lyricsType === "Line") ApplyLineLyrics(lyrics, false);
-		else ApplySyllableLyrics(lyrics, false);
+		if (lyricsType === "Line") {
+			ApplyLineLyrics(lyrics, false);
+			appendLineBackgrounds(lyrics);
+		} else {
+			ApplySyllableLyrics(lyrics, false);
+		}
 		const lineCount = activeLines().length;
 		if (!lineCount) throw new Error("Renderer produced no lines");
 		lyricsLoaded = true;

@@ -632,3 +632,205 @@
     }));
   }
 
+  /* ===================== ALRC lyrics files ====================================
+     ALRC v1 is the line-synced Aurora Lyrics File shared with the TTML editor.
+     The reference codec is:
+       aurora ttml editor/fork/src/modules/project/logic/alf-format.ts
+     Keep the rules in step with it: the [1] header, metadata only before the
+     first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an optional explicit end,
+     (bg) / (duet) flags, and the same end-inference order.
+
+     Everything below is pure: no DOM, no bundle state. That keeps the codec
+     testable on its own and stops a parser detail from depending on the panel. */
+  const ALF_VERSION_LINE = "[1]";
+  const ALF_TIME_TOKEN = String.raw`\[(\d+):([0-5]\d)\.(\d{2,3})\]`;
+  const ALF_START_RE = new RegExp("^" + ALF_TIME_TOKEN);
+  const ALF_END_RE = new RegExp(ALF_TIME_TOKEN + "$");
+  const ALF_METADATA_RE = /^\[(title|artist|songwriters):(.*)\]$/;
+  // The editor's agreed fallback when the track length is unknown and no later
+  // line can close this one.
+  const ALF_UNKNOWN_TAIL_MS = 10000;
+
+  function alfFail(message) {
+    const error = new Error(message);
+    error.alf = true;
+    return error;
+  }
+
+  function alfReadTime(match, lineNumber) {
+    // `.cc` is centiseconds, `.mmm` milliseconds: padEnd turns 1.05 into 1050.
+    const time = Number(match[1]) * 60000 +
+      Number(match[2]) * 1000 +
+      Number(match[3].padEnd(3, "0"));
+    if (!Number.isSafeInteger(time)) {
+      throw alfFail(`ALRC line ${lineNumber} has an invalid timestamp.`);
+    }
+    return time;
+  }
+
+  function alfReadRow(row, lineNumber) {
+    // (bg) and (duet) may repeat and come in either order, but only as a prefix.
+    const flags = /^(?:\((?:bg|duet)\))*/.exec(row)[0];
+    const content = row.slice(flags.length);
+    const start = ALF_START_RE.exec(content);
+    if (!start) {
+      throw alfFail(`ALRC line ${lineNumber} needs a start timestamp like [00:04.000].`);
+    }
+    const startMs = alfReadTime(start, lineNumber);
+    const body = content.slice(start[0].length);
+    const candidateEnd = ALF_END_RE.exec(body);
+    // An ODD number of backslashes before a trailing timestamp escapes it, so
+    // the row is text that happens to end in something that looks like a time.
+    const precedingSlashes = candidateEnd
+      ? (/\\*$/.exec(body.slice(0, candidateEnd.index)) || [""])[0].length
+      : 0;
+    const end = precedingSlashes % 2 === 0 ? candidateEnd : null;
+    const endMs = end ? alfReadTime(end, lineNumber) : undefined;
+    const text = (end ? body.slice(0, end.index) : body)
+      .trim()
+      .replace(/\\([\\[])/g, "$1");
+    if (!text) throw alfFail(`ALRC line ${lineNumber} has no lyric text.`);
+    if (endMs !== undefined && endMs <= startMs) {
+      throw alfFail(`ALRC line ${lineNumber} must end after it starts.`);
+    }
+    return {
+      text,
+      startMs,
+      endMs,
+      background: flags.includes("(bg)"),
+      duet: flags.includes("(duet)"),
+    };
+  }
+
+  function parseALF(source) {
+    const rows = String(source == null ? "" : source)
+      .replace(/^\uFEFF/, "")
+      .trimStart()
+      .split(/\r\n|\n|\r/);
+    if ((rows[0] || "").trim() !== ALF_VERSION_LINE) {
+      throw alfFail("ALRC v1 files must start with [1].");
+    }
+    const alfDoc = { titles: [], artists: [], songwriters: [], lines: [] };
+    for (let index = 1; index < rows.length; index++) {
+      const row = rows[index].trim();
+      if (!row) continue;
+      // Metadata is only metadata BEFORE the first lyric row. Afterwards a
+      // [tag:value] row is a lyric row and fails the timestamp check, which is
+      // the reference codec's behaviour too.
+      const tag = alfDoc.lines.length === 0 ? ALF_METADATA_RE.exec(row) : null;
+      if (!tag) {
+        alfDoc.lines.push(alfReadRow(row, index + 1));
+        continue;
+      }
+      const value = tag[2].trim();
+      if (!value) continue;
+      if (tag[1] === "songwriters") {
+        const writers = value.match(/(?:\\[\\,]|[^,])+/g) || [];
+        for (const writer of writers) {
+          const name = writer.trim().replace(/\\([\\,])/g, "$1");
+          if (name) alfDoc.songwriters.push(name);
+        }
+      } else if (tag[1] === "title") {
+        alfDoc.titles.push(value);
+      } else {
+        alfDoc.artists.push(value);
+      }
+    }
+    if (!alfDoc.lines.length) throw alfFail("This ALRC file has no lyric lines.");
+    return alfDoc;
+  }
+
+  // End inference, in the reference order, returning GROUPS so a (bg) row stays
+  // attached to the foreground row it belongs to instead of becoming a line of
+  // its own: group[0] is the lead and the rest are its backing vocals.
+  //
+  // Explicit ends are what make overlaps possible, so they are never rewritten.
+  // Otherwise: a backing vocal borrows its lead's resolved end when that lands
+  // after it starts, then the next later foreground start, then the track end,
+  // then the 10s tail. A foreground line starts at step two.
+  function resolveALFLines(lines, durationMs) {
+    const list = Array.isArray(lines) ? lines : [];
+    const foregroundStarts = Array.from(new Set(
+      list.filter((line) => !line.background).map((line) => line.startMs)
+    )).sort((a, b) => a - b);
+    const groups = [];
+    // [lead lane, duet lane]; only foreground rows become parents.
+    const previousForeground = [];
+    const trackEnd = Math.round(Number(durationMs) || 0);
+    for (const line of list) {
+      const lane = line.duet ? 1 : 0;
+      const parent = line.background ? previousForeground[lane] : null;
+      const parentEnd = parent ? parent[0].endMs : undefined;
+      let endMs = line.endMs;
+      if (endMs === undefined) {
+        if (parentEnd !== undefined && parentEnd > line.startMs) {
+          endMs = parentEnd;
+        } else {
+          const nextStart = foregroundStarts.find((time) => time > line.startMs);
+          if (nextStart !== undefined) endMs = nextStart;
+          else if (Number.isSafeInteger(trackEnd) && trackEnd > line.startMs) endMs = trackEnd;
+          else endMs = line.startMs + ALF_UNKNOWN_TAIL_MS;
+        }
+      }
+      const resolved = Object.assign({}, line, { endMs });
+      if (parent) {
+        parent.push(resolved);
+        continue;
+      }
+      const group = [resolved];
+      groups.push(group);
+      if (!line.background) previousForeground[lane] = group;
+    }
+    return groups;
+  }
+
+  function alfWriteTime(timeMs) {
+    const minutes = String(Math.floor(timeMs / 60000)).padStart(2, "0");
+    const seconds = String(Math.floor(timeMs / 1000) % 60).padStart(2, "0");
+    const fraction = String(timeMs % 1000).padStart(3, "0");
+    return `[${minutes}:${seconds}.${fraction}]`;
+  }
+
+  function alfOneLine(text) {
+    return String(text == null ? "" : text).replace(/[\r\n]+/g, " ").trim();
+  }
+
+  function stringifyALF(alfDoc) {
+    const doc = alfDoc || {};
+    const lines = Array.isArray(doc.lines) ? doc.lines : [];
+    if (!lines.length) throw alfFail("Add lyric lines before exporting ALRC.");
+    const header = [ALF_VERSION_LINE];
+    const tags = [
+      ["title", doc.titles || []],
+      ["artist", doc.artists || []],
+      ["songwriters", [(doc.songwriters || [])
+        .map((name) => alfOneLine(name).replace(/[\\,]/g, "\\$&"))
+        .filter(Boolean)
+        .join(", ")]],
+    ];
+    for (const [tag, values] of tags) {
+      for (const value of values.map(alfOneLine).filter(Boolean)) {
+        header.push(`[${tag}:${value}]`);
+      }
+    }
+    const rows = lines.map((line, index) => {
+      const start = Math.round(line.startMs);
+      const end = line.endMs === undefined ? undefined : Math.round(line.endMs);
+      if (
+        !Number.isSafeInteger(start) ||
+        start < 0 ||
+        (end !== undefined && (!Number.isSafeInteger(end) || end <= start))
+      ) {
+        throw alfFail(
+          `Set valid start and end times on lyric line ${index + 1} before exporting ALRC.`
+        );
+      }
+      const flags = (line.background ? "(bg)" : "") + (line.duet ? "(duet)" : "");
+      // A backslash of its own must be doubled, and a trailing timestamp-shaped
+      // tail must be escaped so the reader does not take it for an end.
+      const text = alfOneLine(line.text).replace(/\\/g, "\\\\").replace(ALF_END_RE, "\\$&");
+      if (!text) throw alfFail("ALRC lyric lines must contain text.");
+      return flags + alfWriteTime(start) + text + (end === undefined ? "" : alfWriteTime(end));
+    });
+    return [header.join("\n"), "", rows.join("\n"), ""].join("\n");
+  }

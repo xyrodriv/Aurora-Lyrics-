@@ -259,25 +259,21 @@
   //   - a thrown request means LRCLIB itself did not answer (it rate-limits
   //     bursty clients, so a busy spell is the usual cause)
   function showSearchEmptyState(panel) {
+    const spent = panel._emptyTries >= SEARCH_EMPTY_LIMIT;
     panel._status.replaceChildren(
-      h("span", {
-        text: "There are no lyrics for this track on LRCLIB yet — they may be added later. " +
-          "Want to contribute them yourself? Join our Discord: ",
+      h("div", {
+        text: spent
+          ? "No matches on LRCLIB. Search is paused for this track."
+          : "No matches on LRCLIB. Try a different title or artist.",
       }),
       h("a", {
         class: "ym-sl-search-link",
         href: LRCLIB_DISCORD_INVITE,
         target: "_blank",
         rel: "noopener noreferrer",
-        text: "discord.gg/stz5vZqczC",
+        text: "Join the Discord to contribute lyrics",
       })
     );
-    if (panel._emptyTries >= SEARCH_EMPTY_LIMIT) {
-      panel._status.appendChild(h("div", {
-        class: "ym-sl-search-empty-note",
-        text: "Search is off for this track for now — try again in a little while.",
-      }));
-    }
   }
 
   function ensureSearchPanel() {
@@ -285,49 +281,46 @@
     const panel = h("div", {
       class: "ym-sl-search hidden",
       role: "dialog",
-      "aria-label": "Search lyrics",
+      "aria-labelledby": "ym-sl-search-title",
     });
-    const head = h("div", { class: "ym-sl-search-head" });
-    const title = h("span", { class: "ym-sl-search-title", text: "Search lyrics" });
+    const title = h("div", { class: "ym-sl-search-title", id: "ym-sl-search-title", text: "Search lyrics" });
     const closeBtn = h("button", {
       class: "ym-sl-search-close",
       type: "button",
       "aria-label": "Close search",
-      text: "✕",
+      text: "×",
     });
-    head.append(title, closeBtn);
+    const head = h("div", { class: "ym-sl-search-head" }, title, closeBtn);
 
-    const form = h("form", { class: "ym-sl-search-form" });
     const input = h("input", {
       class: "ym-sl-search-input",
       type: "search",
-      placeholder: "Song title — artist",
+      placeholder: "Song title or artist",
       "aria-label": "Lyric search query",
       autocomplete: "off",
     });
-    const submit = h("button", { class: "ym-sl-import", type: "submit", text: "Search" });
-    form.append(input, submit);
+    const submit = h("button", { class: "ym-sl-search-submit", type: "submit", text: "Search" });
+    const form = h("form", { class: "ym-sl-search-form" },
+      h("span", { class: "ym-sl-search-icon", "aria-hidden": "true" }), input, submit);
 
-    const rememberRow = h("label", { class: "ym-sl-search-remember" });
-    const remember = h("input", { type: "checkbox", class: "ym-sl-search-remember-box" });
-    // ON by default. A manual pick exists precisely because the automatic
-    // resolver could not find this track, so without remembering it the next
-    // play (or a page reload) goes back to "No lyrics found" and the pick is
-    // lost — the exact report. Untick it for a one-off answer.
-    remember.checked = true;
-    rememberRow.append(remember, h("span", { text: "Remember for this track" }));
-
-    const status = h("div", { class: "ym-sl-search-status", role: "status" });
-    const results = h("div", {
+    const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
+    const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
+    const summary = h("div", { class: "ym-sl-search-summary" }, status, trackDuration);
+    const results = h("ul", {
       class: "ym-sl-search-results",
-      role: "listbox",
+      role: "list",
       "aria-label": "Search results",
     });
-
     const foot = h("div", { class: "ym-sl-search-foot", role: "note" });
 
-    panel.append(head, form, rememberRow, status, results, foot);
+    const remember = h("input", { type: "checkbox", class: "ym-sl-search-remember-box" });
+    remember.checked = true;
+    const rememberRow = h("label", { class: "ym-sl-search-remember" },
+      h("span", { text: "Remember for this track" }), remember);
+
+    panel.append(head, form, summary, foot, results, rememberRow);
     panel._input = input;
+    panel._trackDuration = trackDuration;
     panel._remember = remember;
     panel._status = status;
     panel._results = results;
@@ -335,14 +328,13 @@
     panel._submit = submit;
     panel._emptyTries = 0;
 
-    // Click anywhere outside the sheet (or its Search trigger) to dismiss it.
     document.addEventListener("pointerdown", (event) => {
-      if (panel.classList.contains("hidden") || panel.classList.contains("closing")) return;
       if (panel.contains(event.target)) return;
-      if (event.target.closest && event.target.closest(".ym-sl-empty-search")) return;
-      closeSearchPanelAnimated();
+      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-search-cta")) return;
+      closeSearchPanelAnimated(false);
     }, true);
 
+    panel.addEventListener("keydown", handleSearchEscape);
     closeBtn.addEventListener("click", () => toggleSearchPanel(false));
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -354,24 +346,64 @@
     return panel;
   }
 
-  function closeSearchPanelAnimated() {
+  function handleSearchEscape(event) {
+    if (event.key !== "Escape" || !searchPanelEl?.contains(event.target) || !closeSearchPanelAnimated()) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  function animateSearchPanel(panel, opening) {
+    const previous = panel._motion;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      panel._motion = null;
+      previous?.cancel();
+      return null;
+    }
+    const full = "inset(0% 0% 0% 0% round 18px)";
+    const folded = panel.classList.contains("ym-sl-search-bottom")
+      ? "inset(100% 0% 0% 0% round 18px)"
+      : "inset(0% 0% 100% 0% round 18px)";
+    // Reuse the visible edge if the listener reverses direction mid-animation.
+    const from = previous ? getComputedStyle(panel).clipPath : opening ? folded : full;
+    previous?.cancel();
+    const animation = panel.animate({ clipPath: [from, opening ? full : folded] }, {
+      duration: opening ? 260 : 215,
+      easing: opening ? "cubic-bezier(.23,.72,.27,1)" : "cubic-bezier(.4,0,.3,1)",
+      fill: "both",
+    });
+    panel._motion = animation;
+    return animation;
+  }
+
+  function closeSearchPanelAnimated(restoreFocus = true) {
     const panel = searchPanelEl;
-    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("closing")) return;
+    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("ym-sl-search-closing")) return false;
     if (searchAbortController) {
       searchAbortController.abort();
       searchAbortController = null;
+      panel._status.textContent = "Search canceled.";
     }
-    panel.classList.add("closing");
-    let done = false;
+    const focusWasInside = panel.contains(document.activeElement);
+    const trigger = panel._trigger;
+    panel.classList.add("ym-sl-search-closing");
+    panel.inert = true;
+    const animation = animateSearchPanel(panel, false);
     const finish = () => {
-      if (done) return;
-      done = true;
-      panel.classList.remove("closing");
+      if (panel._motion !== animation || !panel.classList.contains("ym-sl-search-closing")) return;
       panel.classList.add("hidden");
+      panel.classList.remove("ym-sl-search-closing");
+      panel._motion = null;
+      animation?.cancel();
       syncFsSearchCta(false);
+      const focus = document.activeElement;
+      if (restoreFocus && focusWasInside && trigger?.isConnected && (focus === document.body || panel.contains(focus))) {
+        trigger.focus({ preventScroll: true });
+      }
     };
-    panel.addEventListener("animationend", finish, { once: true });
-    window.setTimeout(finish, 280);
+    if (animation) animation.finished.then(finish, finish);
+    else finish();
+    return true;
   }
 
   // Fullscreen only: the Search CTA must yield to the sheet it opened, then come
@@ -389,30 +421,55 @@
     if (!cta) return;
     cta.style.opacity = open ? "0" : "";
     cta.style.pointerEvents = open ? "none" : "";
+    cta.inert = open;
+  }
+
+  function formatSearchDuration(ms) {
+    const duration = Number(ms);
+    return Number.isFinite(duration) && duration > 0 ? formatClock(duration) : "";
+  }
+
+  function syncSearchTrackDuration(panel, track) {
+    const duration = formatSearchDuration(track?.durationMs);
+    const label = duration ? "Playing " + duration : "";
+    if (panel._trackDuration.textContent !== label) panel._trackDuration.textContent = label;
   }
 
   function toggleSearchPanel(force) {
     const panel = ensureSearchPanel();
-    const show = force == null ? panel.classList.contains("hidden") : !!force;
-    if (show) {
+    const reopening = panel.classList.contains("ym-sl-search-closing");
+    const show = force ?? (panel.classList.contains("hidden") || reopening);
+    if (!show) {
+      closeSearchPanelAnimated();
+      return;
+    }
+    if (!reopening) {
       const track = getCurrentTrack();
+      syncSearchTrackDuration(panel, track);
       panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
       panel._results.replaceChildren();
-      panel._status.textContent = "";
-      // A fresh visit gets its three tries back, so a spent button is never a
-      // dead end for the rest of the session.
+      panel._status.textContent = "LRCLIB";
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
       panel._foot.textContent = lastLyricsError
-        ? "ERR: rate limited — try again in a couple of minutes."
+        ? "The lyrics provider is rate-limiting requests. Try again in a couple of minutes."
         : "";
-      panel.classList.remove("hidden", "closing");
-      syncFsSearchCta(true);
-      panel._input.focus();
-      panel._input.select();
-    } else {
-      closeSearchPanelAnimated();
+      panel._trigger = document.activeElement;
+      panel.classList.toggle("ym-sl-search-bottom", !!panel.closest(".ym-sl-fs-overlay.ym-sl-fs-no-lyrics"));
     }
+    panel.classList.remove("hidden", "ym-sl-search-closing");
+    panel.inert = false;
+    const animation = animateSearchPanel(panel, true);
+    if (animation) {
+      animation.finished.then(() => {
+        if (panel._motion !== animation) return;
+        panel._motion = null;
+        animation.cancel();
+      }, () => {});
+    }
+    syncFsSearchCta(true);
+    panel._input.focus({ preventScroll: true });
+    if (!reopening) panel._input.select();
   }
 
   async function runLyricSearch() {
@@ -447,15 +504,16 @@
       // A hit clears the strike count, so a later miss on another query starts fresh.
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
-      panel._status.textContent = `${list.length} result${list.length === 1 ? "" : "s"} — pick one to load.`;
-      list.slice(0, 25).forEach((item) => {
-        panel._results.appendChild(makeSearchResultRow(item, panel, panel._status));
-      });
+      const matches = list.slice(0, 25);
+      panel._status.textContent = matches.length === list.length
+        ? `${matches.length} ${matches.length === 1 ? "match" : "matches"}`
+        : `Showing ${matches.length} of ${list.length} matches`;
+      panel._results.replaceChildren(...matches.map(item => makeSearchResultRow(item, panel, panel._status)));
+      panel._results.scrollTop = 0;
     } catch (error) {
-      if (error && error.name === "AbortError") return;
-      if (requestId !== searchRequestSeq) return;
+      if (controller.signal.aborted || error?.name === "AbortError" || requestId !== searchRequestSeq) return;
       searchAbortController = null;
-      panel._status.textContent = "LRCLIB is currently busy — please try a few more times.";
+      panel._status.textContent = "Couldn’t reach LRCLIB. Try again in a moment.";
       alWarn("manual lyric search failed:", error);
     }
   }
@@ -463,33 +521,29 @@
   // `panel`, not a captured `remember` boolean: the tick can be changed after
   // the rows render, so the state that counts is the one at click time.
   function makeSearchResultRow(item, panel, status) {
-    const row = h("button", { class: "ym-sl-search-result", type: "button", role: "option" });
+    const row = h("button", { class: "ym-sl-search-result", type: "button" });
     const name = h("span", { class: "ym-sl-search-name", text: item.trackName || "Unknown track" });
-    // A timed LRCLIB row may carry only a Lyricsfile. Plain-only records also
-    // carry one now, so parse it rather than treating any lyricsfile as synced.
+    const meta = h("span", {
+      class: "ym-sl-search-meta",
+      text: [item.artistName, item.albumName].filter(Boolean).join(" · "),
+    });
+    // Plain-only Lyricsfile records exist, so only timed lines count as synced.
     const hasLyricsfileLines = lyricsfileHasTimedLines(item);
     const hasSync = !!item.syncedLyrics || hasLyricsfileLines;
     const hasWordSync = item.hasWordSync === true && hasLyricsfileLines;
     const hasPlain = !!item.plainLyrics;
-    const metaBits = [item.artistName, item.albumName].filter(Boolean);
-    if (hasWordSync) metaBits.push("word-synced");
-    else if (!hasSync && hasPlain) metaBits.push("unsynced");
-    const meta = h("span", { class: "ym-sl-search-meta", text: metaBits.join(" · ") });
-    row.append(name, meta);
-    if (hasSync || hasPlain) {
-      // Both synced and plain matches are now loadable. Plain ones render as a
-      // static, already-filled set with no karaoke sweep.
-      if (!hasSync) {
-        row.classList.add("no-sync-available");
-        row.title = "Load unsynced lyrics (no timestamps)";
-      }
+    const kind = hasWordSync ? "Word synced" : hasSync ? "Line synced" : hasPlain ? "Plain text" : "Unavailable";
+
+    const timing = h("span", { class: "ym-sl-search-timing" });
+    const duration = formatSearchDuration(Number(item.duration) * 1000);
+    if (duration) timing.append(h("span", { class: "ym-sl-search-duration", text: duration }));
+    timing.append(h("span", { class: "ym-sl-search-kind", text: kind }));
+    row.append(h("span", { class: "ym-sl-search-info" }, name, meta), timing);
+    row.disabled = !hasSync && !hasPlain;
+    if (!row.disabled) {
       row.addEventListener("click", () => applySearchResult(item, panel._remember.checked, status));
-    } else {
-      row.classList.add("no-sync");
-      row.disabled = true;
-      row.title = "No lyrics for this match";
     }
-    return row;
+    return h("li", {}, row);
   }
 
   function applySearchResult(item, remember, status) {
@@ -510,7 +564,7 @@
     // permanent upload, so the File tab must stop offering to delete that file.
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
-    currentLyricsFromSavedTTML = false;
+    currentLyricsFromSavedFile = false;
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -530,6 +584,9 @@
 
   async function syncTrackLyrics(force) {
     const track = getCurrentTrack();
+    if (searchPanelEl?.isConnected && !searchPanelEl.classList.contains("hidden")) {
+      syncSearchTrackDuration(searchPanelEl, track);
+    }
     const key = getTrackKey(track);
     if (!key) return;
     if (editorPreviewDraft) {
@@ -580,7 +637,7 @@
 
     // A *temporary* manual upload should fall back to the API-synced lyrics when
     // the same track is replayed. A *permanent* upload must survive the restart,
-    // so we leave currentTrackKey alone and let the existing TTML DOM persist.
+    // so we leave currentTrackKey alone and keep the existing lyrics on screen.
     if (restartedTemporaryTrack && !manualLyricsIsPermanent) {
       manualLyricsTrackKey = "";
       currentTrackKey = "";
@@ -621,26 +678,24 @@
     // lines on screen for the whole lookup.
     amllShowSkeleton();
 
-    let savedTTML = null;
+    let savedFile = null;
     try {
-      savedTTML = await getPermanentTTML(key);
+      savedFile = await getSavedLyricsFile(key);
     } catch (error) {
-      alWarn("Could not read permanent TTML:", error);
+      alWarn("Could not read the saved lyrics file:", error);
     }
     if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
 
-    if (!force && savedTTML) {
-      if (loadTTML(savedTTML, "external")) {
-        // This IS the permanently saved file, so the File tab may offer to delete
-        // it (and nothing else claims it once the TRACK changes).
-        currentLyricsFromSavedTTML = true;
+    if (!force && savedFile) {
+      if (loadLyricsFile(savedFile, durationMs, "external")) {
+        currentLyricsFromSavedFile = true;
         refreshFileTabState();
         return;
       }
       try {
-        await removePermanentTTML(key);
+        await removeSavedLyricsFile(key);
       } catch (error) {
-        alWarn("Could not remove invalid permanent TTML:", error);
+        alWarn("Could not remove the invalid lyrics file:", error);
       }
       if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
     }

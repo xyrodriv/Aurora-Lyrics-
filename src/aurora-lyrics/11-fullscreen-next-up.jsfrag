@@ -259,10 +259,9 @@
     return !!(
       fsOverlay && fsTitleEl && fsPlayerControls &&
       fsOverlay.classList.contains("ym-sl-fs-stage") &&
-      !fsOverlay.classList.contains("ym-sl-fs-has-video") &&
       !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
       !fsOverlay.classList.contains("ym-sl-fs-mode-hits") &&
-      fsTitleEl.parentElement === fsPlayerControls
+      fsPlayerControls.contains(fsTitleEl)
     );
   }
 
@@ -273,7 +272,7 @@
   }
 
   function animateFsTitleCorner(from) {
-    if (!fsTitleEl) return;
+    if (!fsTitleEl || !fsMotionOK()) return;
     const to = fsTitleEl.getBoundingClientRect();
     if (!from || !from.width || !from.height || !to.width || !to.height) return;
     const dx = from.left - to.left;
@@ -314,7 +313,9 @@
     const from = fsTitleEl.getBoundingClientRect();
     stopFsTitleCornerAnim();
     fsTitleEl.classList.remove("ym-sl-fs-title-corner");
-    fsPlayerControls.insertBefore(fsTitleEl, fsPlayerControls.firstChild);
+    const videoMeta = hasFsVideo() && fsPlayerControls.querySelector(".ym-sl-fs-video-meta");
+    const dock = videoMeta || fsPlayerControls;
+    dock.insertBefore(fsTitleEl, dock.firstChild);
     animateFsTitleCorner(from);
     updateFsTitleMarquee();
   }
@@ -572,6 +573,7 @@
     const videoSide = side && hasVideo;
     const column = chip.parentElement;
     if (!column) return;
+    let titleDock = side ? column : fsOverlay;
 
     // Music videos get a real metadata row: track/artist on the left, the two
     // rating buttons on the right. It lives INSIDE the same column as the seek
@@ -602,9 +604,7 @@
           fsArtLikeButton.parentElement !== actions) {
         actions.appendChild(fsArtLikeButton);
       }
-      if (fsTitleEl && fsTitleEl.parentElement !== meta) {
-        meta.insertBefore(fsTitleEl, meta.firstChild);
-      }
+      titleDock = meta;
       if (meta.parentElement !== column || column.firstElementChild !== meta) {
         column.insertBefore(meta, column.firstElementChild);
       }
@@ -614,14 +614,23 @@
         btn.style.left = "";
         btn.style.top = "";
       }
-    } else if (side) {
-      // Cover art keeps the title as the first child of the column.
-      if (fsTitleEl && fsTitleEl.parentElement !== column) {
-        column.insertBefore(fsTitleEl, column.firstChild);
+    }
+
+    if (fsTitleEl) {
+      const titleInCorner = fsTitleEl.classList.contains("ym-sl-fs-title-corner");
+      // A song can switch between cover art and video while the stage is idle.
+      const keepTitleInCorner = titleInCorner && fsIdleHidden && side &&
+        fsOverlay.classList.contains("ym-sl-fs-stage");
+      if (!keepTitleInCorner) {
+        if (titleInCorner) {
+          stopFsTitleCornerAnim();
+          fsTitleEl.classList.remove("ym-sl-fs-title-corner");
+        }
+        if (fsTitleEl.parentElement !== titleDock) {
+          if (side) titleDock.insertBefore(fsTitleEl, titleDock.firstChild);
+          else titleDock.appendChild(fsTitleEl);
+        }
       }
-    } else if (fsTitleEl && fsTitleEl.parentElement !== fsOverlay) {
-      // Back to an overlay child for background/Hits.
-      fsOverlay.appendChild(fsTitleEl);
     }
 
     // The side layouts and the Hits popout have a separate volume row.
@@ -641,6 +650,7 @@
         fsCoverSwitch.ui.appendChild(fsArtLikeButton);
       }
     }
+    if (fsIdleHidden) moveFsTitleToIdleCorner();
   }
 
   // STATIC CHROME STRUCTURE.

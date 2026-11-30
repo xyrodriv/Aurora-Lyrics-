@@ -864,6 +864,37 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
 		rgba(255, 255, 255, calc(0.4 * var(--Vocal-NotSung-opacity) * var(--Vocal-NotSung-opacity)));
 }
 
+@property --spicy-line-entry {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 0;
+}
+
+/* Start both gradient stops at the unsung text's tone, then ease them to
+   their usual brightness while the vertical fill follows the playhead. */
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Active:not(.static, .musical-line) {
+	--spicy-line-entry: 1;
+	--spicy-line-entry-alpha: calc(0.4 * var(--Vocal-NotSung-opacity));
+	background-image: linear-gradient(
+		var(--gradient-degrees),
+		rgb(255 255 255 / calc(var(--spicy-line-entry-alpha) + (var(--gradient-alpha) - var(--spicy-line-entry-alpha)) * var(--spicy-line-entry))) var(--gradient-position),
+		rgb(255 255 255 / calc(var(--spicy-line-entry-alpha) + (var(--gradient-alpha-end) - var(--spicy-line-entry-alpha)) * var(--spicy-line-entry))) calc(var(--gradient-position) + 20% + var(--gradient-offset))
+	);
+}
+
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Active.bg-line {
+	--spicy-line-entry-alpha: calc(0.4 * var(--Vocal-NotSung-opacity) * var(--Vocal-NotSung-opacity));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Active:not(.static, .musical-line) {
+		transition:
+			opacity var(--spicy-line-fade-time) ease-out,
+			scale 0.2s cubic-bezier(0.37, 0, 0.63, 1),
+			--spicy-line-entry 0.18s ease-out !important;
+	}
+}
+
 /* The interlude dots are a real row in the normal-flow list: Spicy collapses
    it to height 0 while inactive and restores `height: auto` when it becomes
    active, which makes every lyric below jump by the row height. Animate a
@@ -953,4 +984,15 @@ body.spicy-renderer-embed.spicy-renderer-fade-previous
 	body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer[data-lyrics-type] .line.Sung:not(.static, .musical-line) {
 		transition: none !important;
 	}
+}
+
+/* A line-synced background row belongs under the line it answers, not a full
+   line gap below it. Keep it slightly smaller than the lead and pull its top
+   margin in; the shared 0.36em block margin is what left the visible gap. */
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line.bg-line {
+	--font-size: calc(var(--DefaultLyricsSize) * 0.7);
+	/* The lead's bottom margin collapses with this top margin, so a small
+	   positive value still leaves the full line gap. Pull the collapsed edge
+	   up instead; the row then sits right under the vocal. */
+	margin-block: -0.28em 0.36em !important;
 }

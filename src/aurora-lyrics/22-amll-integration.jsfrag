@@ -24,15 +24,8 @@
   let amllPrevTime = 0;
   let amllWasPlaying = false;
   let amllCssInjected = false;
-  /* Apple-style lyrics is ONE SETTING, TWO RENDERERS:
-   *  - by default, word-synced lyrics render through Aurora's own Spicy
-   *    renderer exactly as they always have (same DOM, springs, glow, scroll),
-   *    and line-synced ones through the AMLL engine.
-   *
-   * WHICH renderer takes which kind of track is now the user's choice, not a
-   * hard rule any more: the two Renderer rows in the panel (`amllWordTracks` /
-   * `spicyLineTracks`, content.js) point either kind of track at either
-   * renderer. See rendererChoiceForContent.
+  /* The Renderer settings choose an engine separately for word-synced and
+   * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
    *
    * Two earlier attempts are gone and should not come back: (1) taking over the
    * engine's line contents to get Spicy words inside AMLL's scroll, which could
@@ -76,8 +69,8 @@
     if (!Array.isArray(content) || !content.length) return "spicy";
     const wordTimed = amllContentHasWordTiming(content);
     const choice = wordTimed
-      ? normalizeRendererChoice(currentSettings.wordRenderer, "spicy")
-      : normalizeRendererChoice(currentSettings.lineRenderer, "braccato");
+      ? normalizeRendererChoice(currentSettings.wordRenderer, DEFAULT_SETTINGS.wordRenderer)
+      : normalizeRendererChoice(currentSettings.lineRenderer, DEFAULT_SETTINGS.lineRenderer);
     if (choice === "amll" && !amllContentIsTimed(content)) return "spicy";
     return choice;
   }
@@ -383,7 +376,9 @@
   contain: layout style;
   margin: -1em;
   padding: 1em;
-  transition: opacity .3s .1s;
+  /* Swap container opacity and word masks in the same paint. The mask
+     alphas on the outer line still animate as it becomes active or retires. */
+  transition: none;
 
   & span {
     text-align: start;
@@ -452,8 +447,16 @@
 
 .FmKaba_lyricBgLine {
   opacity: .4;
+  /* The backing row keeps the same vertical position whether or not it is
+     singing - the space between it and the lead stays put. Its entrance is the
+     engine's native scale pop plus the active opacity, not a second translate. */
   font-size: max(calc(1em * var(--amll-lp-bg-line-scale, .7)), 10px);
-  transition: background-color .25s,
+  /* Pull the backing row up into the lead's generous line padding, which is
+     what the engine's own -80% wrapper slide did before the host took over
+     the wrapper's position. */
+  margin-top: -.55em;
+  transition: opacity .32s ease,
+		background-color .25s,
 		box-shadow .25s,
 		--bright-mask-alpha var(--mask-alpha-duration) ease-out,
 		--dark-mask-alpha var(--mask-alpha-duration) ease-out;
@@ -463,8 +466,13 @@
   }
 
   &.FmKaba_active {
-    opacity: .4;
-    transition: background-color .25s,
+    /* The engine's stock value is .4 here too, which leaves the backing line
+       exactly as dim while it sings. On line-synced tracks it has no per-word
+       mask, so that was the whole highlight: none. Brighten the active row
+       while keeping it quieter than the lead. */
+    opacity: .78;
+    transition: opacity .32s ease,
+			background-color .25s,
 			box-shadow .25s,
 			--bright-mask-alpha var(--mask-alpha-duration) ease-out,
 			--dark-mask-alpha var(--mask-alpha-duration) ease-out;
@@ -1538,6 +1546,24 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // mask renders fully lit with no left-to-right fill. This also covers a
       // track change after a no-lyrics result called amllHide().
       amllShow();
+      // Line-timed ALRC rows already carry the windows the renderer needs:
+      // the parser widens the lead over its backgrounds, while each background
+      // keeps its own start/end. The engine's stock optimizer would undo BOTH
+      // pieces - resetLineTimestamps rewrites a line from its first/last word
+      // (dropping the widened lead end) and syncMainAndBackgroundLines copies
+      // the lead's window onto the bg (dropping the bg's entrance). Disable
+      // both for line-timed content so the engine's own highlight, wrapper,
+      // fade and scroll handle the union exactly like a word-timed track.
+      // Word-timed tracks keep the stock optimizations.
+      try {
+        const hasWordTiming = amllContentHasWordTiming(content);
+        amllPlayer.setLyricProcessConfig({
+          optimizeOptions: {
+            syncMainAndBackgroundLines: hasWordTiming,
+            resetLineTimestamps: hasWordTiming,
+          },
+        });
+      } catch (e) {}
       amllPlayer.setLyricLines(lines, amllLastPositionMs || 0);
       // After the set: buildLyricGroups() has created a fresh line element per
       // line by now, and those are the ones that need the name hung on them.
@@ -1819,6 +1845,33 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       return p;
     } catch (err) { return null; }
   }
+  function amllEnableLine(line, time, playing) {
+    if (!line) return;
+    amllCallMaybeAsync(line.enable, line, time, playing);
+    amllCallMaybeAsync(line.resume, line);
+    // The idle stamp is computed from the gradient classes, and a line whose
+    // group just retired no longer has them. Drop the cheap-path class the
+    // moment the host re-enables the line so its masks come straight back.
+    try { line.getElement().classList.remove("ym-sl-idle"); } catch (e) {}
+  }
+  // Use the engine's own line-scale spring for the bg's entrance/exit, the
+  // same animation a focused line gets. The CSS scale transition looked like a
+  // separate custom effect; this sets the spring target the renderer already
+  // uses for every other line.
+  function amllSetBgZoom(line, active, playing) {
+    if (!line) return;
+    try {
+      let parked = 100;
+      if (!active && playing) {
+        const enableScale = amllPlayer && typeof amllPlayer.getEnableScale === "function"
+          ? amllPlayer.getEnableScale()
+          : true;
+        parked = enableScale ? 97 : 100;
+      }
+      const scale = active || !playing ? 100 : parked;
+      line.setTransform(scale, line.opacity, line.blur, 0, line.renderMode);
+    } catch (e) {}
+  }
 
   // Re-seek the active line's word animations from the media clock. The engine
   // positions them once, when the line becomes active, and after that they run
@@ -1849,12 +1902,38 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           s = ln.startTime;
           e = ln.endTime;
         } catch (err) { continue; }
-        if (t < s || t > e) continue;
-        amllCallMaybeAsync(group.mainLine.enable, group.mainLine, t, playing);
-        amllCallMaybeAsync(group.mainLine.resume, group.mainLine);
+        // A background vocal can start before, or run past, its lead. The
+        // group's window is the union of the two, and each line is only
+        // re-seeked while its OWN window contains the playhead — otherwise the
+        // bg froze at its first frame for the part of its window outside the
+        // lead, and the lead was kept lit after it had ended.
+        let bs = s;
+        let be = e;
         if (group.bgLine) {
-          amllCallMaybeAsync(group.bgLine.enable, group.bgLine);
-          amllCallMaybeAsync(group.bgLine.resume, group.bgLine);
+          try {
+            const bg = group.bgLine.getLine();
+            bs = bg.startTime;
+            be = bg.endTime;
+          } catch (err) {}
+        }
+        const inGroup = t >= Math.min(s, bs) && t <= Math.max(e, be);
+        // The group is still the engine's current highlight through the whole
+        // widened window, so its wrapper stays open natively. Only the lines
+        // inside their OWN windows are re-seeked.
+        if (!inGroup && !group.mainLine.isEnabled && !(group.bgLine && group.bgLine.isEnabled)) continue;
+        if (inGroup && t >= s && t <= e) {
+          amllEnableLine(group.mainLine, t, playing);
+        }
+        if (group.bgLine) {
+          const bgActive = inGroup && t >= bs && t <= be;
+          if (bgActive) {
+            const wasEnabled = !!group.bgLine.isEnabled;
+            amllEnableLine(group.bgLine, t, playing);
+            if (!wasEnabled) amllSetBgZoom(group.bgLine, true, playing);
+          } else if (group.bgLine.isEnabled) {
+            amllCallMaybeAsync(group.bgLine.disable, group.bgLine);
+            amllSetBgZoom(group.bgLine, false, playing);
+          }
         }
       }
       amllMarkIdleLines();
@@ -1873,20 +1952,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     let lines = null;
     try { lines = document.querySelectorAll(".amll-lyric-player .FmKaba_lyricLine"); } catch (e) { return; }
     if (!lines || !lines.length) return;
-    // Two rules, both learned the hard way:
-    //
-    //  1. A two-line margin around the playhead keeps its real masks. The mask
-    //     is what carries the wipe position, so a line that regains one while
-    //     it is only dimmed comes back showing a stale, fully-lit gradient for
-    //     a frame - a bright flash. At one line of margin that flash landed on
-    //     the second-to-last sung row, where it is still in the corner of your
-    //     eye; at two it is out of the readable area.
-    //
-    //  2. The strip is NOT sticky. Keeping it sticky made the approach rows sit
-    //     at a flat 20% while the engine was already pre-lighting them for the
-    //     takeover, so the next line went dark. Rows inside the margin have to
-    //     be handed back their masks; because the margin is two, that hand-back
-    //     happens out on the third row, away from the line being sung.
+    // Keep masks around the focused row so an approaching line has its
+    // karaoke wipe ready before the engine starts lighting it.
     let focusIndex = -1;
     for (let index = 0; index < lines.length; index++) {
       if (lines[index].classList.contains("FmKaba_gradientMask")) { focusIndex = index; break; }
@@ -1894,7 +1961,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
       let idle = false;
-      if (!line.classList.contains("FmKaba_gradientMask")) {
+      // An enabled line is being sung. Stamping it idle is what dropped its
+      // masks to 20% and made the bg row disappear while it was playing.
+      const enabled = line.classList.contains("FmKaba_active");
+      if (!enabled && !line.classList.contains("FmKaba_gradientMask")) {
         if (focusIndex >= 0 && Math.abs(index - focusIndex) <= 2) {
           idle = false;
         } else {

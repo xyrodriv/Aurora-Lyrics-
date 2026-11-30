@@ -283,15 +283,9 @@
   const FS_JUMP_RETURN_MS = 8000;
   let manualScrollReturnTimer = 0;
   let jumpButton = null;
-  // MUST be module scope, not a `const` inside buildUI(). refreshPermanentDeleteState()
-  // and deletePermanentTTMLForCurrentTrack() both live out here and read it, so
-  // declaring it inside buildUI made every call throw ReferenceError — which,
-  // because both callers are `async`, surfaced only as an unhandled rejection in
-  // the console while silently breaking the whole "Delete saved" button.
+  // File actions and status updates share these references with buildUI().
   let deletePermanentButton = null;
-  // File-tab state. Same rule as deletePermanentButton above: refreshFileTabState()
-  // and the queue/clear helpers live outside buildUI(), so the refs have to.
-  let fileImportedNote = null;      // "Imported TTML · …" line in the File tab
+  let fileImportedNote = null;
   let songCacheStatus = null;       // this-song cache line
   let songCacheClearButton = null;  // "Clear cache for this song"
   // { trackKey, track } queued by that button and released on the next track
@@ -354,16 +348,18 @@
 
   let manualLyricsTrackKey = "";
   let manualLyricsIsPermanent = false;
+  let fileImportRequestSeq = 0;
+  // Set by the ALRC codec when a file is rejected, so the File tab can show the
+  // parser's line-numbered reason instead of a generic failure.
+  let lastLyricsFileError = "";
+  let importedLyricsFormat = "";
   let currentLyricsIsTTML = false;
   // Raw TTML is retained only for user-imported lyrics so export can preserve
   // the original file. Auto-fetched lyrics never populate this value.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";
-  // True only while the lines on screen were loaded from the track's PERMANENT
-  // saved TTML. Those load through the generic "external" path, so source alone
-  // cannot tell them apart from an API result — and "Delete saved" must offer
-  // itself only when the file it would delete is the one being displayed.
-  let currentLyricsFromSavedTTML = false;
+  // "Delete saved" should only act on the stored file currently on screen.
+  let currentLyricsFromSavedFile = false;
   // True when the currently displayed lyrics are plain (unsynced) text loaded
   // from an LRCLIB result that had no synced lyrics. Static lines render fully
   // filled and never auto-scroll — see loadLRCLyrics / makeWord.
@@ -498,9 +494,7 @@
     // amllWordTracks/spicyLineTracks booleans are still read once to migrate an
     // existing install, then ignored.
     wordRenderer: "spicy",
-    // Better Lyrics is the main line-by-line renderer: line-synced tracks are
-    // the engine's native case. Spicy and Apple Music remain selectable.
-    lineRenderer: "braccato",
+    lineRenderer: "spicy",
     // Better Lyrics' per-letter rise/fall. ON by default; the Renderer tab
     // exposes it so a quieter karaoke look is one switch away.
     braccatoLetterWave: true,
@@ -704,7 +698,9 @@
     // this install predates them. The old values are defaults here, not live
     // settings: once the name exists the name is the only thing consulted.
     const legacyWordRenderer = booleanValue(currentSettings.amllWordTracks, false) ? "amll" : "spicy";
-    const legacyLineRenderer = booleanValue(currentSettings.spicyLineTracks, false) ? "spicy" : "amll";
+    const legacyLineRenderer = incomingHasLegacyRenderer && !booleanValue(currentSettings.spicyLineTracks, false)
+      ? "amll"
+      : DEFAULT_SETTINGS.lineRenderer;
     // A partial settings patch (Aurora Bloom sends brightness only) has neither
     // shape and must not re-run migration against stale defaults: preserve the
     // choice it did not mention. Only a payload that actually carries the old

@@ -6140,8 +6140,14 @@ var LyricLineGroupBase = class {
     let mainScale = 100;
     if (!this.isActive && isPlaying) mainScale = SCALE_ASPECT;
     this.mainLine.setTransform(mainScale, 1, 0, delay, renderMode);
+    // Aurora patch: a background line has its own window inside the group.
+    // Key its scale to that line's enabled state, not the group's, so the
+    // engine's own spring zooms it exactly when the backing vocal starts (and
+    // back down when it stops). Use the same 97% a normal unfocused line sits
+    // at, not the engine's much smaller 75% bg-parked scale - the unplayed row
+    // should stay the size it has always been.
     let bgScale = 100;
-    if (!this.isActive && isPlaying) bgScale = 75;
+    if (!this.bgLine?.isEnabled && isPlaying) bgScale = SCALE_ASPECT;
     this.bgLine?.setTransform(bgScale, 1, 0, delay, renderMode);
   }
   update(delta = Duration.ZERO) {
@@ -6170,7 +6176,9 @@ var LyricLineGroupBase = class {
   }
   enable(time, shouldPlay) {
     this.mainLine.enable(time, shouldPlay);
-    this.bgLine?.enable(time, shouldPlay);
+    // The host enables the background line from its OWN window. Enabling it
+    // with the lead made it active before the backing vocal started, which
+    // skipped its rise and kept the active color on until the lead ended.
   }
   disable() {
     this.mainLine.disable();

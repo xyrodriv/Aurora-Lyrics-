@@ -159,23 +159,13 @@ const AVAILABLE = [
           { key: "wordRenderer", value: "braccato" },
           { key: "lineRenderer", value: "braccato" },
         ] },
-      // Better Lyrics by default: line-synced tracks are its native
-      // case (the engine derives one clean line fill), so that is the main
-      // line-by-line renderer unless the user picks Spicy or Apple Music.
-      { key: "lineRenderer", label: "Line-by-line", type: "select", default: "braccato", options: [
+      { key: "lineRenderer", label: "Line-by-line", type: "select", default: "spicy", options: [
         { value: "spicy", label: "Spicy Lyrics" },
         { value: "amll", label: "Apple Music" },
         { value: "braccato", label: "Better Lyrics" },
       ] },
       { type: "header", label: "Scrolling" },
-      // smoothScrolling back ON by default: the eased glide into the active
-      // line reads better. NOT locked while Apple Music style
-      // lyrics is on any more: that mode is per-track now, and a word-synced
-      // track renders through the Spicy renderer, which honours this toggle.
-      // (Line-synced tracks are drawn by the engine, which springs its own
-      // scroll regardless.)
-      // This one rides BOTH line renderers: with it off the panel deliberately
-      // stops scrolling at all, so the note has to name both of them.
+      // Spicy and Better Lyrics use this setting for either timing type.
       { key: "smoothScrolling", label: "Smooth scrolling", note: "Spicy Lyrics + Better Lyrics", type: "toggle", default: true },
       // The early-scroll lead is the Spicy line index only - Better Lyrics
       // runs its own scroll plan from its tick.

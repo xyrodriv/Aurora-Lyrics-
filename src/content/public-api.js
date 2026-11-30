@@ -1134,7 +1134,7 @@
     getAvailable: () => cmd("getAvailable"),
     registerExtension: (m) => cmd("registerExtension", [m]),
     getPermanentLyrics: (trackKey) => cmd("getPermanentLyrics", [trackKey]),
-    setPermanentLyrics: (trackKey, xml) => cmd("setPermanentLyrics", [trackKey, xml]),
+    setPermanentLyrics: (trackKey, file) => cmd("setPermanentLyrics", [trackKey, file]),
     removePermanentLyrics: (trackKey) => cmd("removePermanentLyrics", [trackKey]),
     getSpicyCache: () => cmd("getSpicyCache"),
     setSpicyCache: (cache) => cmd("setSpicyCache", [cache]),

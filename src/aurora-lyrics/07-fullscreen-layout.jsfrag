@@ -1060,9 +1060,13 @@
   }
 
   function applyFsStage(animateChange = false) {
-    const available = !fsPortraitViewport.matches;
+    // Audio tracks without lyrics use the standard cover card. The saved
+    // Studio preference still applies to music videos and tracks with lyrics.
+    const available = !fsPortraitViewport.matches &&
+      (hasFsVideo() || !fsOverlay?.classList.contains("ym-sl-fs-no-lyrics"));
     const next = available && fsStagePreferred;
-    const animate = animateChange && next !== fsStage && fsOverlay &&
+    const changed = next !== fsStage;
+    const animate = animateChange && changed && fsOverlay &&
       fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
     const chromeStart = animate ? captureFsChromeFlip() : null;
@@ -1075,6 +1079,7 @@
       fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
       fsStageBtn.classList.toggle("is-on", fsStage);
     }
+    if (changed && fsIdleHidden) stackFsChrome();
     if (!mediaStart) return;
     // The pane's corner radius is the one piece CSS can animate on its own; it
     // lives on the <video>, so arm it for the length of the switch.
@@ -1087,6 +1092,12 @@
     void fsOverlay.offsetWidth;
     animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
     if (chromeStart) fsStageChromeAnimations = animateFsChromeFlip(chromeStart);
+  }
+
+  function setFsVideoLayout(hasVideo) {
+    if (hasVideo === hasFsVideo()) return;
+    fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
+    if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
   }
 
   function syncFsStageViewport() {
@@ -1292,7 +1303,7 @@
     stageBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (fsPortraitViewport.matches) return;
+      if (stageBtn.disabled) return;
       fsStagePreferred = !fsStagePreferred;
       try { localStorage.setItem(FS_STAGE_KEY, fsStagePreferred ? "1" : "0"); } catch (_) {}
       applyFsStage(true);

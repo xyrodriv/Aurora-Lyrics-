@@ -182,7 +182,9 @@
     currentTrackKey = "";
     manualLyricsTrackKey = "";
     manualLyricsIsPermanent = false;
-    currentLyricsFromSavedTTML = false;
+    ++fileImportRequestSeq;
+    importedLyricsFormat = "";
+    currentLyricsFromSavedFile = false;
     currentLyricsIsTTML = false;
     lastObservedTrackKey = "";
     lastObservedPositionMs = null;

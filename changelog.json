@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.7.1",
+      "date": "2026-11-30",
+      "title": "Lyrics improvements",
+      "features": [
+        "Redesigned lyric search with track durations.",
+        "Added Aurora Lyrics File (.alrc) import and export."
+      ],
+      "fixes": [
+        "Smoothed Spicy Lyrics animations and fixed fullscreen layouts."
+      ]
+    },
+    {
       "version": "1.7.0",
       "date": "2026-11-29",
       "title": "Native Spicy Lyrics and new update cards.",

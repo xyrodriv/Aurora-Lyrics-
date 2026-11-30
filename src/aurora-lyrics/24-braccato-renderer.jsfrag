@@ -152,6 +152,29 @@
     return (content || []).some((line) => line && line.OppositeAligned);
   }
 
+  // The engine's own line-synced path turns each word into a zero-duration part
+  // and staggers the words by this much (its
+  // --blyrics-line-synced-animation-delay default). ALRC rows are already
+  // line-level, but the engine only draws background vocals from `parts`, so a
+  // row that has one must still hand over a parts array. Give it the
+  // line-synced lead shape plus the background parts.
+  const BRACCATO_LINE_SYNC_STEP_MS = 50;
+
+  function braccatoLineSyncParts(text, startMs) {
+    const tokens = String(text || "").match(/\s+|\S+/gu) || [];
+    const parts = [];
+    let wordIndex = 0;
+    for (const token of tokens) {
+      parts.push({
+        startTimeMs: startMs + wordIndex * BRACCATO_LINE_SYNC_STEP_MS,
+        durationMs: 0,
+        words: token,
+      });
+      if (!/^\s+$/.test(token)) wordIndex++;
+    }
+    return parts;
+  }
+
   function braccatoLyrics(content) {
     const source = Array.isArray(content) ? content : [];
     const hasDuet = braccatoContentHasDuet(source);
@@ -176,20 +199,23 @@
       const leadEnd = Math.max(start, braccatoMs(lead.EndTime));
       if (start > cursor + gapMs) pushInstrumental(cursor, start);
 
-      const parts = [];
-      lead.Syllables.forEach((_, syllableIndex) => {
-        parts.push(braccatoPart(lead.Syllables, syllableIndex, false, 0));
-      });
+      const leadParts = [];
+      if (!line.LineTimed) {
+        lead.Syllables.forEach((_, syllableIndex) => {
+          leadParts.push(braccatoPart(lead.Syllables, syllableIndex, false, 0));
+        });
+      }
+      const backgroundParts = [];
       (line.Background || []).forEach((background, backgroundIndex) => {
         if (!background || !Array.isArray(background.Syllables)) return;
         background.Syllables.forEach((_, syllableIndex) => {
-          parts.push(braccatoPart(background.Syllables, syllableIndex, true, backgroundIndex));
+          backgroundParts.push(braccatoPart(background.Syllables, syllableIndex, true, backgroundIndex));
         });
       });
       // Background syllables interleave with the lead by time, not by source
       // array: Better Lyrics groups them into their own sub-line in timeline
       // order.
-      parts.sort((a, b) => a.startTimeMs - b.startTimeMs);
+      backgroundParts.sort((a, b) => a.startTimeMs - b.startTimeMs);
 
       let end = leadEnd;
       (line.Background || []).forEach((background) => {
@@ -205,12 +231,35 @@
         words: syllablesToText(lead.Syllables),
         agent: hasDuet ? (line.OppositeAligned ? "v2" : "v1") : "v1",
       };
-      // Line-timed tracks have no per-syllable windows. Handing the engine
-      // zero-length parts makes it classify them as unsynced, so leave `parts`
-      // off and let it derive line-synced word timing from the line duration.
+      // A line-synced track has no per-syllable windows. The engine's own
+      // line-synced path (a zero-duration part per word) is what makes the
+      // line light up as one unit. Use it directly when there is no background
+      // to carry; when there IS one, its parts must travel with the line, and
+      // a matching line-synced lead part set keeps the main text in place.
+      //
       // Static lyrics follow the same rule and use the passive autoscroll.
-      if (!line.LineTimed && parts.some((part) => part.durationMs > 0)) {
-        lyric.parts = parts;
+      if (line.LineTimed) {
+        lyric.lineSynced = true;
+        if (backgroundParts.length) {
+          // Background parts also have to be zero-duration. A positive duration
+          // makes the engine take its word-by-word path for the background
+          // line; zero keeps the same line-synced word classes the lead uses,
+          // so the whole backing phrase lights as one unit.
+          const lineSyncedBackgrounds = backgroundParts.map((part) => ({
+            ...part,
+            durationMs: 0,
+          }));
+          // Background parts first: each zero-duration lead part then runs to
+          // the NEXT part, and the last lead word must run to the line end,
+          // not stop at the first background start.
+          lyric.parts = lineSyncedBackgrounds.concat(
+            braccatoLineSyncParts(syllablesToText(lead.Syllables), start)
+          );
+        }
+      } else {
+        const parts = leadParts.concat(backgroundParts);
+        parts.sort((a, b) => a.startTimeMs - b.startTimeMs);
+        if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
       out.push(lyric);
