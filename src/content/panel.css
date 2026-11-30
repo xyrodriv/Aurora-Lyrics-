@@ -1131,36 +1131,6 @@
 }
 #ym-market.ym-mk2 .ym-mk-clitems li { font-size: 13px; line-height: 1.55; color: var(--text); }
 #ym-market.ym-mk2 .ym-mk-clitems li::marker { color: var(--dim); }
-/* Diagnostic previews for the two update cards, above the release history.
-   The switches use the normal settings rows; this only gives the group its own
-   subtle surface so it reads as a tool, not another release. */
-#ym-market.ym-mk2 .ym-mk-clpreview {
-  margin: 16px 0 4px;
-  padding: 14px 16px 8px;
-  border-radius: 14px;
-  background: rgba(224,16,64,.045);
-  box-shadow: inset 0 0 0 1px rgba(224,16,64,.16);
-}
-#ym-market.ym-mk2 .ym-mk-clpreview .ym-detail-settings-head { margin-bottom: 6px; }
-#ym-market.ym-mk2 .ym-mk-clpreview-note {
-  margin: 0 0 2px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--dim);
-}
-#ym-market.ym-mk2 .ym-mk-clpreview-format { margin-top: 6px; }
-#ym-market.ym-mk2 .ym-mk-clpreview-format strong { color: var(--text-strong); font-weight: 700; }
-#ym-market.ym-mk2 .ym-mk-clpreview-format em { color: var(--text); }
-#ym-market.ym-mk2 .ym-mk-clpreview-format a { color: var(--red-soft); text-decoration: underline; text-underline-offset: 2px; }
-#ym-market.ym-mk2 .ym-mk-clpreview-format code {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgba(255,255,255,.07);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .92em;
-}
-#ym-market.ym-mk2 .ym-mk-clpreview .ym-detail-setting-row:last-child { border-bottom: 0; }
-
 /* ---- section header: title and description on the page's centre --------- */
 /* The blurb was a capped block with its own margins inside the 620px legacy
    header, so the two centred lines sat left of everything under them. The header

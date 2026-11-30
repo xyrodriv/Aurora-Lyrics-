@@ -6077,65 +6077,6 @@
     } catch (_) {}
   }
 
-  /* ---- update-notice previews (diagnostics) -------------------------------
-     The two update cards are normally triggered by the update state in storage.
-     These controls open the same component with the bundled release notes and
-     no state writes, so either card can be inspected without waiting for a
-     release or pretending an update exists. */
-  function resetYtToggle(row, on) {
-    const input = row.querySelector('input[type="checkbox"]');
-    const out = row.querySelector("output");
-    if (input) input.checked = on;
-    if (out) out.textContent = on ? "On" : "Off";
-  }
-
-  function previewNextVersion(version) {
-    const parts = String(version || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
-    return (parts[0] || 0) + "." + ((parts[1] || 0) + 1) + ".0";
-  }
-
-  async function previewUpdateNotice(mode, done) {
-    const reset = typeof done === "function" ? done : () => {};
-    const fail = () => {
-      reset();
-      toast("No release notes available to preview.");
-    };
-    try {
-      const changelog = await readBundledChangelog();
-      const version = runningVersion() || "";
-      const latest = newestRelease(changelog);
-      const release = mode === "updated" ? (findRelease(changelog, version) || latest) : latest;
-      if (!release) { fail(); return; }
-
-      let previewVersion = mode === "updated" ? (version || release.version) : release.version;
-      let previewRelease = release;
-      // "Updating soon" only makes sense for a version newer than the build in
-      // the tab. If the bundled changelog is older, preview the next minor so
-      // the heading, chip and footer all read like a real pending release.
-      if (mode !== "updated" && compareVersions(previewVersion, version) <= 0) {
-        previewVersion = previewNextVersion(version);
-        previewRelease = Object.assign({}, release, { version: previewVersion });
-      }
-
-      if (!showUpdateModal({
-        mode: mode === "updated" ? "updated" : "available",
-        version: previewVersion,
-        release: previewRelease,
-        onClose: reset,
-      })) reset();
-    } catch (_) {
-      fail();
-    }
-  }
-
-  function previewNoticeRow(key, label, mode) {
-    const row = ytToggleRow(key, label, false, (on) => {
-      if (!on) return;
-      previewUpdateNotice(mode, () => resetYtToggle(row, false));
-    });
-    return row;
-  }
-
   /* ---- changelogs ---------------------------------------------------------
      The notes the extension already ships: changelog.json, the same file the
      website and the update notice read. Bundled first so it works offline, the
@@ -6155,18 +6096,6 @@
       class: "ym-mk-lead",
       text: "What changed in each version, taken from the release notes themselves. The version you are running may not be the newest one here.",
     }));
-
-    const previews = ytPanel("Preview update notices", null, "ym-mk-clpreview");
-    previews.appendChild(h("p", {
-      class: "ym-mk-clpreview-note",
-      text: "Open the post-update and update-available cards without waiting for a release. Each switch resets when its card closes.",
-    }));
-    const formatNote = h("p", { class: "ym-mk-clpreview-note ym-mk-clpreview-format" });
-    appendUpdateText(formatNote, "Release items support **bold**, *italic*, `code` and [links](https://discord.gg/wsZxTSnaMa).");
-    previews.appendChild(formatNote);
-    previews.appendChild(previewNoticeRow("ytPreviewUpdated", "Updated notice", "updated"));
-    previews.appendChild(previewNoticeRow("ytPreviewAvailable", "Updating soon notice", "available"));
-    wrap.appendChild(previews);
 
     const list = h("div", { class: "ym-mk-clist" });
     wrap.appendChild(list);
@@ -7149,7 +7078,6 @@
     const version = opts.version || release.version || "";
     const isUpdated = opts.mode === "updated";
     const dismiss = typeof opts.onDismiss === "function" ? opts.onDismiss : null;
-    const onClose = typeof opts.onClose === "function" ? opts.onClose : null;
     let closed = false;
 
     let overlay = null;
@@ -7192,7 +7120,6 @@
       if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") {
         try { previousFocus.focus({ preventScroll: true }); } catch (_) {}
       }
-      if (onClose) onClose();
     };
     const dismissAndClose = () => {
       close();
