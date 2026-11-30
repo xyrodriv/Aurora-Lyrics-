@@ -2536,6 +2536,27 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
 body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line.NotSung {
   text-shadow: 0 0 var(--BlurAmount) rgba(255, 255, 255, calc(0.4 * var(--Vocal-NotSung-opacity) * var(--Vocal-NotSung-opacity)));
 }
+@property --spicy-line-entry { syntax: "<number>"; inherits: false; initial-value: 0; }
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer .LyricsContent [data-lyrics-type=Line] .line.Active:not(.static, .musical-line) {
+  --spicy-line-entry: 1;
+  --spicy-line-entry-alpha: calc(0.4 * var(--Vocal-NotSung-opacity));
+  background-image:
+    linear-gradient(
+      var(--gradient-degrees),
+      rgb(255 255 255 / calc(var(--spicy-line-entry-alpha) + (var(--gradient-alpha) - var(--spicy-line-entry-alpha)) * var(--spicy-line-entry))) var(--gradient-position),
+      rgb(255 255 255 / calc(var(--spicy-line-entry-alpha) + (var(--gradient-alpha-end) - var(--spicy-line-entry-alpha)) * var(--spicy-line-entry))) calc(var(--gradient-position) + 20% + var(--gradient-offset)));
+}
+body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer .LyricsContent [data-lyrics-type=Line] .line.Active.bg-line {
+  --spicy-line-entry-alpha: calc(0.4 * var(--Vocal-NotSung-opacity) * var(--Vocal-NotSung-opacity));
+}
+@media (prefers-reduced-motion: no-preference) {
+  body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer .LyricsContent [data-lyrics-type=Line] .line.Active:not(.static, .musical-line) {
+    transition:
+      opacity var(--spicy-line-fade-time) ease-out,
+      scale 0.2s cubic-bezier(0.37, 0, 0.63, 1),
+      --spicy-line-entry 0.18s ease-out !important;
+  }
+}
 body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.musical-line {
   height: auto !important;
   max-height: 0;

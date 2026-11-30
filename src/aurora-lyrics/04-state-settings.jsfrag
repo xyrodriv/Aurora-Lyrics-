@@ -494,9 +494,7 @@
     // amllWordTracks/spicyLineTracks booleans are still read once to migrate an
     // existing install, then ignored.
     wordRenderer: "spicy",
-    // Better Lyrics is the main line-by-line renderer: line-synced tracks are
-    // the engine's native case. Spicy and Apple Music remain selectable.
-    lineRenderer: "braccato",
+    lineRenderer: "spicy",
     // Better Lyrics' per-letter rise/fall. ON by default; the Renderer tab
     // exposes it so a quieter karaoke look is one switch away.
     braccatoLetterWave: true,
@@ -700,7 +698,9 @@
     // this install predates them. The old values are defaults here, not live
     // settings: once the name exists the name is the only thing consulted.
     const legacyWordRenderer = booleanValue(currentSettings.amllWordTracks, false) ? "amll" : "spicy";
-    const legacyLineRenderer = booleanValue(currentSettings.spicyLineTracks, false) ? "spicy" : "amll";
+    const legacyLineRenderer = incomingHasLegacyRenderer && !booleanValue(currentSettings.spicyLineTracks, false)
+      ? "amll"
+      : DEFAULT_SETTINGS.lineRenderer;
     // A partial settings patch (Aurora Bloom sends brightness only) has neither
     // shape and must not re-run migration against stale defaults: preserve the
     // choice it did not mention. Only a payload that actually carries the old

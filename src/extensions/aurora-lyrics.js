@@ -1858,9 +1858,7 @@
     // amllWordTracks/spicyLineTracks booleans are still read once to migrate an
     // existing install, then ignored.
     wordRenderer: "spicy",
-    // Better Lyrics is the main line-by-line renderer: line-synced tracks are
-    // the engine's native case. Spicy and Apple Music remain selectable.
-    lineRenderer: "braccato",
+    lineRenderer: "spicy",
     // Better Lyrics' per-letter rise/fall. ON by default; the Renderer tab
     // exposes it so a quieter karaoke look is one switch away.
     braccatoLetterWave: true,
@@ -2064,7 +2062,9 @@
     // this install predates them. The old values are defaults here, not live
     // settings: once the name exists the name is the only thing consulted.
     const legacyWordRenderer = booleanValue(currentSettings.amllWordTracks, false) ? "amll" : "spicy";
-    const legacyLineRenderer = booleanValue(currentSettings.spicyLineTracks, false) ? "spicy" : "amll";
+    const legacyLineRenderer = incomingHasLegacyRenderer && !booleanValue(currentSettings.spicyLineTracks, false)
+      ? "amll"
+      : DEFAULT_SETTINGS.lineRenderer;
     // A partial settings patch (Aurora Bloom sends brightness only) has neither
     // shape and must not re-run migration against stale defaults: preserve the
     // choice it did not mention. Only a payload that actually carries the old
@@ -27776,15 +27776,8 @@
   let amllPrevTime = 0;
   let amllWasPlaying = false;
   let amllCssInjected = false;
-  /* Apple-style lyrics is ONE SETTING, TWO RENDERERS:
-   *  - by default, word-synced lyrics render through Aurora's own Spicy
-   *    renderer exactly as they always have (same DOM, springs, glow, scroll),
-   *    and line-synced ones through the AMLL engine.
-   *
-   * WHICH renderer takes which kind of track is now the user's choice, not a
-   * hard rule any more: the two Renderer rows in the panel (`amllWordTracks` /
-   * `spicyLineTracks`, content.js) point either kind of track at either
-   * renderer. See rendererChoiceForContent.
+  /* The Renderer settings choose an engine separately for word-synced and
+   * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
    *
    * Two earlier attempts are gone and should not come back: (1) taking over the
    * engine's line contents to get Spicy words inside AMLL's scroll, which could
@@ -27828,8 +27821,8 @@
     if (!Array.isArray(content) || !content.length) return "spicy";
     const wordTimed = amllContentHasWordTiming(content);
     const choice = wordTimed
-      ? normalizeRendererChoice(currentSettings.wordRenderer, "spicy")
-      : normalizeRendererChoice(currentSettings.lineRenderer, "braccato");
+      ? normalizeRendererChoice(currentSettings.wordRenderer, DEFAULT_SETTINGS.wordRenderer)
+      : normalizeRendererChoice(currentSettings.lineRenderer, DEFAULT_SETTINGS.lineRenderer);
     if (choice === "amll" && !amllContentIsTimed(content)) return "spicy";
     return choice;
   }
