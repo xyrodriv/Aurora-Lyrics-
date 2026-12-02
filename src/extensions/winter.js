@@ -27,9 +27,9 @@
   const EXT_ID = "ytmod-winter";
   const DEFAULTS = {
     pageSnow: true,
-    intensity: 0.82,
-    wind: 0.58,
-    lights: "warm",
+    intensity: 0.5,
+    wind: 0.2,
+    lights: "redgreen",
     performanceMode: "balanced",
   };
   const LIGHT_MODES = new Set(["warm", "warm-twinkle", "multicolor", "redgreen", "frost", "off"]);
@@ -40,7 +40,7 @@
   // content.js may spend up to two storage reads (loadPerformanceMode, then
   // getExtensionSettings) before it can answer. Wait beyond both before using
   // defaults; the garland itself has no off setting anymore, so a fallback can
-  // safely use the default warm lights.
+  // safely use the default lights.
   const SETTINGS_FALLBACK_MS = 3600;
   const motionPreference = window.matchMedia
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -785,7 +785,7 @@
       settingsTimer = 0;
       if (settingsReady) return;
       // content.js did not answer. Bring up the snow and the always-on garland;
-      // the light mode falls back to the default warm bulbs.
+      // the light mode falls back to the default bulbs.
       settingsReady = true;
       sync();
     }, SETTINGS_FALLBACK_MS);
