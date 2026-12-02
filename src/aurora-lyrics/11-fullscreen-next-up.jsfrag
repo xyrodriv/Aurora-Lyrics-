@@ -312,7 +312,7 @@
     fsTitleCornerAnim = null;
   }
 
-  function animateFsTitleCorner(from) {
+  function animateFsTitleCorner(from, duration = 420, easing = "cubic-bezier(.22,.61,.36,1)") {
     if (!fsTitleEl || !fsMotionOK()) return;
     const to = fsTitleEl.getBoundingClientRect();
     if (!from || !from.width || !from.height || !to.width || !to.height) return;
@@ -325,7 +325,7 @@
           { translate: dx + "px " + dy + "px" },
           { translate: "0px 0px" },
         ],
-        { duration: 420, easing: "cubic-bezier(.22,.61,.36,1)" }
+        { duration, easing, fill: "backwards" }
       );
       fsTitleCornerAnim = anim;
       anim.finished.then(() => {

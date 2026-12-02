@@ -159,7 +159,7 @@
   let fsKawarpSoftWarp = false;
   const FS_KAWARP_VIDEO_WARP = 0;
   let fsKawarpResizeObserver = null;
-  let fsLyricsShade = null; // always-on readability shade + blur behind the lyrics
+  let fsLyricsShade = null;
   let fsLyricsShadeTimer = 0;
   let fsLyricsShadeLevel = 0;
   let fsLyricsShadeTarget = 0;
@@ -456,6 +456,7 @@
     // the switch costs, and only a foreign line starts it.
     autoTranslate: true,
     legibilityBackdrop: false,
+    fullscreenLyricsGradient: true,
     // Fade the line that has just ended out and recede it slightly, so the eye
     // follows the line being sung. ON by default; matches Apple Music and
     // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
@@ -670,6 +671,10 @@
       currentSettings.legibilityBackdrop,
       DEFAULT_SETTINGS.legibilityBackdrop
     );
+    currentSettings.fullscreenLyricsGradient = booleanValue(
+      currentSettings.fullscreenLyricsGradient,
+      DEFAULT_SETTINGS.fullscreenLyricsGradient
+    );
     currentSettings.fadePreviousLines = booleanValue(
       currentSettings.fadePreviousLines,
       DEFAULT_SETTINGS.fadePreviousLines
@@ -760,6 +765,7 @@
     // re-publish would be a silent no-op.
     try { publishRendererKit(true); } catch (e) {}
     document.body.classList.toggle("ym-sl-legibility-backdrop", !!currentSettings.legibilityBackdrop);
+    applyFullscreenLyricsGradient();
     // A body class survives fullscreen's reparenting of the panel, so the fade
     // follows the lyrics into fullscreen for free, like the backdrop class.
     document.body.classList.toggle("ym-sl-fade-previous-lines", !!currentSettings.fadePreviousLines);

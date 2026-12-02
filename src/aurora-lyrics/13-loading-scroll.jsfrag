@@ -1130,6 +1130,7 @@
     // style) mode is active. amllSyncLyrics is a no-op unless the engine is ready,
     // and it falls back to Aurora's own Simple renderer for untimed/plain lyrics.
     amllSyncLyrics(content);
+    if (fsActive && modelLines.length) setFsNoLyricsState(false);
     lastActiveLine = -1;
     cachedFirstRealLyricStartMs = modelLines.reduce((first, line) =>
       line && !line.DotLine ? Math.min(first, line.StartTime) : first,

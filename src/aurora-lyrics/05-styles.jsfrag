@@ -1111,13 +1111,6 @@
       opacity: 0 !important;
       pointer-events: none !important;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits.ym-sl-fs-no-lyrics .ym-sl-fs-hits {
-      top: 50%;
-      transform: translateY(-50%);
-      transition:
-        top .45s cubic-bezier(.22, .61, .36, 1),
-        transform .45s cubic-bezier(.22, .61, .36, 1);
-    }
     /* Use the side layout's own dimensions so the empty-state offset follows
        a resize and stays correct when Studio is switched off. */
     @media (min-aspect-ratio: 1 / 1) {
@@ -1134,37 +1127,13 @@
       }
     }
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-hits, .ym-sl-fs-mode-background) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
-      translate: var(--ym-sl-fs-nolyr-dx, var(--ym-sl-fs-nolyr-center, 0px)) 0;
+      translate: var(--ym-sl-fs-nolyr-center, 0px) 0;
     }
-    /* The base .ym-sl-fs-media rule lower down declares transition: opacity
-       only, which is why the first pass snapped: a later single-class rule beat
-       the pane list. These carry the transition for the slide. .55s on the
-       app's own move curve (the Hits handoff in 07-fullscreen-layout), not the
-       old fast-out .45s: a 500px re-layout that reached its top speed on the
-       first frame read as a jump-cut with a slide attached. Both panes share
-       one clock, so the cover and the dock travel as one composition. */
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-media,
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-player-controls {
-      transition:
-        translate .55s cubic-bezier(.4, 0, .2, 1),
-        transform .55s cubic-bezier(.4, 0, .2, 1),
-        left .55s cubic-bezier(.4, 0, .2, 1),
-        bottom .55s cubic-bezier(.4, 0, .2, 1),
-        width .55s cubic-bezier(.4, 0, .2, 1),
-        height .55s cubic-bezier(.4, 0, .2, 1),
-        right .55s cubic-bezier(.4, 0, .2, 1),
-        border-radius .55s cubic-bezier(.4, 0, .2, 1),
-        opacity .25s ease;
-    }
-    /* The words are under the moving cover for part of the slide, so they stay
-       out until it has cleared them - but a hard cut on the way back in read
-       as a second animation, not as the end of the first. This transition has
-       to live outside the state: on the way in it fades the words out under
-       the artwork, on the way back the fade-in starts exactly when
-       ym-sl-fs-no-lyrics is removed, and only a transition declared in that
-       after-change style runs. */
     .ym-sl-fs-overlay .ym-sl-fs-lyrics .LyricsContainer {
       transition: opacity .24s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-nolyr-motion:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics .LyricsContainer {
+      transition-delay: .28s;
     }
     /* The lyrics column is scenery in this composition: its panel is a
        transparent full-height wrapper over the centre of the screen, so it
@@ -4221,8 +4190,8 @@
         linear-gradient(180deg, rgba(8, 8, 10, .08) 0%, rgba(8, 8, 10, .22) 52%, rgba(8, 8, 10, .55) 100%);
       opacity: 0;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-tint::before { opacity: 0; }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-tint::after { opacity: 1; }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::before { opacity: 0; }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::after { opacity: 1; }
     /* Cover card. It has NO opacity animation of its own any more. It used to carry a .ym-sl-fs-art-loading modifier that
        dropped it to 0 while a new src decoded, to stop the sharp OLD bitmap
        showing next to the new Kawarp backdrop. That modifier was a second
@@ -10875,11 +10844,8 @@
       object-fit: cover !important;
       object-position: 50% 40%;
     }
-    /* Armed only while the stage toggle animates. The mask alpha variables and
-       the radii are the parts CSS can interpolate; the box itself is tweened
-       from measured px in 07-fullscreen-layout. Kept off the steady state so
-       nothing repaints a mask or radius on a timer. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media {
+    /* Interpolate the feather and radius alongside the measured media box. */
+    .ym-sl-fs-overlay:is(.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics), .ym-sl-fs-nolyr-motion) .ym-sl-fs-media {
       transition:
         border-radius .6s cubic-bezier(.4, 0, .2, 1),
         opacity .25s ease,
@@ -10913,11 +10879,14 @@
         --ym-sl-fs-feather-top-c .6s cubic-bezier(.4, 0, .2, 1),
         --ym-sl-fs-veil-opacity .6s cubic-bezier(.4, 0, .2, 1);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-sl-fs-art,
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-aa-host,
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-sl-fs-art-ghost,
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > video {
+    .ym-sl-fs-overlay:is(.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics), .ym-sl-fs-nolyr-motion) .ym-sl-fs-media > :is(.ym-sl-fs-art, .ym-aa-host, .ym-sl-fs-art-ghost, video) {
       transition: border-radius .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-nolyr-motion .ym-sl-fs-player-controls {
+      transition: opacity .32s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-nolyr-motion .ym-sl-fs-player-controls > :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-meta) {
+      transition: opacity .28s ease;
     }
     /* Keep the veil mounted so changing layouts can animate its opacity. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media::before {
@@ -11039,16 +11008,11 @@
       bottom: calc(clamp(18px, 2.6vh, 34px) + 58px);
     }
     @media (prefers-reduced-motion: no-preference) {
-      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-video-layout-motion) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
         transition: left .45s cubic-bezier(.22, .61, .36, 1), width .45s cubic-bezier(.22, .61, .36, 1), opacity .25s ease;
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      /* No slide, so no timer to outrun: drop the travel and keep only the
-         fades. The cover is simply already composed when the state lands. */
-      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
-        transition: opacity .25s ease;
-      }
       .ym-sl-fs-overlay .ym-sl-fs-lyrics .LyricsContainer {
         transition: none;
       }

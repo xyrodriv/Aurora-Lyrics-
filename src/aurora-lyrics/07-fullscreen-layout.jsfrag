@@ -133,25 +133,25 @@
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-bright-video");
   }
 
-  // The lyric shade is unconditional now, in BOTH layouts where lyrics float
-  // over a picture: Video Background (full-bleed video) and Video + Lyrics (the
-  // column sits on the Kawarp / blurred-frame backdrop, which can be just as
-  // bright). Portrait side compositions drop the column and hide the layer in
-  // CSS; leaving the target on costs nothing there.
+  // Hits shades its backdrop from top to bottom. Side and Video Background
+  // instead use the separate layer behind the lyrics column.
+  function applyFullscreenLyricsGradient() {
+    if (!fsOverlay) return;
+    fsOverlay.classList.toggle("ym-sl-fs-lyrics-gradient-off", !currentSettings.fullscreenLyricsGradient);
+    syncFullscreenLyricsShade();
+  }
+
   function fsShadeLayoutActive() {
     return fsLayoutMode === "background" || fsLayoutMode === "side";
   }
 
-  // Drive the shade from STATE, not from a brightness sample. Always on while
-  // the lyrics are actually visible; fades out for the hide toggle and for the
-  // intro / gap / final dim states, where there is nothing to protect. The CSS
-  // opacity transition (and the blur riding on the same element) does the fade.
   function syncFullscreenLyricsShade() {
     // fsLyricsHidden only hides the column in Video Background (the class is
     // scoped there), so in Video + Lyrics the words are still on screen and the
     // shade must stay with them.
     const lyricsHidden = fsLayoutMode === "background" && fsLyricsHidden;
     const visible =
+      currentSettings.fullscreenLyricsGradient &&
       !!fsActive &&
       !!fsOverlay &&
       fsShadeLayoutActive() &&
@@ -715,6 +715,7 @@
       mode = "side";
       persist = false;
     }
+    if (mode !== fsLayoutMode) stopFsNoLyricsAnimation();
 
     // Capture both ends before the class flip hides either one. The handoff is
     // cover art only; a video that just appeared must cut straight to its side
@@ -751,7 +752,8 @@
     let sideArtSrc = "";
     let hitsArtTarget = null;
     let animateSideToHits = false;
-    if (wasHits && !video && mode === "side" && !reduceMotion &&
+    const animateArtHandoff = !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    if (wasHits && !video && mode === "side" && animateArtHandoff &&
         fsHits && fsHits.art && fsHits.artWrap &&
         fsArtImg && fsArtImg.isConnected) {
       hitsArtSrc = fsHits.art.currentSrc || fsHits.art.getAttribute("src") || "";
@@ -760,7 +762,7 @@
         hitsArtStart = fsHits.artWrap.getBoundingClientRect();
         animateHitsToSide = hitsArtStart.width > 0 && hitsArtStart.height > 0;
       }
-    } else if (wasSide && mode === "hits" && !reduceMotion &&
+    } else if (wasSide && mode === "hits" && animateArtHandoff &&
         fsHits && fsHits.art && fsHits.artWrap &&
         fsArtImg && fsArtImg.isConnected) {
       sideArtSrc = fsArtImg.currentSrc || fsArtImg.getAttribute("src") || "";
@@ -992,6 +994,7 @@
     restoreFsStageMedia?.();
     restoreFsStageMedia = null;
     restoreFsStageControls?.();
+    restoreFsStageControls = null;
     restoreFsStageArtMove?.();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
@@ -1017,6 +1020,7 @@
     // states, then tween the wrapper's real left/top with the pane's geometry;
     // the buttons ride their actual layout instead of a transform ghost.
     const artMoveStart = animate ? captureFsStageArtMove() : null;
+    if (animate) stopFsNoLyricsAnimation();
     if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
@@ -1044,11 +1048,12 @@
     void fsOverlay.offsetWidth;
     animateFsStageArtMove(artMoveStart, FS_STAGE_ANIM_MS);
     restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
+    restoreFsStageControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
   }
 
   function setFsVideoLayout(hasVideo) {
     if (hasVideo === hasFsVideo()) return;
+    stopFsNoLyricsAnimation();
     const nextUpStart = fsLayoutMode === "background" ? captureFsNextUpPosition() : null;
     stopFsVideoLayoutMotion();
     fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
@@ -1057,6 +1062,7 @@
   }
 
   function syncFsStageViewport() {
+    stopFsNoLyricsAnimation();
     applyFsStage();
     if (fsLayoutMode !== "side") return;
     syncFsChromeStructure();
@@ -1275,13 +1281,13 @@
     else restore();
   }
 
-  function animateFsStageControls(startRect, duration) {
+  function animateFsStageControls(startRect, duration, verticalAnchor = "top") {
     const el = fsPlayerControls;
     if (!el || !startRect || !startRect.width || !startRect.height) return;
     const end = el.getBoundingClientRect();
     if (!end.width || !end.height) return;
     const moved = Math.abs(end.left - startRect.left) > 0.5 ||
-      Math.abs(end.top - startRect.top) > 0.5 ||
+      Math.abs(end[verticalAnchor] - startRect[verticalAnchor]) > 0.5 ||
       Math.abs(end.width - startRect.width) > 0.5;
     if (!moved) return;
     const saved = {};
@@ -1291,29 +1297,38 @@
     // Pin the destination box first, exactly like the media tween: a cancelled
     // run then lands on the real composition instead of an in-between frame.
     el.style.setProperty("right", "auto");
-    el.style.setProperty("bottom", "auto");
+    // Anchor the transport rows to the bottom when the title moves in or out
+    // of the dock. Their position then survives the change in the dock's height.
+    const otherAnchor = verticalAnchor === "bottom" ? "top" : "bottom";
+    const anchorPosition = (rect) => (verticalAnchor === "bottom"
+      ? fsOverlay.getBoundingClientRect().bottom - rect.bottom
+      : rect.top) + "px";
+    const startY = anchorPosition(startRect);
+    const endY = anchorPosition(end);
+    el.style.setProperty(otherAnchor, "auto");
     el.style.setProperty("max-width", "none");
     // No-lyrics centers the dock with a CSS translate; pin it so the tween
     // starts and ends on the measured boxes instead of snapping that offset.
     el.style.setProperty("translate", "0px 0px");
     el.style.setProperty("left", end.left + "px");
-    el.style.setProperty("top", end.top + "px");
+    el.style.setProperty(verticalAnchor, endY);
     el.style.setProperty("width", end.width + "px");
     let anim = null;
     try {
       anim = el.animate(
         [
-          { left: startRect.left + "px", top: startRect.top + "px", width: startRect.width + "px" },
-          { left: end.left + "px", top: end.top + "px", width: end.width + "px" },
+          { left: startRect.left + "px", [verticalAnchor]: startY, width: startRect.width + "px" },
+          { left: end.left + "px", [verticalAnchor]: endY, width: end.width + "px" },
         ],
         { duration, easing: FS_STAGE_EASE, fill: "both" }
       );
     } catch (_) {
       anim = null;
     }
+    let restored = false;
     const restore = () => {
-      if (restoreFsStageControls !== restore) return;
-      restoreFsStageControls = null;
+      if (restored) return;
+      restored = true;
       if (anim) { try { anim.cancel(); } catch (_) {} }
       for (const prop of FS_STAGE_CONTROL_PROPS) {
         const pair = saved[prop];
@@ -1321,9 +1336,9 @@
         else el.style.removeProperty(prop);
       }
     };
-    restoreFsStageControls = restore;
     if (anim) anim.finished.then(restore, restore);
     else restore();
+    return restore;
   }
 
   // Frame with a feathered edge: three bars losing strength, so the glyph reads
@@ -1490,6 +1505,7 @@
   function applyFsCoverSide(side, animate) {
     if (!fsOverlay) return;
     const next = side === "left" ? "left" : "right";
+    if (next !== fsCoverSide) stopFsNoLyricsAnimation();
     const nextUpStart = animate && next !== fsCoverSide ? captureFsNextUpPosition() : null;
     // The helper class is what gives the chrome column its left transition; it
     // is only present for the length of the move, so a mode change or the entry

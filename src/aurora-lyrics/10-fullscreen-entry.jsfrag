@@ -1,16 +1,6 @@
   function enterFullscreenMode() {
     if (fsActive || !panelEl) return;
     fsActive = true;
-    // A track with no lyrics already built its empty state while the panel was
-    // docked, so entering fullscreen rebuilds nothing and the composition stayed
-    // in the side layout. Adopt the state once the panel has been moved into the
-    // overlay and the panes have their normal geometry to measure("going in fullscreen doesnt move the stuff in the middle).
-    window.setTimeout(() => {
-      if (!fsActive || !fsOverlay || !linesRoot) return;
-      if (!linesRoot.querySelector(".ym-sl-empty")) return;
-      setFsNoLyricsState(true);
-      watchFsNoLyrics();
-    }, 120);
     // Fullscreen owns the panel from here, so tab-driven setPanel() is ignored
     // (it early-returns on fsActive). But animate() gates on panelVisible, so
     // entering from a non-Lyrics tab (Comments, …) would leave panelVisible
@@ -48,6 +38,7 @@
     // real. Video-background mode uses the live video directly plus the
     // readability gradient; there is no cloned or blurred video layer.
     fsOverlay = h("div", { class: "ym-sl-fs-overlay" }, fsBgImg, tint, fsMediaHost, fsLyricsShade, fsLyricsHost);
+    applyFullscreenLyricsGradient();
     document.body.appendChild(fsOverlay);
     // In-page fullscreen fades in. Native fullscreen deliberately
     // gets no entrance: the browser is already repainting the whole display, so a
@@ -263,6 +254,7 @@
     // Right: the live lyrics panel. Same node, so timing/scroll are preserved.
     fsLyricsHost.appendChild(panelEl);
     panelEl.classList.remove("hidden");
+    if (linesRoot?.querySelector(".ym-sl-empty")) setFsNoLyricsState(true, false);
     amllSyncAlignPosition();
     buildFullscreenControls();
     if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
@@ -400,6 +392,7 @@
     document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
     fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
     stopFsStageAnimation();
+    stopFsNoLyricsAnimation();
     stopFsVideoLayoutMotion();
     stopFsNextUpMove();
     numericLabels?.clearNumericLabel(fsTimeCurrent);

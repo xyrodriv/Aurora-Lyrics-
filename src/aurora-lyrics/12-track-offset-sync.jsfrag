@@ -1160,100 +1160,60 @@
     linesRoot.replaceChildren(empty);
     // Fullscreen has no lines to pair the cover with, so the composition
     // collapses to a centred cover plus a Search CTA.
-    if (fsActive) {
-      setFsNoLyricsState(true);
-      watchFsNoLyrics();
-    }
+    if (fsActive) setFsNoLyricsState(true);
   }
 
-  /* ---- fullscreen no-lyrics composition --------------------
-     With nothing to read, the side-by-side composition leaves the cover pinned
-     to one half and an empty column on the other. The overlay gets a class
-     instead; the sheet uses it to centre the cover/controls, fade the lyrics
-     column away and reveal the Search CTA in the bottom-right corner. */
-  let fsNoLyricsWatch = 0;
+  let fsNoLyricsMotionTimer = 0;
+  let restoreFsNoLyricsMedia = null;
+  let restoreFsNoLyricsControls = null;
 
-  let fsNoLyricsOutTimer = 0;
+  function stopFsNoLyricsAnimation(keepTransition = false) {
+    if (fsNoLyricsMotionTimer) window.clearTimeout(fsNoLyricsMotionTimer);
+    fsNoLyricsMotionTimer = 0;
+    restoreFsNoLyricsMedia?.();
+    restoreFsNoLyricsMedia = null;
+    restoreFsNoLyricsControls?.();
+    restoreFsNoLyricsControls = null;
+    if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-nolyr-motion");
+  }
 
-  function setFsNoLyricsState(on) {
+  function setFsNoLyricsState(on, animateChange = true) {
     const overlay = fsOverlay;
-    if (!overlay) return;
-    if (fsNoLyricsOutTimer) {
-      window.clearTimeout(fsNoLyricsOutTimer);
-      fsNoLyricsOutTimer = 0;
-    }
-    if (!on) {
-      if (!overlay.classList.contains("ym-sl-fs-no-lyrics")) {
-        overlay.classList.remove("ym-sl-fs-nolyr-portrait");
-        return;
-      }
-      if (fsStage && fsLayoutMode === "side") {
-        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
-        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-        return;
-      }
-      // Slide the standard side layout back before dropping its transition.
-      // 600ms, just past the .55s slide in 05-styles: dropping the class at
-      // 480 cut the last fifth of the move (the panes jumped the rest of the
-      // way) and put the words in mid-slide. The words then fade in over the
-      // .24s transition on .LyricsContainer.
-      // Portrait cannot use that dx slide (the cover and dock make a real
-      // size/position move), so the state class comes off at the start and
-      // the base portrait layout takes them home while the words wait.
-      // Reduced motion drops the travel in 05, so there is nothing to outrun:
-      // drop the state now instead of holding the words behind an invisible
-      // 600ms wait.
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
-        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-        if (fsOverlay === overlay) applyFsStage();
-        return;
-      }
-      overlay.classList.remove("ym-sl-fs-nolyr-portrait");
-      overlay.style.setProperty("--ym-sl-fs-nolyr-dx", "0px");
-      fsNoLyricsOutTimer = window.setTimeout(() => {
-        fsNoLyricsOutTimer = 0;
-        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
-        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-        if (fsOverlay === overlay) applyFsStage();
-      }, 600);
-      return;
-    }
-    overlay.classList.add("ym-sl-fs-nolyr-portrait");
-    overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-    if (overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
-    // Hits falls back to side with the image already centred on its first paint.
-    const forcingSide = overlay.classList.contains("ym-sl-fs-mode-hits");
+    if (!overlay || on === overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+    const forcingSide = on && overlay.classList.contains("ym-sl-fs-mode-hits");
+    const animate = animateChange && fsLayoutApplied && fsMotionOK() &&
+      !overlay.classList.contains("ym-sl-fs-no-anim");
+    const mediaStart = animate
+      ? (forcingSide ? fsHits?.artWrap : fsMediaHost)?.getBoundingClientRect()
+      : null;
+    const controlsStart = animate ? fsPlayerControls?.getBoundingClientRect() : null;
+    const titleStart = animate ? fsTitleEl?.getBoundingClientRect() : null;
+
+    stopFsNoLyricsAnimation(animate);
     if (forcingSide) {
+      const wasSuppressed = overlay.classList.contains("ym-sl-fs-no-anim");
       overlay.classList.add("ym-sl-fs-no-anim");
       applyFullscreenLayout("side", false);
+      if (!wasSuppressed) overlay.classList.remove("ym-sl-fs-no-anim");
     }
-    overlay.classList.add("ym-sl-fs-no-lyrics");
-    if (!hasFsVideo()) applyFsStage();
-    if (forcingSide) {
+    if (animate) {
+      stopFsVideoLayoutMotion();
+      stopFsStageAnimation();
+      overlay.classList.add("ym-sl-fs-nolyr-motion");
       void overlay.offsetWidth;
-      window.requestAnimationFrame(() => overlay.classList.remove("ym-sl-fs-no-anim"));
     }
-  }
+    overlay.classList.toggle("ym-sl-fs-no-lyrics", on);
+    overlay.classList.toggle("ym-sl-fs-nolyr-portrait", on);
+    applyFsStage();
+    if (!animate) return;
 
-  // Lyrics can arrive from the manual Search pick (or a retry) at any time, so
-  // the empty state cannot set the class and forget it. A 250ms poll runs only
-  // while the empty state is up and clears itself as soon as lines exist, which
-  // slides the layout back within a quarter second of the pick without any
-  // per-frame cost.
-  function watchFsNoLyrics() {
-    if (fsNoLyricsWatch) return;
-    fsNoLyricsWatch = window.setInterval(() => {
-      if (!fsActive || !fsOverlay || !linesRoot) {
-        window.clearInterval(fsNoLyricsWatch);
-        fsNoLyricsWatch = 0;
-        return;
-      }
-      if (linesRoot.querySelector(".ym-sl-empty")) return;
-      window.clearInterval(fsNoLyricsWatch);
-      fsNoLyricsWatch = 0;
-      setFsNoLyricsState(false);
-    }, 250);
+    restoreFsNoLyricsMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
+    restoreFsNoLyricsControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS, "bottom");
+    // The idle title can change parents when Studio drops out. Offset it
+    // after the dock is pinned so it travels from its visible starting point.
+    stopFsTitleCornerAnim();
+    animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
+    fsNoLyricsMotionTimer = window.setTimeout(stopFsNoLyricsAnimation, FS_STAGE_ANIM_MS + 80);
   }
 
   /* ---- fullscreen "no lyrics" notice ----------------------------------------

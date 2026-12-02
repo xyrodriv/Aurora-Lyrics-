@@ -1538,7 +1538,7 @@
   let fsKawarpSoftWarp = false;
   const FS_KAWARP_VIDEO_WARP = 0;
   let fsKawarpResizeObserver = null;
-  let fsLyricsShade = null; // always-on readability shade + blur behind the lyrics
+  let fsLyricsShade = null;
   let fsLyricsShadeTimer = 0;
   let fsLyricsShadeLevel = 0;
   let fsLyricsShadeTarget = 0;
@@ -1835,6 +1835,7 @@
     // the switch costs, and only a foreign line starts it.
     autoTranslate: true,
     legibilityBackdrop: false,
+    fullscreenLyricsGradient: true,
     // Fade the line that has just ended out and recede it slightly, so the eye
     // follows the line being sung. ON by default; matches Apple Music and
     // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
@@ -2049,6 +2050,10 @@
       currentSettings.legibilityBackdrop,
       DEFAULT_SETTINGS.legibilityBackdrop
     );
+    currentSettings.fullscreenLyricsGradient = booleanValue(
+      currentSettings.fullscreenLyricsGradient,
+      DEFAULT_SETTINGS.fullscreenLyricsGradient
+    );
     currentSettings.fadePreviousLines = booleanValue(
       currentSettings.fadePreviousLines,
       DEFAULT_SETTINGS.fadePreviousLines
@@ -2139,6 +2144,7 @@
     // re-publish would be a silent no-op.
     try { publishRendererKit(true); } catch (e) {}
     document.body.classList.toggle("ym-sl-legibility-backdrop", !!currentSettings.legibilityBackdrop);
+    applyFullscreenLyricsGradient();
     // A body class survives fullscreen's reparenting of the panel, so the fade
     // follows the lyrics into fullscreen for free, like the backdrop class.
     document.body.classList.toggle("ym-sl-fade-previous-lines", !!currentSettings.fadePreviousLines);
@@ -3365,13 +3371,6 @@
       opacity: 0 !important;
       pointer-events: none !important;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits.ym-sl-fs-no-lyrics .ym-sl-fs-hits {
-      top: 50%;
-      transform: translateY(-50%);
-      transition:
-        top .45s cubic-bezier(.22, .61, .36, 1),
-        transform .45s cubic-bezier(.22, .61, .36, 1);
-    }
     /* Use the side layout's own dimensions so the empty-state offset follows
        a resize and stays correct when Studio is switched off. */
     @media (min-aspect-ratio: 1 / 1) {
@@ -3388,37 +3387,13 @@
       }
     }
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-hits, .ym-sl-fs-mode-background) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
-      translate: var(--ym-sl-fs-nolyr-dx, var(--ym-sl-fs-nolyr-center, 0px)) 0;
+      translate: var(--ym-sl-fs-nolyr-center, 0px) 0;
     }
-    /* The base .ym-sl-fs-media rule lower down declares transition: opacity
-       only, which is why the first pass snapped: a later single-class rule beat
-       the pane list. These carry the transition for the slide. .55s on the
-       app's own move curve (the Hits handoff in 07-fullscreen-layout), not the
-       old fast-out .45s: a 500px re-layout that reached its top speed on the
-       first frame read as a jump-cut with a slide attached. Both panes share
-       one clock, so the cover and the dock travel as one composition. */
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-media,
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-player-controls {
-      transition:
-        translate .55s cubic-bezier(.4, 0, .2, 1),
-        transform .55s cubic-bezier(.4, 0, .2, 1),
-        left .55s cubic-bezier(.4, 0, .2, 1),
-        bottom .55s cubic-bezier(.4, 0, .2, 1),
-        width .55s cubic-bezier(.4, 0, .2, 1),
-        height .55s cubic-bezier(.4, 0, .2, 1),
-        right .55s cubic-bezier(.4, 0, .2, 1),
-        border-radius .55s cubic-bezier(.4, 0, .2, 1),
-        opacity .25s ease;
-    }
-    /* The words are under the moving cover for part of the slide, so they stay
-       out until it has cleared them - but a hard cut on the way back in read
-       as a second animation, not as the end of the first. This transition has
-       to live outside the state: on the way in it fades the words out under
-       the artwork, on the way back the fade-in starts exactly when
-       ym-sl-fs-no-lyrics is removed, and only a transition declared in that
-       after-change style runs. */
     .ym-sl-fs-overlay .ym-sl-fs-lyrics .LyricsContainer {
       transition: opacity .24s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-nolyr-motion:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics .LyricsContainer {
+      transition-delay: .28s;
     }
     /* The lyrics column is scenery in this composition: its panel is a
        transparent full-height wrapper over the centre of the screen, so it
@@ -6475,8 +6450,8 @@
         linear-gradient(180deg, rgba(8, 8, 10, .08) 0%, rgba(8, 8, 10, .22) 52%, rgba(8, 8, 10, .55) 100%);
       opacity: 0;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-tint::before { opacity: 0; }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-tint::after { opacity: 1; }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::before { opacity: 0; }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::after { opacity: 1; }
     /* Cover card. It has NO opacity animation of its own any more. It used to carry a .ym-sl-fs-art-loading modifier that
        dropped it to 0 while a new src decoded, to stop the sharp OLD bitmap
        showing next to the new Kawarp backdrop. That modifier was a second
@@ -13129,11 +13104,8 @@
       object-fit: cover !important;
       object-position: 50% 40%;
     }
-    /* Armed only while the stage toggle animates. The mask alpha variables and
-       the radii are the parts CSS can interpolate; the box itself is tweened
-       from measured px in 07-fullscreen-layout. Kept off the steady state so
-       nothing repaints a mask or radius on a timer. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media {
+    /* Interpolate the feather and radius alongside the measured media box. */
+    .ym-sl-fs-overlay:is(.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics), .ym-sl-fs-nolyr-motion) .ym-sl-fs-media {
       transition:
         border-radius .6s cubic-bezier(.4, 0, .2, 1),
         opacity .25s ease,
@@ -13167,11 +13139,14 @@
         --ym-sl-fs-feather-top-c .6s cubic-bezier(.4, 0, .2, 1),
         --ym-sl-fs-veil-opacity .6s cubic-bezier(.4, 0, .2, 1);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-sl-fs-art,
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-aa-host,
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-sl-fs-art-ghost,
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > video {
+    .ym-sl-fs-overlay:is(.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics), .ym-sl-fs-nolyr-motion) .ym-sl-fs-media > :is(.ym-sl-fs-art, .ym-aa-host, .ym-sl-fs-art-ghost, video) {
       transition: border-radius .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-nolyr-motion .ym-sl-fs-player-controls {
+      transition: opacity .32s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-nolyr-motion .ym-sl-fs-player-controls > :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-meta) {
+      transition: opacity .28s ease;
     }
     /* Keep the veil mounted so changing layouts can animate its opacity. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media::before {
@@ -13293,16 +13268,11 @@
       bottom: calc(clamp(18px, 2.6vh, 34px) + 58px);
     }
     @media (prefers-reduced-motion: no-preference) {
-      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-video-layout-motion) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
         transition: left .45s cubic-bezier(.22, .61, .36, 1), width .45s cubic-bezier(.22, .61, .36, 1), opacity .25s ease;
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      /* No slide, so no timer to outrun: drop the travel and keep only the
-         fades. The cover is simply already composed when the state lands. */
-      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
-        transition: opacity .25s ease;
-      }
       .ym-sl-fs-overlay .ym-sl-fs-lyrics .LyricsContainer {
         transition: none;
       }
@@ -14606,25 +14576,25 @@
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-bright-video");
   }
 
-  // The lyric shade is unconditional now, in BOTH layouts where lyrics float
-  // over a picture: Video Background (full-bleed video) and Video + Lyrics (the
-  // column sits on the Kawarp / blurred-frame backdrop, which can be just as
-  // bright). Portrait side compositions drop the column and hide the layer in
-  // CSS; leaving the target on costs nothing there.
+  // Hits shades its backdrop from top to bottom. Side and Video Background
+  // instead use the separate layer behind the lyrics column.
+  function applyFullscreenLyricsGradient() {
+    if (!fsOverlay) return;
+    fsOverlay.classList.toggle("ym-sl-fs-lyrics-gradient-off", !currentSettings.fullscreenLyricsGradient);
+    syncFullscreenLyricsShade();
+  }
+
   function fsShadeLayoutActive() {
     return fsLayoutMode === "background" || fsLayoutMode === "side";
   }
 
-  // Drive the shade from STATE, not from a brightness sample. Always on while
-  // the lyrics are actually visible; fades out for the hide toggle and for the
-  // intro / gap / final dim states, where there is nothing to protect. The CSS
-  // opacity transition (and the blur riding on the same element) does the fade.
   function syncFullscreenLyricsShade() {
     // fsLyricsHidden only hides the column in Video Background (the class is
     // scoped there), so in Video + Lyrics the words are still on screen and the
     // shade must stay with them.
     const lyricsHidden = fsLayoutMode === "background" && fsLyricsHidden;
     const visible =
+      currentSettings.fullscreenLyricsGradient &&
       !!fsActive &&
       !!fsOverlay &&
       fsShadeLayoutActive() &&
@@ -15188,6 +15158,7 @@
       mode = "side";
       persist = false;
     }
+    if (mode !== fsLayoutMode) stopFsNoLyricsAnimation();
 
     // Capture both ends before the class flip hides either one. The handoff is
     // cover art only; a video that just appeared must cut straight to its side
@@ -15224,7 +15195,8 @@
     let sideArtSrc = "";
     let hitsArtTarget = null;
     let animateSideToHits = false;
-    if (wasHits && !video && mode === "side" && !reduceMotion &&
+    const animateArtHandoff = !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    if (wasHits && !video && mode === "side" && animateArtHandoff &&
         fsHits && fsHits.art && fsHits.artWrap &&
         fsArtImg && fsArtImg.isConnected) {
       hitsArtSrc = fsHits.art.currentSrc || fsHits.art.getAttribute("src") || "";
@@ -15233,7 +15205,7 @@
         hitsArtStart = fsHits.artWrap.getBoundingClientRect();
         animateHitsToSide = hitsArtStart.width > 0 && hitsArtStart.height > 0;
       }
-    } else if (wasSide && mode === "hits" && !reduceMotion &&
+    } else if (wasSide && mode === "hits" && animateArtHandoff &&
         fsHits && fsHits.art && fsHits.artWrap &&
         fsArtImg && fsArtImg.isConnected) {
       sideArtSrc = fsArtImg.currentSrc || fsArtImg.getAttribute("src") || "";
@@ -15465,6 +15437,7 @@
     restoreFsStageMedia?.();
     restoreFsStageMedia = null;
     restoreFsStageControls?.();
+    restoreFsStageControls = null;
     restoreFsStageArtMove?.();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
@@ -15490,6 +15463,7 @@
     // states, then tween the wrapper's real left/top with the pane's geometry;
     // the buttons ride their actual layout instead of a transform ghost.
     const artMoveStart = animate ? captureFsStageArtMove() : null;
+    if (animate) stopFsNoLyricsAnimation();
     if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
@@ -15517,11 +15491,12 @@
     void fsOverlay.offsetWidth;
     animateFsStageArtMove(artMoveStart, FS_STAGE_ANIM_MS);
     restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
+    restoreFsStageControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
   }
 
   function setFsVideoLayout(hasVideo) {
     if (hasVideo === hasFsVideo()) return;
+    stopFsNoLyricsAnimation();
     const nextUpStart = fsLayoutMode === "background" ? captureFsNextUpPosition() : null;
     stopFsVideoLayoutMotion();
     fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
@@ -15530,6 +15505,7 @@
   }
 
   function syncFsStageViewport() {
+    stopFsNoLyricsAnimation();
     applyFsStage();
     if (fsLayoutMode !== "side") return;
     syncFsChromeStructure();
@@ -15748,13 +15724,13 @@
     else restore();
   }
 
-  function animateFsStageControls(startRect, duration) {
+  function animateFsStageControls(startRect, duration, verticalAnchor = "top") {
     const el = fsPlayerControls;
     if (!el || !startRect || !startRect.width || !startRect.height) return;
     const end = el.getBoundingClientRect();
     if (!end.width || !end.height) return;
     const moved = Math.abs(end.left - startRect.left) > 0.5 ||
-      Math.abs(end.top - startRect.top) > 0.5 ||
+      Math.abs(end[verticalAnchor] - startRect[verticalAnchor]) > 0.5 ||
       Math.abs(end.width - startRect.width) > 0.5;
     if (!moved) return;
     const saved = {};
@@ -15764,29 +15740,38 @@
     // Pin the destination box first, exactly like the media tween: a cancelled
     // run then lands on the real composition instead of an in-between frame.
     el.style.setProperty("right", "auto");
-    el.style.setProperty("bottom", "auto");
+    // Anchor the transport rows to the bottom when the title moves in or out
+    // of the dock. Their position then survives the change in the dock's height.
+    const otherAnchor = verticalAnchor === "bottom" ? "top" : "bottom";
+    const anchorPosition = (rect) => (verticalAnchor === "bottom"
+      ? fsOverlay.getBoundingClientRect().bottom - rect.bottom
+      : rect.top) + "px";
+    const startY = anchorPosition(startRect);
+    const endY = anchorPosition(end);
+    el.style.setProperty(otherAnchor, "auto");
     el.style.setProperty("max-width", "none");
     // No-lyrics centers the dock with a CSS translate; pin it so the tween
     // starts and ends on the measured boxes instead of snapping that offset.
     el.style.setProperty("translate", "0px 0px");
     el.style.setProperty("left", end.left + "px");
-    el.style.setProperty("top", end.top + "px");
+    el.style.setProperty(verticalAnchor, endY);
     el.style.setProperty("width", end.width + "px");
     let anim = null;
     try {
       anim = el.animate(
         [
-          { left: startRect.left + "px", top: startRect.top + "px", width: startRect.width + "px" },
-          { left: end.left + "px", top: end.top + "px", width: end.width + "px" },
+          { left: startRect.left + "px", [verticalAnchor]: startY, width: startRect.width + "px" },
+          { left: end.left + "px", [verticalAnchor]: endY, width: end.width + "px" },
         ],
         { duration, easing: FS_STAGE_EASE, fill: "both" }
       );
     } catch (_) {
       anim = null;
     }
+    let restored = false;
     const restore = () => {
-      if (restoreFsStageControls !== restore) return;
-      restoreFsStageControls = null;
+      if (restored) return;
+      restored = true;
       if (anim) { try { anim.cancel(); } catch (_) {} }
       for (const prop of FS_STAGE_CONTROL_PROPS) {
         const pair = saved[prop];
@@ -15794,9 +15779,9 @@
         else el.style.removeProperty(prop);
       }
     };
-    restoreFsStageControls = restore;
     if (anim) anim.finished.then(restore, restore);
     else restore();
+    return restore;
   }
 
   // Frame with a feathered edge: three bars losing strength, so the glyph reads
@@ -15963,6 +15948,7 @@
   function applyFsCoverSide(side, animate) {
     if (!fsOverlay) return;
     const next = side === "left" ? "left" : "right";
+    if (next !== fsCoverSide) stopFsNoLyricsAnimation();
     const nextUpStart = animate && next !== fsCoverSide ? captureFsNextUpPosition() : null;
     // The helper class is what gives the chrome column its left transition; it
     // is only present for the length of the move, so a mode change or the entry
@@ -19420,16 +19406,6 @@
   function enterFullscreenMode() {
     if (fsActive || !panelEl) return;
     fsActive = true;
-    // A track with no lyrics already built its empty state while the panel was
-    // docked, so entering fullscreen rebuilds nothing and the composition stayed
-    // in the side layout. Adopt the state once the panel has been moved into the
-    // overlay and the panes have their normal geometry to measure("going in fullscreen doesnt move the stuff in the middle).
-    window.setTimeout(() => {
-      if (!fsActive || !fsOverlay || !linesRoot) return;
-      if (!linesRoot.querySelector(".ym-sl-empty")) return;
-      setFsNoLyricsState(true);
-      watchFsNoLyrics();
-    }, 120);
     // Fullscreen owns the panel from here, so tab-driven setPanel() is ignored
     // (it early-returns on fsActive). But animate() gates on panelVisible, so
     // entering from a non-Lyrics tab (Comments, …) would leave panelVisible
@@ -19467,6 +19443,7 @@
     // real. Video-background mode uses the live video directly plus the
     // readability gradient; there is no cloned or blurred video layer.
     fsOverlay = h("div", { class: "ym-sl-fs-overlay" }, fsBgImg, tint, fsMediaHost, fsLyricsShade, fsLyricsHost);
+    applyFullscreenLyricsGradient();
     document.body.appendChild(fsOverlay);
     // In-page fullscreen fades in. Native fullscreen deliberately
     // gets no entrance: the browser is already repainting the whole display, so a
@@ -19682,6 +19659,7 @@
     // Right: the live lyrics panel. Same node, so timing/scroll are preserved.
     fsLyricsHost.appendChild(panelEl);
     panelEl.classList.remove("hidden");
+    if (linesRoot?.querySelector(".ym-sl-empty")) setFsNoLyricsState(true, false);
     amllSyncAlignPosition();
     buildFullscreenControls();
     if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
@@ -19819,6 +19797,7 @@
     document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
     fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
     stopFsStageAnimation();
+    stopFsNoLyricsAnimation();
     stopFsVideoLayoutMotion();
     stopFsNextUpMove();
     numericLabels?.clearNumericLabel(fsTimeCurrent);
@@ -20763,7 +20742,7 @@
     fsTitleCornerAnim = null;
   }
 
-  function animateFsTitleCorner(from) {
+  function animateFsTitleCorner(from, duration = 420, easing = "cubic-bezier(.22,.61,.36,1)") {
     if (!fsTitleEl || !fsMotionOK()) return;
     const to = fsTitleEl.getBoundingClientRect();
     if (!from || !from.width || !from.height || !to.width || !to.height) return;
@@ -20776,7 +20755,7 @@
           { translate: dx + "px " + dy + "px" },
           { translate: "0px 0px" },
         ],
-        { duration: 420, easing: "cubic-bezier(.22,.61,.36,1)" }
+        { duration, easing, fill: "backwards" }
       );
       fsTitleCornerAnim = anim;
       anim.finished.then(() => {
@@ -22332,100 +22311,60 @@
     linesRoot.replaceChildren(empty);
     // Fullscreen has no lines to pair the cover with, so the composition
     // collapses to a centred cover plus a Search CTA.
-    if (fsActive) {
-      setFsNoLyricsState(true);
-      watchFsNoLyrics();
-    }
+    if (fsActive) setFsNoLyricsState(true);
   }
 
-  /* ---- fullscreen no-lyrics composition --------------------
-     With nothing to read, the side-by-side composition leaves the cover pinned
-     to one half and an empty column on the other. The overlay gets a class
-     instead; the sheet uses it to centre the cover/controls, fade the lyrics
-     column away and reveal the Search CTA in the bottom-right corner. */
-  let fsNoLyricsWatch = 0;
+  let fsNoLyricsMotionTimer = 0;
+  let restoreFsNoLyricsMedia = null;
+  let restoreFsNoLyricsControls = null;
 
-  let fsNoLyricsOutTimer = 0;
+  function stopFsNoLyricsAnimation(keepTransition = false) {
+    if (fsNoLyricsMotionTimer) window.clearTimeout(fsNoLyricsMotionTimer);
+    fsNoLyricsMotionTimer = 0;
+    restoreFsNoLyricsMedia?.();
+    restoreFsNoLyricsMedia = null;
+    restoreFsNoLyricsControls?.();
+    restoreFsNoLyricsControls = null;
+    if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-nolyr-motion");
+  }
 
-  function setFsNoLyricsState(on) {
+  function setFsNoLyricsState(on, animateChange = true) {
     const overlay = fsOverlay;
-    if (!overlay) return;
-    if (fsNoLyricsOutTimer) {
-      window.clearTimeout(fsNoLyricsOutTimer);
-      fsNoLyricsOutTimer = 0;
-    }
-    if (!on) {
-      if (!overlay.classList.contains("ym-sl-fs-no-lyrics")) {
-        overlay.classList.remove("ym-sl-fs-nolyr-portrait");
-        return;
-      }
-      if (fsStage && fsLayoutMode === "side") {
-        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
-        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-        return;
-      }
-      // Slide the standard side layout back before dropping its transition.
-      // 600ms, just past the .55s slide in 05-styles: dropping the class at
-      // 480 cut the last fifth of the move (the panes jumped the rest of the
-      // way) and put the words in mid-slide. The words then fade in over the
-      // .24s transition on .LyricsContainer.
-      // Portrait cannot use that dx slide (the cover and dock make a real
-      // size/position move), so the state class comes off at the start and
-      // the base portrait layout takes them home while the words wait.
-      // Reduced motion drops the travel in 05, so there is nothing to outrun:
-      // drop the state now instead of holding the words behind an invisible
-      // 600ms wait.
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
-        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-        if (fsOverlay === overlay) applyFsStage();
-        return;
-      }
-      overlay.classList.remove("ym-sl-fs-nolyr-portrait");
-      overlay.style.setProperty("--ym-sl-fs-nolyr-dx", "0px");
-      fsNoLyricsOutTimer = window.setTimeout(() => {
-        fsNoLyricsOutTimer = 0;
-        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
-        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-        if (fsOverlay === overlay) applyFsStage();
-      }, 600);
-      return;
-    }
-    overlay.classList.add("ym-sl-fs-nolyr-portrait");
-    overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
-    if (overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
-    // Hits falls back to side with the image already centred on its first paint.
-    const forcingSide = overlay.classList.contains("ym-sl-fs-mode-hits");
+    if (!overlay || on === overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+    const forcingSide = on && overlay.classList.contains("ym-sl-fs-mode-hits");
+    const animate = animateChange && fsLayoutApplied && fsMotionOK() &&
+      !overlay.classList.contains("ym-sl-fs-no-anim");
+    const mediaStart = animate
+      ? (forcingSide ? fsHits?.artWrap : fsMediaHost)?.getBoundingClientRect()
+      : null;
+    const controlsStart = animate ? fsPlayerControls?.getBoundingClientRect() : null;
+    const titleStart = animate ? fsTitleEl?.getBoundingClientRect() : null;
+
+    stopFsNoLyricsAnimation(animate);
     if (forcingSide) {
+      const wasSuppressed = overlay.classList.contains("ym-sl-fs-no-anim");
       overlay.classList.add("ym-sl-fs-no-anim");
       applyFullscreenLayout("side", false);
+      if (!wasSuppressed) overlay.classList.remove("ym-sl-fs-no-anim");
     }
-    overlay.classList.add("ym-sl-fs-no-lyrics");
-    if (!hasFsVideo()) applyFsStage();
-    if (forcingSide) {
+    if (animate) {
+      stopFsVideoLayoutMotion();
+      stopFsStageAnimation();
+      overlay.classList.add("ym-sl-fs-nolyr-motion");
       void overlay.offsetWidth;
-      window.requestAnimationFrame(() => overlay.classList.remove("ym-sl-fs-no-anim"));
     }
-  }
+    overlay.classList.toggle("ym-sl-fs-no-lyrics", on);
+    overlay.classList.toggle("ym-sl-fs-nolyr-portrait", on);
+    applyFsStage();
+    if (!animate) return;
 
-  // Lyrics can arrive from the manual Search pick (or a retry) at any time, so
-  // the empty state cannot set the class and forget it. A 250ms poll runs only
-  // while the empty state is up and clears itself as soon as lines exist, which
-  // slides the layout back within a quarter second of the pick without any
-  // per-frame cost.
-  function watchFsNoLyrics() {
-    if (fsNoLyricsWatch) return;
-    fsNoLyricsWatch = window.setInterval(() => {
-      if (!fsActive || !fsOverlay || !linesRoot) {
-        window.clearInterval(fsNoLyricsWatch);
-        fsNoLyricsWatch = 0;
-        return;
-      }
-      if (linesRoot.querySelector(".ym-sl-empty")) return;
-      window.clearInterval(fsNoLyricsWatch);
-      fsNoLyricsWatch = 0;
-      setFsNoLyricsState(false);
-    }, 250);
+    restoreFsNoLyricsMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
+    restoreFsNoLyricsControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS, "bottom");
+    // The idle title can change parents when Studio drops out. Offset it
+    // after the dock is pinned so it travels from its visible starting point.
+    stopFsTitleCornerAnim();
+    animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
+    fsNoLyricsMotionTimer = window.setTimeout(stopFsNoLyricsAnimation, FS_STAGE_ANIM_MS + 80);
   }
 
   /* ---- fullscreen "no lyrics" notice ----------------------------------------
@@ -23625,6 +23564,7 @@
     // style) mode is active. amllSyncLyrics is a no-op unless the engine is ready,
     // and it falls back to Aurora's own Simple renderer for untimed/plain lyrics.
     amllSyncLyrics(content);
+    if (fsActive && modelLines.length) setFsNoLyricsState(false);
     lastActiveLine = -1;
     cachedFirstRealLyricStartMs = modelLines.reduce((first, line) =>
       line && !line.DotLine ? Math.min(first, line.StartTime) : first,
