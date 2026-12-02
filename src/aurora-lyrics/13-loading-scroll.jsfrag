@@ -1362,8 +1362,25 @@
 
   async function fetchUnisonLyrics(track, key, controller, options = null) {
     if (!window.YTMod || typeof window.YTMod.fetchUnison !== "function") return null;
+    const cacheKeys = unisonCacheKeysFor(track, key);
+    const cacheKey = cacheKeys[0] || "";
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    const cached = await getUnisonCacheEntry(cacheKeys);
+    if (controller.signal.aborted) return null;
+    if (cached) {
+      if (cached.hit === false) return null;
+      if (typeof cached.format === "string" && typeof cached.lyrics === "string") {
+        return {
+          format: cached.format,
+          lyrics: cached.lyrics,
+          wordByWord: cached.wordByWord === true,
+          submitter: cached.submitter || null,
+        };
+      }
+    }
     const params = new URLSearchParams();
-    if (track.videoId) params.set("v", track.videoId);
+    const videoId = track.videoId || trackVideoId(track);
+    if (videoId) params.set("v", videoId);
     else {
       params.set("song", track.title);
       if (track.artist) params.set("artist", track.artist);
@@ -1377,10 +1394,26 @@
     // signal (not a track-key mismatch) can invalidate it.
     if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
     if (!response.ok || !response.data) {
+      // A real 404 is a stable-enough "Unison has no upload" answer to skip the
+      // network for two minutes. Transport errors and 5xx are not negative
+      // cache material; the next play should retry them immediately.
+      if (response.status === 404) {
+        setUnisonCacheEntry(cacheKey, { hit: false }, UNISON_CACHE_NEGATIVE_TTL_MS);
+      }
       if (!response.aborted) alWarn(`Unison returned HTTP ${response.status || "error"}; trying the next source.`);
       return null;
     }
-    return normalizeUnisonLyrics(response.data);
+    const normalized = normalizeUnisonLyrics(response.data);
+    if (normalized) {
+      // Remember the title key so a later exact-id write can replace the
+      // earlier row instead of leaving the same upload counted twice.
+      const titleKey = cacheKeys.find((candidate) => candidate.startsWith("t:")) || "";
+      setUnisonCacheEntry(cacheKey, Object.assign({ hit: true }, normalized, {
+        videoId,
+        titleKey: titleKey !== cacheKey ? titleKey : "",
+      }));
+    }
+    return normalized;
   }
 
   function normalizeLookupText(value) {

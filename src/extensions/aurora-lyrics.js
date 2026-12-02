@@ -4602,8 +4602,12 @@
     .ym-sl-fs-controls {
       position: absolute;
       top: 18px;
-      right: 18px;
-      left: auto;
+      right: auto;
+      /* Anchor by the outer edge even at rest, so Stage can tween the real
+         left/translate pair instead of jumping from right:auto to left. */
+      left: calc(100% - 18px);
+      width: max-content;
+      translate: -100% 0;
       bottom: auto;
       z-index: 20;
       display: flex;
@@ -7136,7 +7140,8 @@
     .ym-sl-fs-controls {
       top: max(18px, env(safe-area-inset-top, 0px));
       --ym-sl-fs-toolbar-inset: max(18px, env(safe-area-inset-right, 0px));
-      right: var(--ym-sl-fs-toolbar-inset);
+      left: calc(100% - var(--ym-sl-fs-toolbar-inset));
+      right: auto;
     }
     @media (max-height: 700px) {
       .ym-sl-fs-controls {
@@ -10046,7 +10051,7 @@
            the crossing (below), so this no longer has to carry white text. */
         background-color: rgba(0, 0, 0, .42);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
+      .ym-sl-fs-overlay:is(.ym-sl-fs-flipping, .ym-sl-fs-stage-anim):not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
         opacity: 1;
         visibility: visible;
         transform: none;
@@ -13007,6 +13012,14 @@
       transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1),
         opacity .18s ease, background-color .3s ease, transform .35s cubic-bezier(.22,.61,.36,1);
     }
+    @media (prefers-reduced-motion: no-preference) {
+      /* Stage on AND off: the toolbar travels by real left/translate layout,
+         not a transform clone. The class is armed before the stage flip. */
+      .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+        transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1),
+          opacity .18s ease, background-color .3s ease, transform .35s cubic-bezier(.22,.61,.36,1);
+      }
+    }
     /* Mirror image: the cluster follows the picture to its outer edge (screen
        right) instead of hugging the pane's left edge, which put it mid-screen
        under the lyrics column. */
@@ -13785,12 +13798,12 @@
     deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
     optionsBottom.append(importMode, importButton, alfExportButton, exportActions, deletePermanentButton);
 
-    // (H) Cache section. Spicy Lyrics and Aurora Community results are cached
-    // for up to 30 days; this exposes an explicit purge so a stale or wrong
-    // match can be cleared without nuking unrelated LRCLIB data. The community
-    // store is separate, so both purge funcs must run here.
+    // (H) Cache section. Spicy Lyrics, Aurora Community and Unison results are
+    // cached for up to 30 days; this exposes an explicit purge so a stale or
+    // wrong match can be cleared without nuking unrelated LRCLIB data. The
+    // stores are separate, so every purge func must run here.
     const cacheSection = h("div", { class: "ym-sl-options-section ym-sl-cache-section" });
-    const cacheStatus = h("div", { class: "ym-sl-cache-status", text: "Spicy Lyrics and Aurora Community results are cached for up to 30 days." });
+    const cacheStatus = h("div", { class: "ym-sl-cache-status", text: "Spicy Lyrics, Aurora Community and Unison results are cached for up to 30 days." });
     const cacheClear = h("button", {
       class: "ym-sl-import ym-sl-cache-clear",
       type: "button",
@@ -13854,15 +13867,17 @@
       cacheCancel.disabled = true;
       cacheStatus.textContent = "Clearing…";
       try {
-        const [spicyCount, communityCount] = await Promise.all([
+        const [spicyCount, communityCount, unisonCount] = await Promise.all([
           spicyCacheEntryCount(),
           communityCacheEntryCount(),
+          unisonCacheEntryCount(),
         ]);
         await Promise.all([
           clearSpicyLyricsCache(),
           clearCommunityLyricsCache(),
+          clearUnisonLyricsCache(),
         ]);
-        const count = spicyCount + communityCount;
+        const count = spicyCount + communityCount + unisonCount;
         cacheStatus.textContent = count
           ? `Cleared ${count} cached ${count === 1 ? "entry" : "entries"}.`
           : "Nothing to clear — the cache was already empty.";
@@ -14017,7 +14032,7 @@
     },
       optionPageHead(
         "Cache",
-        "Spicy Lyrics and Aurora Community results are kept for up to 30 days so repeats load instantly."
+        "Spicy Lyrics, Aurora Community and Unison results are kept for up to 30 days so repeats load instantly."
       ),
       optionCard(
         "Stored results",
@@ -15426,6 +15441,7 @@
   let fsStageAnimTimer = 0;
   let restoreFsStageMedia = null;
   let restoreFsStageControls = null;
+  let restoreFsStageArtMove = null;
 
   function readStoredFsStage() {
     try {
@@ -15453,6 +15469,7 @@
     restoreFsStageMedia?.();
     restoreFsStageMedia = null;
     restoreFsStageControls?.();
+    restoreFsStageArtMove?.();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
     fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
@@ -15472,6 +15489,11 @@
     const controlsStart = animate && fsPlayerControls
       ? fsPlayerControls.getBoundingClientRect()
       : null;
+    // The two cover buttons move between a flex row on the card and an
+    // absolutely-positioned cluster on the full-height pane. Measure both
+    // states, then tween the wrapper's real left/top with the pane's geometry;
+    // the buttons ride their actual layout instead of a transform ghost.
+    const artMoveStart = animate ? captureFsStageArtMove() : null;
     if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
@@ -15497,6 +15519,7 @@
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-stage-anim");
     }, FS_STAGE_ANIM_MS + 100);
     void fsOverlay.offsetWidth;
+    animateFsStageArtMove(artMoveStart, FS_STAGE_ANIM_MS);
     restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
     animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
   }
@@ -15601,6 +15624,133 @@
      and the volume stretches with the rest of the row. This is a real layout
      tween, not a transform ghost of the old frame. */
   const FS_STAGE_CONTROL_PROPS = ["left", "top", "width", "right", "bottom", "max-width", "translate"];
+
+  const FS_STAGE_ART_UI_PROPS = [
+    "position", "inset", "top", "right", "bottom", "left", "width", "height",
+    "max-width", "max-height", "transform", "translate", "padding",
+  ];
+  const FS_STAGE_ART_WRAP_PROPS = [
+    "position", "top", "right", "bottom", "left", "width", "height",
+    "display", "transform", "translate", "gap", "margin", "align-items",
+  ];
+
+  function saveFsArtMoveStyles(el, props) {
+    const saved = {};
+    for (const prop of props) {
+      saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    }
+    return saved;
+  }
+
+  function restoreFsArtMoveStyles(el, saved) {
+    for (const prop of Object.keys(saved)) {
+      const pair = saved[prop];
+      if (pair[0]) el.style.setProperty(prop, pair[0], pair[1]);
+      else el.style.removeProperty(prop);
+    }
+  }
+
+  function fsArtButtonUnion() {
+    const ui = fsCoverSwitch?.ui;
+    if (!ui) return null;
+    const buttons = ui.querySelectorAll(".ym-sl-fs-art-layout-buttons > .ym-sl-fs-art-swap");
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const button of buttons) {
+      const rect = button.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    return Number.isFinite(left)
+      ? { left, top, width: right - left, height: bottom - top }
+      : null;
+  }
+
+  function captureFsStageArtMove() {
+    const ui = fsCoverSwitch?.ui;
+    const wrapper = ui?.querySelector(".ym-sl-fs-art-layout-buttons");
+    const union = fsArtButtonUnion();
+    const media = fsMediaHost?.getBoundingClientRect();
+    if (!ui || !wrapper || !union || !media || !media.width || !media.height) return null;
+    return {
+      ui,
+      wrapper,
+      union,
+      media,
+      gap: parseFloat(getComputedStyle(ui).gap) || 0,
+    };
+  }
+
+  /* The two cover buttons do not have a stable box of their own: the wrapper is
+     display:contents on the card and absolute on the full-height pane. Tween
+     the wrapper's actual left/top (and the gap between the buttons) while the
+     hover cluster is pinned to the media box, so they travel as real layout
+     with the picture instead of as transform clones. Restoring at the end puts
+     them exactly on the CSS destination, ready for hover/idle rules again. */
+  function animateFsStageArtMove(start, duration) {
+    if (!start || !fsMediaHost) return;
+    const { ui, wrapper } = start;
+    if (!ui.isConnected || !wrapper.isConnected) return;
+    const endUnion = fsArtButtonUnion();
+    const endMedia = fsMediaHost.getBoundingClientRect();
+    if (!endUnion || !endMedia.width || !endMedia.height) return;
+    const endGap = parseFloat(getComputedStyle(ui).gap) || 0;
+    const startLeft = start.union.left - start.media.left;
+    const startTop = start.union.top - start.media.top;
+    const endLeft = endUnion.left - endMedia.left;
+    const endTop = endUnion.top - endMedia.top;
+    if (Math.abs(endLeft - startLeft) < 0.5 &&
+        Math.abs(endTop - startTop) < 0.5 &&
+        Math.abs(endGap - start.gap) < 0.5) return;
+    const uiSaved = saveFsArtMoveStyles(ui, FS_STAGE_ART_UI_PROPS);
+    const wrapperSaved = saveFsArtMoveStyles(wrapper, FS_STAGE_ART_WRAP_PROPS);
+    ui.style.setProperty("position", "absolute");
+    ui.style.setProperty("inset", "0px");
+    ui.style.setProperty("width", "100%");
+    ui.style.setProperty("height", "100%");
+    ui.style.setProperty("max-width", "none");
+    ui.style.setProperty("max-height", "none");
+    ui.style.setProperty("transform", "none");
+    ui.style.setProperty("translate", "0px 0px");
+    ui.style.setProperty("padding", "0px");
+    wrapper.style.setProperty("position", "absolute");
+    wrapper.style.setProperty("right", "auto");
+    wrapper.style.setProperty("bottom", "auto");
+    wrapper.style.setProperty("left", startLeft + "px");
+    wrapper.style.setProperty("top", startTop + "px");
+    wrapper.style.setProperty("width", "max-content");
+    wrapper.style.setProperty("height", "auto");
+    wrapper.style.setProperty("display", "flex");
+    wrapper.style.setProperty("align-items", "flex-start");
+    wrapper.style.setProperty("transform", "none");
+    wrapper.style.setProperty("translate", "0px 0px");
+    wrapper.style.setProperty("gap", start.gap + "px");
+    wrapper.style.setProperty("margin", "0px");
+    let anim = null;
+    try {
+      anim = wrapper.animate(
+        [
+          { left: startLeft + "px", top: startTop + "px", gap: start.gap + "px" },
+          { left: endLeft + "px", top: endTop + "px", gap: endGap + "px" },
+        ],
+        { duration, easing: FS_STAGE_EASE, fill: "both" },
+      );
+    } catch (_) {
+      anim = null;
+    }
+    const restore = () => {
+      if (restoreFsStageArtMove !== restore) return;
+      restoreFsStageArtMove = null;
+      if (anim) { try { anim.cancel(); } catch (_) {} }
+      restoreFsArtMoveStyles(ui, uiSaved);
+      restoreFsArtMoveStyles(wrapper, wrapperSaved);
+    };
+    restoreFsStageArtMove = restore;
+    if (anim) anim.finished.then(restore, restore);
+    else restore();
+  }
 
   function animateFsStageControls(startRect, duration) {
     const el = fsPlayerControls;
@@ -21911,13 +22061,14 @@
     const key = currentTrackKey || getTrackKey(track);
     if (!track || !key) return;
     pendingSongCacheClear = { trackKey: key, track };
-    // LRCLIB and Aurora Community entries can go now: the lyrics on screen are
-    // already parsed, and nothing reads them again until this song restarts or
-    // is replayed. Only the Spicy entry has to wait for the song to end, because
-    // its resolve happens through the id-mapped keys.
+    // LRCLIB, Aurora Community and Unison entries can go now: the lyrics on
+    // screen are already parsed, and nothing reads them again until this song
+    // restarts or is replayed. Only the Spicy entry has to wait for the song to
+    // end, because its resolve happens through the id-mapped keys.
     lrclibCache.delete(key);
     removeLyricsPersistent(key);
     clearCommunityCacheForTrack(track).catch(() => {});
+    clearUnisonCacheForTrack(track).catch(() => {});
     refreshSongCacheRow();
     deferSpicyCacheForTrack(track, songRemainingMs(track)).catch(() => {});
   }
@@ -21969,25 +22120,34 @@
     }
     let communityCached = false;
     try {
-      const entry = await getCommunityCacheEntry(track.videoId);
+      const entry = await getCommunityCacheEntry(trackVideoId(track));
       communityCached = !!(entry && entry.hit !== false && entry.ttml);
     } catch (error) {
       communityCached = false;
     }
+    let unisonCached = false;
+    try {
+      const entry = await getUnisonCacheEntry(unisonCacheKeysFor(track, getTrackKey(track)));
+      unisonCached = !!(entry && entry.hit !== false && typeof entry.lyrics === "string");
+    } catch (error) {
+      unisonCached = false;
+    }
     // The panel may have been rebuilt while those reads were in flight.
     if (!songCacheStatus.isConnected) return;
     const spicyCached = !!(status && status.cached);
-    // LRCLIB and Aurora Community keep their own layers. Counting only Spicy
-    // hid the clear control for tracks whose lyrics came from them.
+    // LRCLIB, Aurora Community and Unison keep their own layers. Counting only
+    // Spicy hid the clear control for tracks whose lyrics came from them.
     const lrclibCached = lrclibCache.has(key) || hasLyricsPersistent(key);
-    const cached = spicyCached || communityCached || lrclibCached;
+    const cached = spicyCached || communityCached || unisonCached || lrclibCached;
     songCacheStatus.textContent = spicyCached
       ? `Cached for this song · ${status.daysLeft} ${status.daysLeft === 1 ? "day" : "days"} left.`
       : communityCached
         ? "Aurora Community lyrics cached for this song."
-        : lrclibCached
-          ? (isManualLyricsPersistent(key) ? "Saved search pick for this song." : "Cached for this song.")
-          : "Not cached for this song.";
+        : unisonCached
+          ? "Unison lyrics cached for this song."
+          : lrclibCached
+            ? (isManualLyricsPersistent(key) ? "Saved search pick for this song." : "Cached for this song.")
+            : "Not cached for this song.";
     songCacheClearButton.classList.toggle("hidden", !cached);
   }
 
@@ -23667,8 +23827,25 @@
 
   async function fetchUnisonLyrics(track, key, controller, options = null) {
     if (!window.YTMod || typeof window.YTMod.fetchUnison !== "function") return null;
+    const cacheKeys = unisonCacheKeysFor(track, key);
+    const cacheKey = cacheKeys[0] || "";
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    const cached = await getUnisonCacheEntry(cacheKeys);
+    if (controller.signal.aborted) return null;
+    if (cached) {
+      if (cached.hit === false) return null;
+      if (typeof cached.format === "string" && typeof cached.lyrics === "string") {
+        return {
+          format: cached.format,
+          lyrics: cached.lyrics,
+          wordByWord: cached.wordByWord === true,
+          submitter: cached.submitter || null,
+        };
+      }
+    }
     const params = new URLSearchParams();
-    if (track.videoId) params.set("v", track.videoId);
+    const videoId = track.videoId || trackVideoId(track);
+    if (videoId) params.set("v", videoId);
     else {
       params.set("song", track.title);
       if (track.artist) params.set("artist", track.artist);
@@ -23682,10 +23859,26 @@
     // signal (not a track-key mismatch) can invalidate it.
     if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
     if (!response.ok || !response.data) {
+      // A real 404 is a stable-enough "Unison has no upload" answer to skip the
+      // network for two minutes. Transport errors and 5xx are not negative
+      // cache material; the next play should retry them immediately.
+      if (response.status === 404) {
+        setUnisonCacheEntry(cacheKey, { hit: false }, UNISON_CACHE_NEGATIVE_TTL_MS);
+      }
       if (!response.aborted) alWarn(`Unison returned HTTP ${response.status || "error"}; trying the next source.`);
       return null;
     }
-    return normalizeUnisonLyrics(response.data);
+    const normalized = normalizeUnisonLyrics(response.data);
+    if (normalized) {
+      // Remember the title key so a later exact-id write can replace the
+      // earlier row instead of leaving the same upload counted twice.
+      const titleKey = cacheKeys.find((candidate) => candidate.startsWith("t:")) || "";
+      setUnisonCacheEntry(cacheKey, Object.assign({ hit: true }, normalized, {
+        videoId,
+        titleKey: titleKey !== cacheKey ? titleKey : "",
+      }));
+    }
+    return normalized;
   }
 
   function normalizeLookupText(value) {
@@ -23846,6 +24039,7 @@
   let spicyCacheLoad = null;
   let spicyCacheDirty = false;
   let spicyCacheFlushTimer = 0;
+  let spicyCacheFlushInFlight = false;
 
   async function loadSpicyCache() {
     if (spicyCache) {
@@ -23854,21 +24048,22 @@
     }
     if (spicyCacheLoad) return spicyCacheLoad;
     if (!window.YTMod || typeof window.YTMod.getSpicyCache !== "function") {
-      // Without the bridge every lookup is a guaranteed miss and every result
-      // is thrown away — a failure mode that looks exactly like a working
-      // resolver feeding a broken API call.
-      alWarn("cache unavailable; nothing will be saved this session.");
-      spicyCache = {};
-      return Promise.resolve(spicyCache);
+      // The page bridge can be injected a moment after this resolver starts.
+      // Do NOT assign an empty cache here: that would make the temporary miss
+      // permanent for the page session and every later lookup would bypass the
+      // stored TTML. Return an ephemeral empty object and retry next time.
+      alWarn("cache bridge not ready; this lookup may miss.");
+      return Promise.resolve({});
     }
     spicyCacheLoad = window.YTMod.getSpicyCache().then((stored) => {
       spicyCache = (stored && typeof stored === "object" && !Array.isArray(stored)) ? stored : {};
       invalidateStaleSpicyEntries();
       return spicyCache;
     }).catch((error) => {
-      alWarn("cache read failed; starting empty:", error && error.message);
-      spicyCache = {};
-      return spicyCache;
+      alWarn("cache read failed; retrying on the next lookup:", error && error.message);
+      return {};
+    }).finally(() => {
+      spicyCacheLoad = null;
     });
     return spicyCacheLoad;
   }
@@ -23876,12 +24071,19 @@
   // Writes are coalesced: a burst of cache operations (e.g. the sweep below
   // pruning several entries) collapses into one storage write.
   function flushSpicyCache() {
-    if (!spicyCache || !spicyCacheDirty) return;
-    spicyCacheDirty = false;
+    if (!spicyCache || !spicyCacheDirty || spicyCacheFlushInFlight) return;
     if (!window.YTMod || typeof window.YTMod.setSpicyCache !== "function") return;
+    spicyCacheDirty = false;
+    spicyCacheFlushInFlight = true;
     const snapshot = spicyCache;
     Promise.resolve(window.YTMod.setSpicyCache(snapshot)).catch((error) => {
+      // Keep the dirty bit so a transient bridge/storage failure is retried
+      // instead of silently throwing away the newest TTML.
+      spicyCacheDirty = true;
       alWarn("cache save failed:", error);
+    }).finally(() => {
+      spicyCacheFlushInFlight = false;
+      if (spicyCacheDirty) markSpicyCacheDirty();
     });
   }
 
@@ -23892,6 +24094,12 @@
       spicyCacheFlushTimer = 0;
       flushSpicyCache();
     }, 1500);
+  }
+
+  // A reload inside the debounce window used to drop the newest TTML. Flush on
+  // page hide as well; storage writes are independent of the document lifetime.
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", () => { flushSpicyCache(); });
   }
 
   // Drops every entry whose `exp` has passed. Called on each read so expired
@@ -23921,24 +24129,28 @@
     return true;
   }
 
-  // Drops every `sp:` entry that does NOT carry a TTML payload.
+  // Drops obsolete `sp:` entries that can no longer be trusted: old-version /
+  // malformed records, and half-written positive rows. A current negative entry
+  // (`hit: false`) is a valid answer and must survive a page reload.
   //
   // Bumping SPICY_CACHE_VERSION is supposed to invalidate the whole cache when
   // this file's parsing changes — but the cache lives in chrome.storage.local
   // and SURVIVES a code edit, so the two got out of step: a version bump ships
   // the new parser, yet `sp:` entries the old parser wrote keep short-circuiting
   // the API call forever. That is what made a fixed Line-body parser still show
-  // "no synced lyrics" for a track it could now render.
-  //
-  // Negative entries are pure disposable optimisation, so re-deriving them costs
-  // one API call at worst. Resolver entries (`r:*`) are NOT touched — they
-  // record a stable fact that spending a search round-trip would only
-  // re-learn. Runs once per page load, and only when the stored version differs.
+  // "no synced lyrics" for a track it could now render. Resolver entries (`r:*`)
+  // are NOT touched — they record a stable fact that spending a search
+  // round-trip would only re-learn.
   function invalidateStaleSpicyEntries() {
     if (!spicyCache) return 0;
     const keys = Object.keys(spicyCache);
     if (!keys.length) return 0;
-    const drops = keys.filter((k) => k.startsWith("sp:") && !(spicyCache[k] && spicyCache[k].ttml));
+    const drops = keys.filter((k) => {
+      if (!k.startsWith("sp:")) return false;
+      const entry = spicyCache[k];
+      if (!entry || typeof entry !== "object" || entry.v !== SPICY_CACHE_VERSION) return true;
+      return !entry.ttml && entry.hit !== false;
+    });
     if (!drops.length) return 0;
     drops.forEach((k) => { delete spicyCache[k]; });
     markSpicyCacheDirty();
@@ -23999,8 +24211,10 @@
   // Clears the whole Spicy Lyrics cache (settings "Clear cache" and the
   // storage-permission/consent path both route through here).
   async function clearSpicyLyricsCache() {
-    spicyCache = {};
+    spicyCache = null;
+    spicyCacheLoad = null;
     spicyCacheDirty = false;
+    prefetchedLyrics.clear();
     if (spicyCacheFlushTimer) {
       clearTimeout(spicyCacheFlushTimer);
       spicyCacheFlushTimer = 0;
@@ -24050,6 +24264,7 @@
   }
 
   async function clearSpicyCacheForTrack(track) {
+    dropPrefetchedForTrack(track);
     const cache = await loadSpicyCache();
     const keys = await spicyCacheKeysForTrack(track);
     let removed = 0;
@@ -24562,16 +24777,55 @@
 
   let communityCache = null;
   let communityCacheLoad = null;
+  let communityCacheWrite = Promise.resolve();
+  let communityCacheDirty = false;
   // In-flight fetches must not repopulate a cache the reader just cleared.
   let communityCacheEpoch = 0;
+
+  // A prefetched lower-priority result must not outlive a Community TTML that
+  // was written after it. This is the exact A -> B -> A bypass: prefetch had
+  // already chosen Spicy, then the durable Community row existed but the
+  // prefetched entry was consumed first. Keep the prefetch map in sync by the
+  // video id carried on each entry (added in 15-prefetch-search).
+  function dropPrefetchedForVideo(videoId) {
+    if (!videoId) return;
+    for (const [key, entry] of prefetchedLyrics) {
+      if (entry && entry.videoId === videoId) prefetchedLyrics.delete(key);
+    }
+  }
+
+  // The YTM player response can supply a title before it exposes the video id
+  // (especially during a queue change). The watch URL is already authoritative
+  // for the track on screen, so use it as a fallback for the exact-id caches.
+  function trackVideoId(track) {
+    if (track && track.videoId) return String(track.videoId);
+    // Only the track currently on screen may inherit the watch URL's id. A
+    // prefetched next track must never be cached under the current video.
+    if (track && currentTrackKey && typeof getTrackKey === "function"
+      && getTrackKey(track) !== currentTrackKey) return "";
+    try {
+      return new URL(window.location.href).searchParams.get("v") || "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function dropPrefetchedForTrack(track) {
+    if (!track) return;
+    const key = typeof getTrackKey === "function" ? getTrackKey(track) : "";
+    if (key) prefetchedLyrics.delete(key);
+    const videoId = trackVideoId(track);
+    if (videoId) dropPrefetchedForVideo(videoId);
+  }
 
   async function loadCommunityCache() {
     if (communityCache) return communityCache;
     if (communityCacheLoad) return communityCacheLoad;
     if (!window.YTMod || typeof window.YTMod.getCommunityCache !== "function") {
-      alWarn("community cache bridge unavailable; nothing will be cached this session.");
-      communityCache = {};
-      return communityCache;
+      // Same startup race as the Spicy cache: retry when the bridge is ready
+      // instead of pinning an empty cache for the whole page session.
+      alWarn("community cache bridge not ready; this lookup may miss.");
+      return Promise.resolve({});
     }
     communityCacheLoad = window.YTMod.getCommunityCache().then((stored) => {
       communityCache = (stored && typeof stored === "object" && !Array.isArray(stored)) ? stored : {};
@@ -24584,21 +24838,40 @@
       }
       return communityCache;
     }).catch((error) => {
-      alWarn("community cache read failed; starting empty:", error && error.message);
-      communityCache = {};
-      return communityCache;
+      alWarn("community cache read failed; retrying on the next lookup:", error && error.message);
+      return {};
+    }).finally(() => {
+      communityCacheLoad = null;
     });
     return communityCacheLoad;
   }
 
   function persistCommunityCache() {
-    if (!communityCache || !window.YTMod || typeof window.YTMod.setCommunityCache !== "function") return;
-    const entries = Object.entries(communityCache)
-      .filter(([, entry]) => entry && Number.isFinite(entry.exp) && entry.exp > Date.now())
-      .sort((a, b) => b[1].exp - a[1].exp)
-      .slice(0, COMMUNITY_CACHE_LIMIT);
-    communityCache = Object.fromEntries(entries);
-    window.YTMod.setCommunityCache(communityCache).catch((error) => {
+    if (!communityCache) return;
+    if (!window.YTMod || typeof window.YTMod.setCommunityCache !== "function") {
+      communityCacheDirty = true;
+      return;
+    }
+    const cache = communityCache;
+    // Community fetches can finish together during a fast skip. Serialize the
+    // writes and prune in place so one response cannot overwrite another with
+    // a stale snapshot.
+    communityCacheWrite = communityCacheWrite.catch(() => {}).then(() => {
+      if (cache !== communityCache) return;
+      const entries = Object.entries(cache)
+        .filter(([, entry]) => entry && Number.isFinite(entry.exp) && entry.exp > Date.now())
+        .sort((a, b) => b[1].exp - a[1].exp)
+        .slice(0, COMMUNITY_CACHE_LIMIT);
+      const keep = new Set(entries.map(([videoId]) => videoId));
+      for (const videoId of Object.keys(cache)) {
+        if (!keep.has(videoId)) delete cache[videoId];
+      }
+      communityCacheDirty = false;
+      return window.YTMod.setCommunityCache(cache).catch((error) => {
+        communityCacheDirty = true;
+        throw error;
+      });
+    }).catch((error) => {
       alWarn("could not persist community cache:", error && error.message);
     });
   }
@@ -24627,6 +24900,7 @@
         v: COMMUNITY_CACHE_VERSION,
         exp: Date.now() + Math.min(ttl, COMMUNITY_CACHE_TTL_MS),
       });
+      dropPrefetchedForVideo(videoId);
       persistCommunityCache();
     }).catch(() => {});
   }
@@ -24645,22 +24919,32 @@
 
   async function clearCommunityLyricsCache() {
     const cache = await loadCommunityCache();
+    const loaded = communityCache === cache;
     const count = Object.keys(cache).length;
     communityCacheEpoch += 1;
-    for (const videoId of Object.keys(cache)) delete cache[videoId];
-    communityCache = cache;
-    if (!window.YTMod || typeof window.YTMod.setCommunityCache !== "function") return count;
+    prefetchedLyrics.clear();
+    if (loaded) {
+      for (const videoId of Object.keys(cache)) delete cache[videoId];
+      communityCache = cache;
+    }
+    if (!window.YTMod || typeof window.YTMod.setCommunityCache !== "function") {
+      communityCacheDirty = true;
+      return loaded ? count : 0;
+    }
     try {
       await window.YTMod.setCommunityCache({});
+      communityCacheDirty = false;
     } catch (error) {
+      communityCacheDirty = true;
       alWarn("could not clear Aurora Community cache:", error);
     }
     return count;
   }
 
   async function clearCommunityCacheForTrack(track) {
-    const videoId = track && track.videoId ? String(track.videoId) : "";
+    const videoId = trackVideoId(track);
     if (!videoId) return 0;
+    dropPrefetchedForTrack(track);
     const cache = await loadCommunityCache();
     const hadEntry = !!cache[videoId];
     // Even a miss can be re-cached by a fetch already in flight.
@@ -24670,6 +24954,200 @@
       persistCommunityCache();
     }
     return hadEntry ? 1 : 0;
+  }
+
+  // ---- Unison (TTML/LRC community uploads) --------------------------------
+  // Unison is keyed by video id, but can fall back to title/artist when YTM has
+  // not exposed a video id yet. Store the normalized result exactly as the
+  // renderer consumes it so LRC vs TTML, word timing and submitter credits all
+  // survive a replay or reload. The cache is separate from Community/Spicy so a
+  // version bump or clear cannot take another provider's rows with it.
+  const UNISON_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  const UNISON_CACHE_NEGATIVE_TTL_MS = 2 * 60 * 1000;
+  const UNISON_CACHE_VERSION = 1;
+  const UNISON_CACHE_LIMIT = 60;
+
+  let unisonCache = null;
+  let unisonCacheLoad = null;
+  let unisonCacheWrite = Promise.resolve();
+  let unisonCacheDirty = false;
+  let unisonCacheEpoch = 0;
+
+  // A track can be fetched before YTM exposes its video id (title key), then
+  // revisited with the id available. Read and clear both keys so the older
+  // title-keyed row is still a cache hit, and migrate it to the id key on read.
+  function unisonCacheKeysFor(track, key) {
+    const keys = [];
+    const videoId = trackVideoId(track);
+    if (videoId) keys.push(`v:${videoId}`);
+    const fallback = typeof key === "string" ? key : "";
+    if (fallback) keys.push(`t:${fallback}`);
+    return keys;
+  }
+
+  async function loadUnisonCache() {
+    if (unisonCache) return unisonCache;
+    if (unisonCacheLoad) return unisonCacheLoad;
+    if (!window.YTMod || typeof window.YTMod.getUnisonCache !== "function") {
+      alWarn("Unison cache bridge not ready; this lookup may miss.");
+      return Promise.resolve({});
+    }
+    unisonCacheLoad = window.YTMod.getUnisonCache().then((stored) => {
+      unisonCache = (stored && typeof stored === "object" && !Array.isArray(stored)) ? stored : {};
+      const now = Date.now();
+      for (const [key, entry] of Object.entries(unisonCache)) {
+        if (!entry || !Number.isFinite(entry.exp) || entry.exp <= now
+          || entry.v !== UNISON_CACHE_VERSION) {
+          delete unisonCache[key];
+        }
+      }
+      return unisonCache;
+    }).catch((error) => {
+      alWarn("Unison cache read failed; retrying on the next lookup:", error && error.message);
+      return {};
+    }).finally(() => {
+      unisonCacheLoad = null;
+    });
+    return unisonCacheLoad;
+  }
+
+  function persistUnisonCache() {
+    if (!unisonCache) return;
+    if (!window.YTMod || typeof window.YTMod.setUnisonCache !== "function") {
+      unisonCacheDirty = true;
+      return;
+    }
+    const cache = unisonCache;
+    unisonCacheWrite = unisonCacheWrite.catch(() => {}).then(() => {
+      if (cache !== unisonCache) return;
+      const entries = Object.entries(cache)
+        .filter(([, entry]) => entry && Number.isFinite(entry.exp) && entry.exp > Date.now())
+        .sort((a, b) => b[1].exp - a[1].exp)
+        .slice(0, UNISON_CACHE_LIMIT);
+      const keep = new Set(entries.map(([key]) => key));
+      for (const key of Object.keys(cache)) {
+        if (!keep.has(key)) delete cache[key];
+      }
+      unisonCacheDirty = false;
+      return window.YTMod.setUnisonCache(cache).catch((error) => {
+        unisonCacheDirty = true;
+        throw error;
+      });
+    }).catch((error) => {
+      alWarn("could not persist Unison cache:", error && error.message);
+    });
+  }
+
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", () => {
+      if (communityCacheDirty) persistCommunityCache();
+      if (unisonCacheDirty) persistUnisonCache();
+    });
+  }
+
+  async function getUnisonCacheEntry(cacheKeys) {
+    const keys = (Array.isArray(cacheKeys) ? cacheKeys : [cacheKeys]).filter(Boolean);
+    if (!keys.length) return null;
+    const cache = await loadUnisonCache();
+    let negative = null;
+    for (const cacheKey of keys) {
+      const entry = cache[cacheKey];
+      if (!entry) continue;
+      if (!Number.isFinite(entry.exp) || entry.exp <= Date.now()
+        || entry.v !== UNISON_CACHE_VERSION) {
+        delete cache[cacheKey];
+        persistUnisonCache();
+        continue;
+      }
+      // A positive title-keyed hit is still the same upload after the video id
+      // arrives. Move it to the exact-id key so one row serves both lookups.
+      if (entry.hit === false) {
+        negative = entry;
+      } else {
+        if (keys[0] && cacheKey !== keys[0]) {
+          cache[keys[0]] = entry;
+          delete cache[cacheKey];
+          persistUnisonCache();
+        }
+        return entry;
+      }
+    }
+    return negative;
+  }
+
+  function setUnisonCacheEntry(cacheKey, entry, ttlMs) {
+    if (!cacheKey) return;
+    const epoch = unisonCacheEpoch;
+    loadUnisonCache().then((cache) => {
+      if (epoch !== unisonCacheEpoch) return;
+      const ttl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : UNISON_CACHE_TTL_MS;
+      const record = Object.assign({}, entry, {
+        v: UNISON_CACHE_VERSION,
+        exp: Date.now() + Math.min(ttl, UNISON_CACHE_TTL_MS),
+      });
+      // The same upload may already be stored under its title key. Replace
+      // that row when the exact video id arrives so it is counted only once.
+      if (record.titleKey && record.titleKey !== cacheKey) delete cache[record.titleKey];
+      cache[cacheKey] = record;
+      persistUnisonCache();
+    }).catch(() => {});
+  }
+
+  async function unisonCacheEntryCount() {
+    const cache = await loadUnisonCache();
+    const now = Date.now();
+    const identities = new Set();
+    return Object.keys(cache).filter((key) => {
+      const entry = cache[key];
+      if (!entry || entry.v !== UNISON_CACHE_VERSION
+        || !Number.isFinite(entry.exp) || entry.exp <= now) return false;
+      const identity = entry.videoId || key;
+      if (identities.has(identity)) return false;
+      identities.add(identity);
+      return true;
+    }).length;
+  }
+
+  async function clearUnisonLyricsCache() {
+    const cache = await loadUnisonCache();
+    const loaded = unisonCache === cache;
+    const count = Object.keys(cache).length;
+    unisonCacheEpoch += 1;
+    prefetchedLyrics.clear();
+    if (loaded) {
+      for (const key of Object.keys(cache)) delete cache[key];
+      unisonCache = cache;
+    }
+    if (!window.YTMod || typeof window.YTMod.setUnisonCache !== "function") {
+      unisonCacheDirty = true;
+      return loaded ? count : 0;
+    }
+    try {
+      await window.YTMod.setUnisonCache({});
+      unisonCacheDirty = false;
+    } catch (error) {
+      unisonCacheDirty = true;
+      alWarn("could not clear Unison cache:", error);
+    }
+    return count;
+  }
+
+  async function clearUnisonCacheForTrack(track) {
+    const cacheKeys = unisonCacheKeysFor(track, typeof getTrackKey === "function" ? getTrackKey(track) : "");
+    if (!cacheKeys.length) return 0;
+    dropPrefetchedForTrack(track);
+    const cache = await loadUnisonCache();
+    let count = 0;
+    for (const cacheKey of cacheKeys) {
+      if (cache[cacheKey]) {
+        delete cache[cacheKey];
+        count += 1;
+      }
+    }
+    // Even a miss can be re-cached by a fetch already in flight.
+    unisonCacheEpoch += 1;
+    if (count) persistUnisonCache();
+    return count;
   }
 
   function communityPerson(raw, maker = false) {
@@ -24703,9 +25181,90 @@
     };
   }
 
+  // Cache-only Community lookup used before a prefetched lower-priority source
+  // is rendered. This deliberately does not touch the network: a prefetch hit
+  // should stay instant, but it must never hide a durable Community TTML.
+  async function applyCachedCommunityLyrics(track, key) {
+    const videoId = trackVideoId(track);
+    if (!videoId) return false;
+    const cached = await getCommunityCacheEntry(videoId);
+    if (key && key !== currentTrackKey) return false;
+    if (!cached || cached.hit === false || !cached.ttml) return false;
+    pendingSpicyCredits = {
+      attribution: cached.attribution
+        ? normalizeCommunityAttribution(cached.attribution, cached.test === true)
+        : null,
+      songwriters: [],
+      uploadId: cached.uploadId || "",
+      test: cached.test === true,
+    };
+    if (loadTTML(cached.ttml, "external")) {
+      alLog(`served TTML from Aurora Community cache (${videoId}).`);
+      return true;
+    }
+    pendingSpicyCredits = null;
+    return false;
+  }
+
+  // Cache-only Spicy lookup used before a lower-priority prefetched winner.
+  // Resolving the Spotify id is already cached by the failed Spicy attempt, so
+  // this cannot add a network request to the normal path.
+  async function applyCachedSpicyLyrics(track, key) {
+    const keys = await spicyCacheKeysForTrack(track);
+    const cache = await loadSpicyCache();
+    if (key && key !== currentTrackKey) return false;
+    for (const cacheKey of keys) {
+      const cached = cache[cacheKey];
+      if (!cached || typeof cached.ttml !== "string" || !cached.ttml) continue;
+      if (cached.hit === false || cached.v !== SPICY_CACHE_VERSION
+        || !Number.isFinite(cached.exp) || cached.exp <= Date.now()) continue;
+      pendingSpicyCredits = {
+        attribution: cached.attribution || null,
+        songwriters: Array.isArray(cached.songwriters) ? cached.songwriters : [],
+      };
+      if (loadTTML(cached.ttml, "external")) {
+        alLog(`served TTML from Spicy cache (${cached.spotifyId || cacheKey}).`);
+        return true;
+      }
+      pendingSpicyCredits = null;
+    }
+    return false;
+  }
+
+  // A cached Unison upload outranks only LRCLIB. Spicy and Community are still
+  // higher priority, so this is used only when prefetch fell through to LRCLIB.
+  async function applyCachedUnisonLyrics(track, key) {
+    const cached = await getUnisonCacheEntry(unisonCacheKeysFor(track, key));
+    if (key && key !== currentTrackKey) return false;
+    if (!cached || cached.hit === false || typeof cached.lyrics !== "string") return false;
+    const attribution = {
+      source: "unison",
+      provider: "Unison",
+      uploader: cached.submitter || null,
+      maker: null,
+      songwriters: [],
+    };
+    if (cached.format === "lrc") {
+      if (loadLRCLyrics({ syncedLyrics: cached.lyrics }, track.durationMs, "Unison", attribution)) {
+        alLog("synced lyrics rendered from cached Unison upload.");
+        return true;
+      }
+      return false;
+    }
+    if (cached.format !== "ttml") return false;
+    pendingSpicyCredits = { attribution, songwriters: [] };
+    if (loadTTML(cached.lyrics, "external")) {
+      alLog("TTML rendered from cached Unison upload.");
+      return true;
+    }
+    pendingSpicyCredits = null;
+    return false;
+  }
+
   async function fetchCommunityLyrics(track, key, controller, options = null) {
-    if (!track || !track.videoId) return null;
-    const videoId = String(track.videoId);
+    if (!track) return null;
+    const videoId = trackVideoId(track);
+    if (!videoId) return null;
     const cached = await getCommunityCacheEntry(videoId);
     if (cached) {
       if (cached.hit === false) {
@@ -25019,6 +25578,32 @@
     if (prefetched) {
       prefetchedLyrics.delete(key);
       if (stale()) return;
+      // Prefetch runs before the track change and can choose Spicy while a
+      // Community TTML is already durable (or is written during the gap). A
+      // cached Community row is the highest-priority source, so re-check it
+      // before accepting a lower-priority prefetched winner.
+      if (prefetched.source !== "community") {
+        const cachedCommunity = await applyCachedCommunityLyrics(track, key);
+        if (stale()) return;
+        if (cachedCommunity) return;
+      }
+      // Prefetch picked LRCLIB, but a Unison row was written after that lookup
+      // (or already existed under the other cache key). Unison outranks LRCLIB.
+      // A cached Spicy upload outranks both Unison and LRCLIB. Prefetch can
+      // pick either while a Spicy row existed or was written during the gap.
+      // A line-level Unison prefetch may have replaced line-level Spicy; in that
+      // one case a cached Spicy row is lower priority and must not win.
+      if (prefetched.source === "lrclib"
+        || (prefetched.source === "unison" && prefetched.wordByWord !== true)) {
+        const cachedSpicy = await applyCachedSpicyLyrics(track, key);
+        if (stale()) return;
+        if (cachedSpicy) return;
+      }
+      if (prefetched.source === "lrclib") {
+        const cachedUnison = await applyCachedUnisonLyrics(track, key);
+        if (stale()) return;
+        if (cachedUnison) return;
+      }
       if (applyPrefetchedLyrics(prefetched, track)) {
         alLog(`prefetched ${prefetched.source} lyrics rendered.`);
         return;
@@ -25357,11 +25942,12 @@
     const key = getTrackKey(next);
     if (!key || key === currentTrackKey) return;
     if (prefetchedLyrics.has(key) || prefetchInFlightKey === key) return;
+    const nextVideoId = next.videoId ? String(next.videoId) : "";
 
     // A persisted LRCLIB answer is already an instant fallback. Keep it while
     // Community / Spicy / Unison get their one chance to outrank it.
     const fallback = lrclibCache.get(key) || getLyricsPersistent(key);
-    if (fallback) rememberPrefetchedLyrics(key, { source: "lrclib", data: fallback });
+    if (fallback) rememberPrefetchedLyrics(key, { source: "lrclib", data: fallback, videoId: nextVideoId });
 
     const controller = new AbortController();
     if (prefetchAbort) prefetchAbort.abort();
@@ -25371,7 +25957,10 @@
     const stale = () => reqId !== prefetchSeq || controller.signal.aborted;
     const save = (entry) => {
       if (stale()) return;
-      rememberPrefetchedLyrics(key, entry);
+      // The Community cache can be written after this prefetch starts. Carry
+      // the video id so a newer Community row can invalidate the prefetched
+      // lower-priority winner instead of being bypassed on the next play.
+      rememberPrefetchedLyrics(key, Object.assign({ videoId: nextVideoId }, entry));
     };
     const attempt = async (label, fn) => {
       try {
@@ -25448,6 +26037,7 @@
           source: "unison",
           format: unison.format,
           lyrics: unison.lyrics,
+          wordByWord: unison.wordByWord === true,
           submitter: unison.submitter || null,
         });
         return;
@@ -32896,6 +33486,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // The frame owns the scroll, but the host owns the pill: its fullscreen
       // clearance rule is the one that keeps Next up from covering it.
       setJumpButtonVisible(data.visible === true);
+    } else if (data.type === "aurora-spicy:togglePlay") {
+      // Space is handled inside the frame so it cannot scroll the lyrics. The
+      // host owns playback, so toggle the real player here.
+      const player = window.YTMod && window.YTMod.player;
+      if (player && typeof player.togglePlay === "function") player.togglePlay();
     } else if (data.type === "aurora-spicy:seek") {
       const ms = Number(data.positionMs);
       if (!Number.isFinite(ms)) return;

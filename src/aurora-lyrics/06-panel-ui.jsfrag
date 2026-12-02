@@ -399,12 +399,12 @@
     deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
     optionsBottom.append(importMode, importButton, alfExportButton, exportActions, deletePermanentButton);
 
-    // (H) Cache section. Spicy Lyrics and Aurora Community results are cached
-    // for up to 30 days; this exposes an explicit purge so a stale or wrong
-    // match can be cleared without nuking unrelated LRCLIB data. The community
-    // store is separate, so both purge funcs must run here.
+    // (H) Cache section. Spicy Lyrics, Aurora Community and Unison results are
+    // cached for up to 30 days; this exposes an explicit purge so a stale or
+    // wrong match can be cleared without nuking unrelated LRCLIB data. The
+    // stores are separate, so every purge func must run here.
     const cacheSection = h("div", { class: "ym-sl-options-section ym-sl-cache-section" });
-    const cacheStatus = h("div", { class: "ym-sl-cache-status", text: "Spicy Lyrics and Aurora Community results are cached for up to 30 days." });
+    const cacheStatus = h("div", { class: "ym-sl-cache-status", text: "Spicy Lyrics, Aurora Community and Unison results are cached for up to 30 days." });
     const cacheClear = h("button", {
       class: "ym-sl-import ym-sl-cache-clear",
       type: "button",
@@ -468,15 +468,17 @@
       cacheCancel.disabled = true;
       cacheStatus.textContent = "Clearing…";
       try {
-        const [spicyCount, communityCount] = await Promise.all([
+        const [spicyCount, communityCount, unisonCount] = await Promise.all([
           spicyCacheEntryCount(),
           communityCacheEntryCount(),
+          unisonCacheEntryCount(),
         ]);
         await Promise.all([
           clearSpicyLyricsCache(),
           clearCommunityLyricsCache(),
+          clearUnisonLyricsCache(),
         ]);
-        const count = spicyCount + communityCount;
+        const count = spicyCount + communityCount + unisonCount;
         cacheStatus.textContent = count
           ? `Cleared ${count} cached ${count === 1 ? "entry" : "entries"}.`
           : "Nothing to clear — the cache was already empty.";
@@ -631,7 +633,7 @@
     },
       optionPageHead(
         "Cache",
-        "Spicy Lyrics and Aurora Community results are kept for up to 30 days so repeats load instantly."
+        "Spicy Lyrics, Aurora Community and Unison results are kept for up to 30 days so repeats load instantly."
       ),
       optionCard(
         "Stored results",

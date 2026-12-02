@@ -415,6 +415,11 @@
       // The frame owns the scroll, but the host owns the pill: its fullscreen
       // clearance rule is the one that keeps Next up from covering it.
       setJumpButtonVisible(data.visible === true);
+    } else if (data.type === "aurora-spicy:togglePlay") {
+      // Space is handled inside the frame so it cannot scroll the lyrics. The
+      // host owns playback, so toggle the real player here.
+      const player = window.YTMod && window.YTMod.player;
+      if (player && typeof player.togglePlay === "function") player.togglePlay();
     } else if (data.type === "aurora-spicy:seek") {
       const ms = Number(data.positionMs);
       if (!Number.isFinite(ms)) return;

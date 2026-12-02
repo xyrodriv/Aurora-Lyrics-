@@ -2349,8 +2349,12 @@
     .ym-sl-fs-controls {
       position: absolute;
       top: 18px;
-      right: 18px;
-      left: auto;
+      right: auto;
+      /* Anchor by the outer edge even at rest, so Stage can tween the real
+         left/translate pair instead of jumping from right:auto to left. */
+      left: calc(100% - 18px);
+      width: max-content;
+      translate: -100% 0;
       bottom: auto;
       z-index: 20;
       display: flex;
@@ -4883,7 +4887,8 @@
     .ym-sl-fs-controls {
       top: max(18px, env(safe-area-inset-top, 0px));
       --ym-sl-fs-toolbar-inset: max(18px, env(safe-area-inset-right, 0px));
-      right: var(--ym-sl-fs-toolbar-inset);
+      left: calc(100% - var(--ym-sl-fs-toolbar-inset));
+      right: auto;
     }
     @media (max-height: 700px) {
       .ym-sl-fs-controls {
@@ -7793,7 +7798,7 @@
            the crossing (below), so this no longer has to carry white text. */
         background-color: rgba(0, 0, 0, .42);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
+      .ym-sl-fs-overlay:is(.ym-sl-fs-flipping, .ym-sl-fs-stage-anim):not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
         opacity: 1;
         visibility: visible;
         transform: none;
@@ -10753,6 +10758,14 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
       transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1),
         opacity .18s ease, background-color .3s ease, transform .35s cubic-bezier(.22,.61,.36,1);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      /* Stage on AND off: the toolbar travels by real left/translate layout,
+         not a transform clone. The class is armed before the stage flip. */
+      .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+        transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1),
+          opacity .18s ease, background-color .3s ease, transform .35s cubic-bezier(.22,.61,.36,1);
+      }
     }
     /* Mirror image: the cluster follows the picture to its outer edge (screen
        right) instead of hugging the pane's left edge, which put it mid-screen

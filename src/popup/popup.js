@@ -970,15 +970,23 @@ function mksaveValues(ext, values) {
   mkBroadcast({ type: "ytmod-saveSettings", id: ext.id, values });
 }
 
+function mkDefaultEnabled(ext) {
+  const policy = window.AURORA_ADDONS && window.AURORA_ADDONS.defaultEnabledFor;
+  return typeof policy === "function" ? policy(ext) : !ext || ext.defaultEnabled !== false;
+}
+
 function mkInstall(ext) {
+  const enabled = mkDefaultEnabled(ext);
   mkWithTab((tab) => {
     if (tab) {
-      mkBroadcast({ type: "ytmod-setEnabled", id: ext.id, on: true });
+      // Install and enable/disable in the content script so a seasonal add-on
+      // can arrive off instead of flashing its effect first.
+      mkBroadcast({ type: "ytmod-install", id: ext.id });
       window.setTimeout(loadMarketplace, 500);
       return;
     }
     mkState.registry[ext.id] = {
-      enabled: true,
+      enabled,
       version: ext.version || "?",
       installedAt: Date.now(),
     };

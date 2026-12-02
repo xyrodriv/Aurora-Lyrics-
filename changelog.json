@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "1.7.2",
+      "date": "2026-12-02",
+      "title": "Winter mode, smoother Studio, and profile links.",
+      "features": [
+        "**Winter mode** is here: turn it on for snowy backgrounds and a refreshed seasonal look.",
+        "TTML profiles now use your username in the link, like [aurora-lyrics.com/reckliv3](https://aurora-lyrics.com/reckliv3), instead of your Discord ID.",
+        "Community and Unison lyrics are cached for 30 days, so repeat songs load instantly; clear the cache in settings."
+      ],
+      "fixes": [
+        "Fullscreen Studio: the cover buttons and top controls now glide into place instead of snapping, in both directions and on either cover side.",
+        "Spicy Lyrics fullscreen: Space now pauses or plays instead of scrolling the lyrics."
+      ]
+    },
+    {
       "version": "1.7.1",
       "date": "2026-11-30",
       "title": "Lyrics improvements",

@@ -487,17 +487,20 @@
     console.debug("[YTMod] Spicy cache empty or unreadable; starting fresh.");
     return {};
   };
-  const setSpicyCache = (cache) => new Promise((res) => {
+  const setSpicyCache = (cache) => new Promise((res, rej) => {
     const count = cache && typeof cache === "object" ? Object.keys(cache).length : 0;
     chrome.storage.local.set({ [SPICY_CACHE_KEY]: cache }, () => {
       // A dropped entry here means the page world handed us an object it could
       // not serialise (a cycle, or a structured-clone-hostile value), which
-      // silently costs a re-fetch on the next play.
+      // silently costs a re-fetch on the next play. Reject so the page keeps
+      // its dirty bit and can retry instead of assuming the write landed.
       if (chrome.runtime.lastError) {
-        console.warn(`[YTMod] Spicy cache write FAILED (${count} entries):`, chrome.runtime.lastError.message);
-      } else {
-        console.debug(`[YTMod] Spicy cache stored: ${count} entries.`);
+        const message = chrome.runtime.lastError.message;
+        console.warn(`[YTMod] Spicy cache write FAILED (${count} entries):`, message);
+        rej(new Error(message));
+        return;
       }
+      console.debug(`[YTMod] Spicy cache stored: ${count} entries.`);
       res();
     });
   });
@@ -520,10 +523,34 @@
     const saved = await safeStorageGet(COMMUNITY_CACHE_KEY, null);
     return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
   };
-  const setCommunityCache = (cache) => new Promise((res) => {
+  const setCommunityCache = (cache) => new Promise((res, rej) => {
     chrome.storage.local.set({ [COMMUNITY_CACHE_KEY]: cache }, () => {
       if (chrome.runtime.lastError) {
-        console.warn("[YTMod] Aurora Community cache write failed:", chrome.runtime.lastError.message);
+        const message = chrome.runtime.lastError.message;
+        console.warn("[YTMod] Aurora Community cache write failed:", message);
+        rej(new Error(message));
+        return;
+      }
+      res();
+    });
+  });
+  // ---- Unison TTML/LRC cache -----------------------------------------------
+  // Unison is community-fed and can return either TTML or LRC. Keep its cache
+  // separate for the same reason as the other stores: a cache-version bump for
+  // one provider must not invalidate another provider's rows. The page script
+  // owns TTLs and pruning; this side only persists the object.
+  const UNISON_CACHE_KEY = "ytmod_unison_lyrics_cache";
+  const getUnisonCache = async () => {
+    const saved = await safeStorageGet(UNISON_CACHE_KEY, null);
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  };
+  const setUnisonCache = (cache) => new Promise((res, rej) => {
+    chrome.storage.local.set({ [UNISON_CACHE_KEY]: cache }, () => {
+      if (chrome.runtime.lastError) {
+        const message = chrome.runtime.lastError.message;
+        console.warn("[YTMod] Unison cache write failed:", message);
+        rej(new Error(message));
+        return;
       }
       res();
     });
@@ -616,7 +643,12 @@
   if (!window.AURORA_ADDONS) {
     throw new Error("addons-catalog.js must load before content.js");
   }
-  const { APPLE_THEME_ID, APPLE_THEME_NAME, AVAILABLE } = window.AURORA_ADDONS;
+  const {
+    APPLE_THEME_ID,
+    APPLE_THEME_NAME,
+    AVAILABLE,
+    defaultEnabledFor = (ext) => !ext || ext.defaultEnabled !== false,
+  } = window.AURORA_ADDONS;
   const findAvail = (id) => AVAILABLE.find((a) => a.id === id);
 
   /* ---- applied-style cache (for disable/uninstall) ----
@@ -714,8 +746,12 @@
     } else {
       if (ext.cssUrl) clearThemeOptions();
       if (applied[id + "_css"]) { try { applied[id + "_css"].remove(); } catch (e) {} delete applied[id + "_css"]; }
-      if (applied[id + "_js"]) {
+      // Post even if this content-script lifecycle did not create the node: an
+      // old page-world instance can survive a reload and still owns its listener.
+      if (ext.jsUrl || ext.js) {
         window.postMessage({ type: "ytmod-ext", id, action: "disable" }, "*");
+      }
+      if (applied[id + "_js"]) {
         const node = applied[id + "_js"];
         delete applied[id + "_js"];
         setTimeout(() => { try { node.remove(); } catch (e) {} }, 60);
@@ -2518,13 +2554,22 @@
     // arrive here, and Low mode must refuse all three.
     if (lowModeBlocks(id)) { toast(lowModeNotice(id)); return; }
     const reg = await getReg();
-    reg[id] = { enabled: true, version: ext.version || "?", installedAt: Date.now() };
+    // Most add-ons start working when installed. Winter is seasonal and starts
+    // off; its card's switch is the explicit opt-in for snow and the garland.
+    const enabled = defaultEnabledFor(ext);
+    reg[id] = { enabled, version: ext.version || "?", installedAt: Date.now() };
     await setReg(reg);
-    await makeThemeExclusive(id);
-    applyExtension(id, true);
-    toast((ext.name || id) + " installed");
+    if (enabled) {
+      await makeThemeExclusive(id);
+      applyExtension(id, true);
+    } else {
+      // A reinstall can happen without a page reload. If an old Winter script is
+      // still attached, turn it off now instead of leaving snow on an Off row.
+      applyExtension(id, false);
+    }
+    toast((ext.name || id) + (enabled ? " installed" : " installed (off)"));
     renderSection(true);
-    console.debug("[YTMod] installed extension:", id);
+    console.debug("[YTMod] installed extension:", id, enabled ? "enabled" : "off");
   }
 
   async function setEnabled(id, on) {
@@ -2743,6 +2788,8 @@
           case "clearSpicyCache": await clearSpicyCache(); r = true; break;
           case "getCommunityCache": r = await getCommunityCache(); break;
           case "setCommunityCache": await setCommunityCache(args[0]); r = true; break;
+          case "getUnisonCache": r = await getUnisonCache(); break;
+          case "setUnisonCache": await setUnisonCache(args[0]); r = true; break;
           case "fetchLRCLIB": r = await fetchLRCLIB(args[0]); break;
           case "fetchUnison": r = await fetchUnison(args[0]); break;
           default: throw new Error("unknown method " + method);
@@ -6972,6 +7019,12 @@
         .catch(() => sendResponse({ ok: false }));
       return true;
     }
+    else if (msg.type === "ytmod-install" && typeof msg.id === "string") {
+      install(msg.id)
+        .then(() => { renderSection(true); sendResponse({ ok: true }); })
+        .catch(() => sendResponse({ ok: false }));
+      return true;
+    }
     else if (msg.type === "ytmod-saveSettings" && typeof msg.id === "string") {
       saveExtensionSettings(msg.id, msg.values || {})
         .then(() => {
@@ -8303,7 +8356,11 @@
       ]) {
         if (!reg[id]) {
           const ext = findAvail(id);
-          reg[id] = { enabled: true, version: (ext && ext.version) || "?", installedAt: Date.now() };
+          reg[id] = {
+            enabled: defaultEnabledFor(ext),
+            version: (ext && ext.version) || "?",
+            installedAt: Date.now(),
+          };
           registryChanged = true;
         }
       }

@@ -1157,6 +1157,8 @@
     clearSpicyCache: () => cmd("clearSpicyCache"),
     getCommunityCache: () => cmd("getCommunityCache"),
     setCommunityCache: (cache) => cmd("setCommunityCache", [cache]),
+    getUnisonCache: () => cmd("getUnisonCache"),
+    setUnisonCache: (cache) => cmd("setUnisonCache", [cache]),
     fetchLRCLIB: (url) => cmd("fetchLRCLIB", [url]),
     fetchUnison: (url) => cmd("fetchUnison", [url]),
   };

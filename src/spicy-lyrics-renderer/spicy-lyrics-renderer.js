@@ -3546,7 +3546,8 @@
     smoothSpring.SetGoal(goal);
   }
   function stepSmoothScroll(now) {
-    if (!smoothActive || !smoothSpring || !scroller) return;
+    if (!smoothActive || !scroller) return;
+    if (!smoothSpring) return;
     const goal = smoothGoal;
     smoothSpring.SetGoal(goal);
     const raw = smoothLastTs === null ? 1 / 60 : Math.min((now - smoothLastTs) / 1e3, SMOOTH_SCROLL_MAX_ELAPSED);
@@ -4039,7 +4040,18 @@
     scroller.addEventListener("touchstart", noteManualScroll, { passive: true });
     scroller.addEventListener("pointerdown", noteManualScroll);
     window.addEventListener("keydown", (event) => {
-      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) {
+      if (event.key === " " || event.code === "Space") {
+        if (event.shiftKey) {
+          noteManualScroll(event);
+          return;
+        }
+        event.preventDefault();
+        if (!event.repeat) {
+          window.parent.postMessage({ type: "aurora-spicy:togglePlay" }, "*");
+        }
+        return;
+      }
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) {
         noteManualScroll(event);
       }
     });

@@ -83,11 +83,12 @@
     const key = getTrackKey(next);
     if (!key || key === currentTrackKey) return;
     if (prefetchedLyrics.has(key) || prefetchInFlightKey === key) return;
+    const nextVideoId = next.videoId ? String(next.videoId) : "";
 
     // A persisted LRCLIB answer is already an instant fallback. Keep it while
     // Community / Spicy / Unison get their one chance to outrank it.
     const fallback = lrclibCache.get(key) || getLyricsPersistent(key);
-    if (fallback) rememberPrefetchedLyrics(key, { source: "lrclib", data: fallback });
+    if (fallback) rememberPrefetchedLyrics(key, { source: "lrclib", data: fallback, videoId: nextVideoId });
 
     const controller = new AbortController();
     if (prefetchAbort) prefetchAbort.abort();
@@ -97,7 +98,10 @@
     const stale = () => reqId !== prefetchSeq || controller.signal.aborted;
     const save = (entry) => {
       if (stale()) return;
-      rememberPrefetchedLyrics(key, entry);
+      // The Community cache can be written after this prefetch starts. Carry
+      // the video id so a newer Community row can invalidate the prefetched
+      // lower-priority winner instead of being bypassed on the next play.
+      rememberPrefetchedLyrics(key, Object.assign({ videoId: nextVideoId }, entry));
     };
     const attempt = async (label, fn) => {
       try {
@@ -174,6 +178,7 @@
           source: "unison",
           format: unison.format,
           lyrics: unison.lyrics,
+          wordByWord: unison.wordByWord === true,
           submitter: unison.submitter || null,
         });
         return;

@@ -282,7 +282,8 @@ function retargetSmoothScroll(index: number, instant: boolean) {
 }
 
 function stepSmoothScroll(now: number) {
-	if (!smoothActive || !smoothSpring || !scroller) return;
+	if (!smoothActive || !scroller) return;
+	if (!smoothSpring) return;
 	const goal = smoothGoal;
 	smoothSpring.SetGoal(goal);
 	const raw = smoothLastTs === null
@@ -835,7 +836,22 @@ if (scroller) {
 	scroller.addEventListener("touchstart", noteManualScroll, { passive: true });
 	scroller.addEventListener("pointerdown", noteManualScroll);
 	window.addEventListener("keydown", (event) => {
-		if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) {
+		// Space is YouTube Music's play/pause shortcut. While this iframe has
+		// focus the parent never sees the key, so the browser's default action
+		// scrolled the lyrics and playback stayed untouched. Forward it to the
+		// host player instead. Shift+Space keeps its native scroll-up meaning.
+		if (event.key === " " || event.code === "Space") {
+			if (event.shiftKey) {
+				noteManualScroll(event);
+				return;
+			}
+			event.preventDefault();
+			if (!event.repeat) {
+				window.parent.postMessage({ type: "aurora-spicy:togglePlay" }, "*");
+			}
+			return;
+		}
+		if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) {
 			noteManualScroll(event);
 		}
 	});

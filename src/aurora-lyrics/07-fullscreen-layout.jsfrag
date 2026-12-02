@@ -964,6 +964,7 @@
   let fsStageAnimTimer = 0;
   let restoreFsStageMedia = null;
   let restoreFsStageControls = null;
+  let restoreFsStageArtMove = null;
 
   function readStoredFsStage() {
     try {
@@ -991,6 +992,7 @@
     restoreFsStageMedia?.();
     restoreFsStageMedia = null;
     restoreFsStageControls?.();
+    restoreFsStageArtMove?.();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
     fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
@@ -1010,6 +1012,11 @@
     const controlsStart = animate && fsPlayerControls
       ? fsPlayerControls.getBoundingClientRect()
       : null;
+    // The two cover buttons move between a flex row on the card and an
+    // absolutely-positioned cluster on the full-height pane. Measure both
+    // states, then tween the wrapper's real left/top with the pane's geometry;
+    // the buttons ride their actual layout instead of a transform ghost.
+    const artMoveStart = animate ? captureFsStageArtMove() : null;
     if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
@@ -1035,6 +1042,7 @@
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-stage-anim");
     }, FS_STAGE_ANIM_MS + 100);
     void fsOverlay.offsetWidth;
+    animateFsStageArtMove(artMoveStart, FS_STAGE_ANIM_MS);
     restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
     animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
   }
@@ -1139,6 +1147,133 @@
      and the volume stretches with the rest of the row. This is a real layout
      tween, not a transform ghost of the old frame. */
   const FS_STAGE_CONTROL_PROPS = ["left", "top", "width", "right", "bottom", "max-width", "translate"];
+
+  const FS_STAGE_ART_UI_PROPS = [
+    "position", "inset", "top", "right", "bottom", "left", "width", "height",
+    "max-width", "max-height", "transform", "translate", "padding",
+  ];
+  const FS_STAGE_ART_WRAP_PROPS = [
+    "position", "top", "right", "bottom", "left", "width", "height",
+    "display", "transform", "translate", "gap", "margin", "align-items",
+  ];
+
+  function saveFsArtMoveStyles(el, props) {
+    const saved = {};
+    for (const prop of props) {
+      saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    }
+    return saved;
+  }
+
+  function restoreFsArtMoveStyles(el, saved) {
+    for (const prop of Object.keys(saved)) {
+      const pair = saved[prop];
+      if (pair[0]) el.style.setProperty(prop, pair[0], pair[1]);
+      else el.style.removeProperty(prop);
+    }
+  }
+
+  function fsArtButtonUnion() {
+    const ui = fsCoverSwitch?.ui;
+    if (!ui) return null;
+    const buttons = ui.querySelectorAll(".ym-sl-fs-art-layout-buttons > .ym-sl-fs-art-swap");
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const button of buttons) {
+      const rect = button.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    return Number.isFinite(left)
+      ? { left, top, width: right - left, height: bottom - top }
+      : null;
+  }
+
+  function captureFsStageArtMove() {
+    const ui = fsCoverSwitch?.ui;
+    const wrapper = ui?.querySelector(".ym-sl-fs-art-layout-buttons");
+    const union = fsArtButtonUnion();
+    const media = fsMediaHost?.getBoundingClientRect();
+    if (!ui || !wrapper || !union || !media || !media.width || !media.height) return null;
+    return {
+      ui,
+      wrapper,
+      union,
+      media,
+      gap: parseFloat(getComputedStyle(ui).gap) || 0,
+    };
+  }
+
+  /* The two cover buttons do not have a stable box of their own: the wrapper is
+     display:contents on the card and absolute on the full-height pane. Tween
+     the wrapper's actual left/top (and the gap between the buttons) while the
+     hover cluster is pinned to the media box, so they travel as real layout
+     with the picture instead of as transform clones. Restoring at the end puts
+     them exactly on the CSS destination, ready for hover/idle rules again. */
+  function animateFsStageArtMove(start, duration) {
+    if (!start || !fsMediaHost) return;
+    const { ui, wrapper } = start;
+    if (!ui.isConnected || !wrapper.isConnected) return;
+    const endUnion = fsArtButtonUnion();
+    const endMedia = fsMediaHost.getBoundingClientRect();
+    if (!endUnion || !endMedia.width || !endMedia.height) return;
+    const endGap = parseFloat(getComputedStyle(ui).gap) || 0;
+    const startLeft = start.union.left - start.media.left;
+    const startTop = start.union.top - start.media.top;
+    const endLeft = endUnion.left - endMedia.left;
+    const endTop = endUnion.top - endMedia.top;
+    if (Math.abs(endLeft - startLeft) < 0.5 &&
+        Math.abs(endTop - startTop) < 0.5 &&
+        Math.abs(endGap - start.gap) < 0.5) return;
+    const uiSaved = saveFsArtMoveStyles(ui, FS_STAGE_ART_UI_PROPS);
+    const wrapperSaved = saveFsArtMoveStyles(wrapper, FS_STAGE_ART_WRAP_PROPS);
+    ui.style.setProperty("position", "absolute");
+    ui.style.setProperty("inset", "0px");
+    ui.style.setProperty("width", "100%");
+    ui.style.setProperty("height", "100%");
+    ui.style.setProperty("max-width", "none");
+    ui.style.setProperty("max-height", "none");
+    ui.style.setProperty("transform", "none");
+    ui.style.setProperty("translate", "0px 0px");
+    ui.style.setProperty("padding", "0px");
+    wrapper.style.setProperty("position", "absolute");
+    wrapper.style.setProperty("right", "auto");
+    wrapper.style.setProperty("bottom", "auto");
+    wrapper.style.setProperty("left", startLeft + "px");
+    wrapper.style.setProperty("top", startTop + "px");
+    wrapper.style.setProperty("width", "max-content");
+    wrapper.style.setProperty("height", "auto");
+    wrapper.style.setProperty("display", "flex");
+    wrapper.style.setProperty("align-items", "flex-start");
+    wrapper.style.setProperty("transform", "none");
+    wrapper.style.setProperty("translate", "0px 0px");
+    wrapper.style.setProperty("gap", start.gap + "px");
+    wrapper.style.setProperty("margin", "0px");
+    let anim = null;
+    try {
+      anim = wrapper.animate(
+        [
+          { left: startLeft + "px", top: startTop + "px", gap: start.gap + "px" },
+          { left: endLeft + "px", top: endTop + "px", gap: endGap + "px" },
+        ],
+        { duration, easing: FS_STAGE_EASE, fill: "both" },
+      );
+    } catch (_) {
+      anim = null;
+    }
+    const restore = () => {
+      if (restoreFsStageArtMove !== restore) return;
+      restoreFsStageArtMove = null;
+      if (anim) { try { anim.cancel(); } catch (_) {} }
+      restoreFsArtMoveStyles(ui, uiSaved);
+      restoreFsArtMoveStyles(wrapper, wrapperSaved);
+    };
+    restoreFsStageArtMove = restore;
+    if (anim) anim.finished.then(restore, restore);
+    else restore();
+  }
 
   function animateFsStageControls(startRect, duration) {
     const el = fsPlayerControls;

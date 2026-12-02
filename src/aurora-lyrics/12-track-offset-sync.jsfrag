@@ -916,13 +916,14 @@
     const key = currentTrackKey || getTrackKey(track);
     if (!track || !key) return;
     pendingSongCacheClear = { trackKey: key, track };
-    // LRCLIB and Aurora Community entries can go now: the lyrics on screen are
-    // already parsed, and nothing reads them again until this song restarts or
-    // is replayed. Only the Spicy entry has to wait for the song to end, because
-    // its resolve happens through the id-mapped keys.
+    // LRCLIB, Aurora Community and Unison entries can go now: the lyrics on
+    // screen are already parsed, and nothing reads them again until this song
+    // restarts or is replayed. Only the Spicy entry has to wait for the song to
+    // end, because its resolve happens through the id-mapped keys.
     lrclibCache.delete(key);
     removeLyricsPersistent(key);
     clearCommunityCacheForTrack(track).catch(() => {});
+    clearUnisonCacheForTrack(track).catch(() => {});
     refreshSongCacheRow();
     deferSpicyCacheForTrack(track, songRemainingMs(track)).catch(() => {});
   }
@@ -974,25 +975,34 @@
     }
     let communityCached = false;
     try {
-      const entry = await getCommunityCacheEntry(track.videoId);
+      const entry = await getCommunityCacheEntry(trackVideoId(track));
       communityCached = !!(entry && entry.hit !== false && entry.ttml);
     } catch (error) {
       communityCached = false;
     }
+    let unisonCached = false;
+    try {
+      const entry = await getUnisonCacheEntry(unisonCacheKeysFor(track, getTrackKey(track)));
+      unisonCached = !!(entry && entry.hit !== false && typeof entry.lyrics === "string");
+    } catch (error) {
+      unisonCached = false;
+    }
     // The panel may have been rebuilt while those reads were in flight.
     if (!songCacheStatus.isConnected) return;
     const spicyCached = !!(status && status.cached);
-    // LRCLIB and Aurora Community keep their own layers. Counting only Spicy
-    // hid the clear control for tracks whose lyrics came from them.
+    // LRCLIB, Aurora Community and Unison keep their own layers. Counting only
+    // Spicy hid the clear control for tracks whose lyrics came from them.
     const lrclibCached = lrclibCache.has(key) || hasLyricsPersistent(key);
-    const cached = spicyCached || communityCached || lrclibCached;
+    const cached = spicyCached || communityCached || unisonCached || lrclibCached;
     songCacheStatus.textContent = spicyCached
       ? `Cached for this song · ${status.daysLeft} ${status.daysLeft === 1 ? "day" : "days"} left.`
       : communityCached
         ? "Aurora Community lyrics cached for this song."
-        : lrclibCached
-          ? (isManualLyricsPersistent(key) ? "Saved search pick for this song." : "Cached for this song.")
-          : "Not cached for this song.";
+        : unisonCached
+          ? "Unison lyrics cached for this song."
+          : lrclibCached
+            ? (isManualLyricsPersistent(key) ? "Saved search pick for this song." : "Cached for this song.")
+            : "Not cached for this song.";
     songCacheClearButton.classList.toggle("hidden", !cached);
   }
 
