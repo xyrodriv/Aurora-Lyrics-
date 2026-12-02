@@ -10577,6 +10577,36 @@
         width: 54%;
       }
     }
+    @media (aspect-ratio > 1 / 1) {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) {
+        /* Reserve room under the cover for the dock in short landscape windows. */
+        --ym-am-cover: min(34vw, 57vh, max(64px, calc(78vh - 160px)));
+        --ym-am-row-gap: clamp(9px, min(calc(var(--ym-am-cover) * .04873), calc(11vh - 52px)), 38px);
+        --ym-am-meta-gap: calc(var(--ym-am-row-gap) * 22 / 30);
+        --ym-am-lift: clamp(4px, 1.1111vh, 16px);
+        --ym-am-transport-balance: calc(var(--ym-am-row-gap) * .2);
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-media {
+        top: calc(var(--ym-am-top) - var(--ym-am-lift));
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls {
+        top: calc(var(--ym-am-top) - var(--ym-am-lift) + var(--ym-am-cover) + var(--ym-am-meta-gap));
+        row-gap: var(--ym-am-row-gap);
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls > :is(.ym-sl-fs-title, .ym-sl-fs-volume-group) {
+        margin-block: 0;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls .ym-sl-fs-title-inner {
+        row-gap: calc(var(--ym-am-row-gap) / 6);
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls > .ym-sl-fs-scrubber {
+        margin-block: calc(var(--ym-am-meta-gap) - var(--ym-am-row-gap)) 0;
+      }
+      /* Counter the timestamps' height while keeping the volume rail in place. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls > .ym-sl-fs-play-chip {
+        margin-block: calc(-1 * var(--ym-am-transport-balance)) var(--ym-am-transport-balance);
+      }
+    }
 
     /* ===== HITS ===========================================
        The alternate fullscreen composition: a centred header with the artwork,
@@ -15458,6 +15488,9 @@
     const controlsStart = animate && fsPlayerControls
       ? fsPlayerControls.getBoundingClientRect()
       : null;
+    const spacingStart = animate ? captureFsCoverControlSpacing() : [];
+    const titleParent = spacingStart.length ? fsTitleEl?.parentElement : null;
+    const titleStart = titleParent ? fsTitleEl.getBoundingClientRect() : null;
     // The two cover buttons move between a flex row on the card and an
     // absolutely-positioned cluster on the full-height pane. Measure both
     // states, then tween the wrapper's real left/top with the pane's geometry;
@@ -15491,7 +15524,14 @@
     void fsOverlay.offsetWidth;
     animateFsStageArtMove(artMoveStart, FS_STAGE_ANIM_MS);
     restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    restoreFsStageControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
+    const titleMoved = titleParent && titleParent !== fsTitleEl?.parentElement;
+    restoreFsStageControls = animateFsStageControls(
+      controlsStart, FS_STAGE_ANIM_MS, titleMoved ? "bottom" : "top", spacingStart
+    );
+    if (titleMoved) {
+      stopFsTitleCornerAnim();
+      animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
+    }
   }
 
   function setFsVideoLayout(hasVideo) {
@@ -15724,7 +15764,39 @@
     else restore();
   }
 
-  function animateFsStageControls(startRect, duration, verticalAnchor = "top") {
+  function captureFsCoverControlSpacing() {
+    if (!fsPlayerControls || fsLayoutMode !== "side" || hasFsVideo() || fsPortraitViewport.matches) return [];
+    const rows = fsPlayerControls.querySelectorAll(
+      ":scope > :is(.ym-sl-fs-title, .ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group)"
+    );
+    const titleInner = fsTitleEl?.querySelector(".ym-sl-fs-title-inner");
+    return [
+      [fsPlayerControls, ["rowGap"]],
+      ...Array.from(rows, el => [el, ["marginTop", "marginBottom"]]),
+      [titleInner, ["rowGap"]],
+    ].filter(([el]) => el).map(([el, properties]) => {
+      const style = getComputedStyle(el);
+      return { el, start: Object.fromEntries(properties.map(prop => [prop, style[prop]])) };
+    });
+  }
+
+  function animateFsCoverControlSpacing(spacingStart, duration) {
+    const targets = spacingStart.map(({ el, start }) => {
+      const style = getComputedStyle(el);
+      const end = Object.fromEntries(Object.keys(start).map(prop => [prop, style[prop]]));
+      return { el, start, end };
+    });
+    const animations = [];
+    for (const { el, start, end } of targets) {
+      if (Object.keys(start).every(prop => start[prop] === end[prop])) continue;
+      try {
+        animations.push(el.animate([start, end], { duration, easing: FS_STAGE_EASE, fill: "backwards" }));
+      } catch (_) {}
+    }
+    if (animations.length) return () => animations.forEach(animation => animation.cancel());
+  }
+
+  function animateFsStageControls(startRect, duration, verticalAnchor, spacingStart) {
     const el = fsPlayerControls;
     if (!el || !startRect || !startRect.width || !startRect.height) return;
     const end = el.getBoundingClientRect();
@@ -15732,7 +15804,7 @@
     const moved = Math.abs(end.left - startRect.left) > 0.5 ||
       Math.abs(end[verticalAnchor] - startRect[verticalAnchor]) > 0.5 ||
       Math.abs(end.width - startRect.width) > 0.5;
-    if (!moved) return;
+    if (!moved) return animateFsCoverControlSpacing(spacingStart, duration);
     const saved = {};
     for (const prop of FS_STAGE_CONTROL_PROPS) {
       saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
@@ -15768,10 +15840,12 @@
     } catch (_) {
       anim = null;
     }
+    const stopSpacing = animateFsCoverControlSpacing(spacingStart, duration);
     let restored = false;
     const restore = () => {
       if (restored) return;
       restored = true;
+      stopSpacing?.();
       if (anim) { try { anim.cancel(); } catch (_) {} }
       for (const prop of FS_STAGE_CONTROL_PROPS) {
         const pair = saved[prop];
@@ -19526,7 +19600,7 @@
     // injected <style> tag in place for the next overflow.
     fsTitleRO = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        if (entry.target === fsPlayerControls) {
+        if (entry.target === fsPlayerControls && fsPortraitViewport.matches) {
           const height = Math.ceil(entry.borderBoxSize[0].blockSize);
           if (height > 0) fsOverlay?.style.setProperty("--ym-sl-fs-portrait-controls-height", height + "px");
         }
@@ -22339,6 +22413,7 @@
       : null;
     const controlsStart = animate ? fsPlayerControls?.getBoundingClientRect() : null;
     const titleStart = animate ? fsTitleEl?.getBoundingClientRect() : null;
+    const spacingStart = animate ? captureFsCoverControlSpacing() : [];
 
     stopFsNoLyricsAnimation(animate);
     if (forcingSide) {
@@ -22359,7 +22434,7 @@
     if (!animate) return;
 
     restoreFsNoLyricsMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    restoreFsNoLyricsControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS, "bottom");
+    restoreFsNoLyricsControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS, "bottom", spacingStart);
     // The idle title can change parents when Studio drops out. Offset it
     // after the dock is pinned so it travels from its visible starting point.
     stopFsTitleCornerAnim();

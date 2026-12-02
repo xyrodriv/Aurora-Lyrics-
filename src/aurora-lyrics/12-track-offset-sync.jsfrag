@@ -1188,6 +1188,7 @@
       : null;
     const controlsStart = animate ? fsPlayerControls?.getBoundingClientRect() : null;
     const titleStart = animate ? fsTitleEl?.getBoundingClientRect() : null;
+    const spacingStart = animate ? captureFsCoverControlSpacing() : [];
 
     stopFsNoLyricsAnimation(animate);
     if (forcingSide) {
@@ -1208,7 +1209,7 @@
     if (!animate) return;
 
     restoreFsNoLyricsMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    restoreFsNoLyricsControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS, "bottom");
+    restoreFsNoLyricsControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS, "bottom", spacingStart);
     // The idle title can change parents when Studio drops out. Offset it
     // after the dock is pinned so it travels from its visible starting point.
     stopFsTitleCornerAnim();

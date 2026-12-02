@@ -121,7 +121,7 @@
     // injected <style> tag in place for the next overflow.
     fsTitleRO = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        if (entry.target === fsPlayerControls) {
+        if (entry.target === fsPlayerControls && fsPortraitViewport.matches) {
           const height = Math.ceil(entry.borderBoxSize[0].blockSize);
           if (height > 0) fsOverlay?.style.setProperty("--ym-sl-fs-portrait-controls-height", height + "px");
         }

@@ -1015,6 +1015,9 @@
     const controlsStart = animate && fsPlayerControls
       ? fsPlayerControls.getBoundingClientRect()
       : null;
+    const spacingStart = animate ? captureFsCoverControlSpacing() : [];
+    const titleParent = spacingStart.length ? fsTitleEl?.parentElement : null;
+    const titleStart = titleParent ? fsTitleEl.getBoundingClientRect() : null;
     // The two cover buttons move between a flex row on the card and an
     // absolutely-positioned cluster on the full-height pane. Measure both
     // states, then tween the wrapper's real left/top with the pane's geometry;
@@ -1048,7 +1051,14 @@
     void fsOverlay.offsetWidth;
     animateFsStageArtMove(artMoveStart, FS_STAGE_ANIM_MS);
     restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    restoreFsStageControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
+    const titleMoved = titleParent && titleParent !== fsTitleEl?.parentElement;
+    restoreFsStageControls = animateFsStageControls(
+      controlsStart, FS_STAGE_ANIM_MS, titleMoved ? "bottom" : "top", spacingStart
+    );
+    if (titleMoved) {
+      stopFsTitleCornerAnim();
+      animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
+    }
   }
 
   function setFsVideoLayout(hasVideo) {
@@ -1281,7 +1291,39 @@
     else restore();
   }
 
-  function animateFsStageControls(startRect, duration, verticalAnchor = "top") {
+  function captureFsCoverControlSpacing() {
+    if (!fsPlayerControls || fsLayoutMode !== "side" || hasFsVideo() || fsPortraitViewport.matches) return [];
+    const rows = fsPlayerControls.querySelectorAll(
+      ":scope > :is(.ym-sl-fs-title, .ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group)"
+    );
+    const titleInner = fsTitleEl?.querySelector(".ym-sl-fs-title-inner");
+    return [
+      [fsPlayerControls, ["rowGap"]],
+      ...Array.from(rows, el => [el, ["marginTop", "marginBottom"]]),
+      [titleInner, ["rowGap"]],
+    ].filter(([el]) => el).map(([el, properties]) => {
+      const style = getComputedStyle(el);
+      return { el, start: Object.fromEntries(properties.map(prop => [prop, style[prop]])) };
+    });
+  }
+
+  function animateFsCoverControlSpacing(spacingStart, duration) {
+    const targets = spacingStart.map(({ el, start }) => {
+      const style = getComputedStyle(el);
+      const end = Object.fromEntries(Object.keys(start).map(prop => [prop, style[prop]]));
+      return { el, start, end };
+    });
+    const animations = [];
+    for (const { el, start, end } of targets) {
+      if (Object.keys(start).every(prop => start[prop] === end[prop])) continue;
+      try {
+        animations.push(el.animate([start, end], { duration, easing: FS_STAGE_EASE, fill: "backwards" }));
+      } catch (_) {}
+    }
+    if (animations.length) return () => animations.forEach(animation => animation.cancel());
+  }
+
+  function animateFsStageControls(startRect, duration, verticalAnchor, spacingStart) {
     const el = fsPlayerControls;
     if (!el || !startRect || !startRect.width || !startRect.height) return;
     const end = el.getBoundingClientRect();
@@ -1289,7 +1331,7 @@
     const moved = Math.abs(end.left - startRect.left) > 0.5 ||
       Math.abs(end[verticalAnchor] - startRect[verticalAnchor]) > 0.5 ||
       Math.abs(end.width - startRect.width) > 0.5;
-    if (!moved) return;
+    if (!moved) return animateFsCoverControlSpacing(spacingStart, duration);
     const saved = {};
     for (const prop of FS_STAGE_CONTROL_PROPS) {
       saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
@@ -1325,10 +1367,12 @@
     } catch (_) {
       anim = null;
     }
+    const stopSpacing = animateFsCoverControlSpacing(spacingStart, duration);
     let restored = false;
     const restore = () => {
       if (restored) return;
       restored = true;
+      stopSpacing?.();
       if (anim) { try { anim.cancel(); } catch (_) {} }
       for (const prop of FS_STAGE_CONTROL_PROPS) {
         const pair = saved[prop];
