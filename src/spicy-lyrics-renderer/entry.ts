@@ -20,6 +20,7 @@ const page = document.getElementById("SpicyLyricsPage");
 if (!page) throw new Error("Spicy Lyrics Renderer page is missing #SpicyLyricsPage");
 
 const scroller = page.querySelector<HTMLElement>(".LyricsContent");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 setPageContainer(page);
 page.style.setProperty("--SL-LyricsScale", "1");
@@ -32,6 +33,7 @@ $currentLyricsType.set("Syllable");
 $lyricsContainerExists.set(true);
 
 let position = 0;
+let hasPlaybackPosition = false;
 let lyricsType: "Syllable" | "Line" = "Syllable";
 let smoothScrolling = true;
 let scrollLeadEnabled = false;
@@ -42,6 +44,7 @@ let portraitFullscreen = false;
 let lastActiveIndex = -2;
 let lastScrollTargetIndex = -2;
 let instantFollow = false;
+let seekFollow = false;
 let lyricsLoaded = false;
 let nextDepthBlurAt = -1;
 let depthAnchorIndex = -1;
@@ -253,8 +256,8 @@ function retargetSmoothScroll(index: number, instant: boolean) {
 		stopSmoothScroll();
 		return;
 	}
-	// The instant path covers a seek/structural move; otherwise OFF is the old
-	// fast native scroll, and ON is Spicy's spring.
+	// The instant path places the panel after setup or a layout change.
+	// Normal follow uses Spicy's spring or the fast native scroll.
 	if (instant || !smoothScrolling) {
 		stopSmoothScroll();
 		const goal = smoothTargetFor(line);
@@ -352,7 +355,10 @@ const applyDepthBlur = (lines, active: number, animate: boolean) => {
 
 const followActiveLine = () => {
 	const instant = instantFollow;
+	const seek = seekFollow;
+	const reposition = instant || seek;
 	instantFollow = false;
+	seekFollow = false;
 	const lines = activeLines();
 	const active = lineIndexAt(position);
 	const activeChanged = active !== lastActiveIndex;
@@ -362,14 +368,14 @@ const followActiveLine = () => {
 	// lead index has not moved, so the blur has to be revisited at its own
 	// boundary, not only on active-line changes.
 	const blurDue = position >= nextDepthBlurAt;
-	if (!activeChanged && !blurDue && !scrollTargetChanged && !instant) return;
+	if (!activeChanged && !blurDue && !scrollTargetChanged && !reposition) return;
 	if (activeChanged) lastActiveIndex = active;
 	if (scrollTargetChanged) lastScrollTargetIndex = scrollTarget;
 	// Keep the last lead as the depth anchor through a gap, but let finished
 	// lines fall out of focus as soon as their own timing ends.
-	if (activeChanged || blurDue || instant) {
+	if (activeChanged || blurDue || reposition) {
 		if (active >= 0) depthAnchorIndex = active;
-		if (depthAnchorIndex >= 0) applyDepthBlur(lines, active, !instant);
+		if (depthAnchorIndex >= 0) applyDepthBlur(lines, active, !reposition);
 		else nextDepthBlurAt = Infinity;
 	}
 	// The user owns the scroll position until they press Jump to current.
@@ -377,7 +383,9 @@ const followActiveLine = () => {
 		if (smoothActive) stopSmoothScroll();
 		return;
 	}
-	if (scrollTargetChanged || instant) retargetSmoothScroll(scrollTarget, instant);
+	if (scrollTargetChanged || reposition) {
+		retargetSmoothScroll(scrollTarget, instant || (seek && reducedMotion.matches));
+	}
 };
 
 function makeEl(tag: string, className?: string, text?: string): HTMLElement {
@@ -790,10 +798,13 @@ window.addEventListener("message", (event) => {
 		const ms = Number(data.positionMs);
 		if (!Number.isFinite(ms)) return;
 		const next = Math.max(0, ms);
-		if (Math.abs(next - position) > 1000) {
+		if (!hasPlaybackPosition) {
+			hasPlaybackPosition = true;
+			instantFollow = true;
+		} else if (Math.abs(next - position) > 1000) {
 			// A host seek (timeline, fullscreen scrub, keyboard) is a deliberate
 			// request to show the playing line again, unlike a wheel scroll.
-			instantFollow = true;
+			seekFollow = true;
 			manualScrollActive = false;
 			setJumpButtonVisible(false);
 		}

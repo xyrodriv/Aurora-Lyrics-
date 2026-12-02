@@ -3330,6 +3330,7 @@
   var page = document.getElementById("SpicyLyricsPage");
   if (!page) throw new Error("Spicy Lyrics Renderer page is missing #SpicyLyricsPage");
   var scroller = page.querySelector(".LyricsContent");
+  var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   setPageContainer(page);
   page.style.setProperty("--SL-LyricsScale", "1");
   $rendererVisualStyle.set("spring");
@@ -3339,6 +3340,7 @@
   $currentLyricsType.set("Syllable");
   $lyricsContainerExists.set(true);
   var position2 = 0;
+  var hasPlaybackPosition = false;
   var lyricsType = "Syllable";
   var smoothScrolling = true;
   var scrollLeadEnabled = false;
@@ -3349,6 +3351,7 @@
   var lastActiveIndex = -2;
   var lastScrollTargetIndex = -2;
   var instantFollow = false;
+  var seekFollow = false;
   var lyricsLoaded = false;
   var nextDepthBlurAt = -1;
   var depthAnchorIndex = -1;
@@ -3601,26 +3604,31 @@
   };
   var followActiveLine = () => {
     const instant = instantFollow;
+    const seek = seekFollow;
+    const reposition = instant || seek;
     instantFollow = false;
+    seekFollow = false;
     const lines = activeLines();
     const active = lineIndexAt(position2);
     const activeChanged = active !== lastActiveIndex;
     const scrollTarget = scrollTargetIndex(active);
     const scrollTargetChanged = scrollTarget !== lastScrollTargetIndex;
     const blurDue = position2 >= nextDepthBlurAt;
-    if (!activeChanged && !blurDue && !scrollTargetChanged && !instant) return;
+    if (!activeChanged && !blurDue && !scrollTargetChanged && !reposition) return;
     if (activeChanged) lastActiveIndex = active;
     if (scrollTargetChanged) lastScrollTargetIndex = scrollTarget;
-    if (activeChanged || blurDue || instant) {
+    if (activeChanged || blurDue || reposition) {
       if (active >= 0) depthAnchorIndex = active;
-      if (depthAnchorIndex >= 0) applyDepthBlur(lines, active, !instant);
+      if (depthAnchorIndex >= 0) applyDepthBlur(lines, active, !reposition);
       else nextDepthBlurAt = Infinity;
     }
     if (manualScrollActive) {
       if (smoothActive) stopSmoothScroll();
       return;
     }
-    if (scrollTargetChanged || instant) retargetSmoothScroll(scrollTarget, instant);
+    if (scrollTargetChanged || reposition) {
+      retargetSmoothScroll(scrollTarget, instant || seek && reducedMotion.matches);
+    }
   };
   function makeEl(tag, className, text) {
     const node = document.createElement(tag);
@@ -4003,8 +4011,11 @@
       const ms = Number(data.positionMs);
       if (!Number.isFinite(ms)) return;
       const next = Math.max(0, ms);
-      if (Math.abs(next - position2) > 1e3) {
+      if (!hasPlaybackPosition) {
+        hasPlaybackPosition = true;
         instantFollow = true;
+      } else if (Math.abs(next - position2) > 1e3) {
+        seekFollow = true;
         manualScrollActive = false;
         setJumpButtonVisible(false);
       }
