@@ -401,6 +401,8 @@
     stopFsStageAnimation();
     stopFsVideoLayoutMotion();
     stopFsNextUpMove();
+    numericLabels?.clearNumericLabel(fsTimeCurrent);
+    numericLabels?.clearNumericLabel(fsHits?.pillTime);
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {

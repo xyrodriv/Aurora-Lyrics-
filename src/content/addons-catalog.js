@@ -30,7 +30,7 @@ const AVAILABLE = [
     category: "Themes",
     stars: 5,
     tags: ["theme", "winter", "snow", "garland", "lights", "seasonal"],
-    description: "A winter layer for YouTube Music: snow across the page and fullscreen, behind the app, plus an always-on evergreen garland with warm or coloured bulbs across the add-ons panel. Snow and wind are adjustable.",
+    description: "Adjustable snow and wind behind YouTube Music and fullscreen. The add-ons panel keeps its evergreen garland when Winter is off.",
     version: "0.2.5",
     lastUpdated: "2026-12-02",
     jsUrl: chrome.runtime.getURL("src/extensions/winter.js"),

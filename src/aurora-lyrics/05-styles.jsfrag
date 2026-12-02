@@ -1729,6 +1729,7 @@
          text-shadow INHERITS and an ancestor could reintroduce it. */
       text-shadow: none;
     }
+    .ym-sl-fs-time[data-time="current"] { min-width: max(38px, 4.6ch); }
     .ym-sl-fs-time[data-time="total"] { text-align: right; }
     /* thin range track for the seek bar (volume is a custom <div> slider) */
     .ym-sl-fs-scrubber input[type="range"] {
@@ -3516,17 +3517,29 @@
       accent-color: #fff;
       cursor: pointer;
     }
-    .ym-sl-video-offset-value {
-      min-width: 48px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      color: rgba(255,255,255,.66);
+    .ym-sl-offset-field {
+      position: relative;
+      display: grid;
+      min-width: 0;
     }
+    .ym-sl-offset-display {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      padding: 0 4px;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .ym-sl-offset-field:focus-within .ym-sl-offset-display { visibility: hidden; }
     .ym-sl-video-offset .ym-sl-offset-number {
-      width: 52px; font-size: 11px; color: #fff; background: rgba(255,255,255,.1);
+      width: 52px; font-size: 11px; color: transparent; background: rgba(255,255,255,.1);
       border: 0; border-radius: 6px; padding: 2px 4px;
       -moz-appearance: textfield;
     }
+    .ym-sl-video-offset .ym-sl-offset-number:focus { color: #fff; }
     .ym-sl-video-offset .ym-sl-offset-number::-webkit-outer-spin-button,
     .ym-sl-video-offset .ym-sl-offset-number::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     .ym-sl-video-offset .ym-sl-offset-applied {
@@ -8880,6 +8893,7 @@
       padding-right: 4px;
     }
     .ym-sl-fs-hits-pill-time {
+      min-width: 4.6ch;
       color: rgba(255, 255, 255, .75);
       font-family: "SpicyLyrics", "Segoe UI", sans-serif;
       font-size: 12px;
@@ -9918,7 +9932,7 @@
 
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset {
       display: grid;
-      grid-template-columns: auto minmax(80px, 1fr) 64px 52px auto;
+      grid-template-columns: auto minmax(80px, 1fr) 64px auto;
       align-items: center;
       gap: 10px;
       width: 100%;
@@ -9937,7 +9951,8 @@
       cursor: pointer;
     }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-number {
-      width: 64px;
+      width: 100%;
+      box-sizing: border-box;
       height: 34px;
       padding: 0 8px;
       border: 0;
@@ -9945,19 +9960,14 @@
       outline: none;
       background: rgba(255, 255, 255, .055);
       box-shadow: inset 0 0 0 1px var(--op-line);
-      color: #fff;
       font-size: 12px;
       font-variant-numeric: tabular-nums;
     }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-number:focus {
       box-shadow: inset 0 0 0 1px rgba(224, 16, 64, .55);
     }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-video-offset-value {
-      min-width: 0;
-      color: var(--op-text);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-      text-align: right;
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-offset-display {
+      padding-inline: 8px;
     }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-applied {
       justify-self: end;
@@ -10388,16 +10398,8 @@
       border-radius: 11px;
     }
     .ym-sl-options-docked .ym-sl-op-page .ym-sl-video-offset {
-      grid-template-columns: auto minmax(60px, 1fr) 60px;
-      row-gap: 8px;
-    }
-    .ym-sl-options-docked .ym-sl-op-page .ym-sl-video-offset .ym-sl-video-offset-value {
-      grid-column: 2;
-      text-align: left;
-    }
-    .ym-sl-options-docked .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-applied {
-      grid-column: 3;
-      justify-self: end;
+      grid-template-columns: auto minmax(0, 1fr) 60px auto;
+      gap: 8px;
     }
     .ym-sl-options-docked .ym-sl-options-file-actions,
     .ym-sl-options-docked .ym-sl-export-actions { grid-template-columns: 1fr; }
@@ -10462,16 +10464,7 @@
       .ym-sl-op-scroll { padding: 22px 20px 28px; }
       .ym-sl-op-pagetitle { font-size: 22px; }
       .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset {
-        grid-template-columns: auto minmax(60px, 1fr) 64px;
-        row-gap: 10px;
-      }
-      .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-video-offset-value {
-        grid-column: 2;
-        text-align: left;
-      }
-      .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-applied {
-        grid-column: 3;
-        justify-self: end;
+        grid-template-columns: auto minmax(0, 1fr) 64px auto;
       }
     }
     @media (max-width: 480px) {

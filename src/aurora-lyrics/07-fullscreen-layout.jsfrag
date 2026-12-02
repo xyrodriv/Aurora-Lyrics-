@@ -1664,8 +1664,12 @@
     }
   }
 
+  function clockSeconds(ms) {
+    return Math.max(0, Math.round(Number(ms) / 1000));
+  }
+
   function formatClock(ms) {
-    const total = Math.max(0, Math.round(Number(ms) / 1000));
+    const total = clockSeconds(ms);
     const m = Math.floor(total / 60);
     const s = total % 60;
     return m + ":" + String(s).padStart(2, "0");
@@ -1686,8 +1690,29 @@
   let fsSeekUserAt = 0;
   let fsSeekDragging = false;
 
-  function setFsClockText(label, text) {
-    if (label && label.textContent !== text) label.textContent = text;
+  let numericLabels = null;
+  let numericLabelsLoad = null;
+  const fsClockSeconds = new WeakMap();
+
+  function setAuroraNumericLabel(label, text, motion, countsDown = false) {
+    if (!label) return;
+    if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
+      numericLabelsLoad = import(NUMERIC_LABEL_URL)
+        .then((module) => { numericLabels = module; })
+        .catch(() => {});
+    }
+    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown);
+    else if (label.textContent !== text) label.textContent = text;
+  }
+
+  function setFsElapsedClock(label, position, scrubbing = false, hidden = false) {
+    if (!label) return;
+    const second = clockSeconds(position);
+    const previous = fsClockSeconds.get(label);
+    if (second === previous) return;
+    fsClockSeconds.set(label, second);
+    const motion = hidden ? undefined : scrubbing ? "live" : second === previous + 1 ? "tick" : undefined;
+    setAuroraNumericLabel(label, formatClock(position), motion, second < previous);
   }
 
   function syncFullscreenSeekControl(clockOnly = false) {
@@ -1699,9 +1724,12 @@
     const driving = fsSeekDragging ||
       performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
     if (!driving) {
-      const clock = formatClock(position);
-      if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
-      if (!clockOnly) setFsClockText(fsTimeCurrent, clock);
+      if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
+      if (!clockOnly) {
+        const hidden = fsIdleHidden &&
+          (fsLayoutMode === "background" || (fsStage && fsLayoutMode !== "hits"));
+        setFsElapsedClock(fsTimeCurrent, position, false, hidden);
+      }
     }
     if (clockOnly) return;
     if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
@@ -1709,7 +1737,8 @@
       fsPlayerSeekRange.value = String(position);
       fsPlayerSeekRange.style.setProperty("--slider-fill", percent + "%");
     }
-    setFsClockText(fsTimeTotal, formatClock(duration));
+    const total = formatClock(duration);
+    if (fsTimeTotal && fsTimeTotal.textContent !== total) fsTimeTotal.textContent = total;
   }
 
   /* ---- fullscreen loading spinner ----------------------------------------

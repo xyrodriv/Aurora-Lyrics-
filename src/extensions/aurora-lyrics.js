@@ -87,6 +87,7 @@
   // Bundled Braccato renderer (the Better Lyrics engine, MIT). Same resolution
   // rule as AMLL: the page world cannot use chrome.runtime.getURL().
   const BRACCATO_CORE_URL = SCRIPT_URL ? new URL("braccato-core.js", SCRIPT_URL).href : "";
+  const NUMERIC_LABEL_URL = SCRIPT_URL ? new URL("numeric-label.js", SCRIPT_URL).href : "";
   // FALLBACK ONLY: the live values come from Aurora Bloom via
   // window.__ymAuroraDynamic.getSettings() — see fullscreenKawarpOptions().
   // These are what the backdrop uses before that handshake lands, and they
@@ -3982,6 +3983,7 @@
          text-shadow INHERITS and an ancestor could reintroduce it. */
       text-shadow: none;
     }
+    .ym-sl-fs-time[data-time="current"] { min-width: max(38px, 4.6ch); }
     .ym-sl-fs-time[data-time="total"] { text-align: right; }
     /* thin range track for the seek bar (volume is a custom <div> slider) */
     .ym-sl-fs-scrubber input[type="range"] {
@@ -5769,17 +5771,29 @@
       accent-color: #fff;
       cursor: pointer;
     }
-    .ym-sl-video-offset-value {
-      min-width: 48px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      color: rgba(255,255,255,.66);
+    .ym-sl-offset-field {
+      position: relative;
+      display: grid;
+      min-width: 0;
     }
+    .ym-sl-offset-display {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      padding: 0 4px;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .ym-sl-offset-field:focus-within .ym-sl-offset-display { visibility: hidden; }
     .ym-sl-video-offset .ym-sl-offset-number {
-      width: 52px; font-size: 11px; color: #fff; background: rgba(255,255,255,.1);
+      width: 52px; font-size: 11px; color: transparent; background: rgba(255,255,255,.1);
       border: 0; border-radius: 6px; padding: 2px 4px;
       -moz-appearance: textfield;
     }
+    .ym-sl-video-offset .ym-sl-offset-number:focus { color: #fff; }
     .ym-sl-video-offset .ym-sl-offset-number::-webkit-outer-spin-button,
     .ym-sl-video-offset .ym-sl-offset-number::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     .ym-sl-video-offset .ym-sl-offset-applied {
@@ -11133,6 +11147,7 @@
       padding-right: 4px;
     }
     .ym-sl-fs-hits-pill-time {
+      min-width: 4.6ch;
       color: rgba(255, 255, 255, .75);
       font-family: "SpicyLyrics", "Segoe UI", sans-serif;
       font-size: 12px;
@@ -12171,7 +12186,7 @@
 
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset {
       display: grid;
-      grid-template-columns: auto minmax(80px, 1fr) 64px 52px auto;
+      grid-template-columns: auto minmax(80px, 1fr) 64px auto;
       align-items: center;
       gap: 10px;
       width: 100%;
@@ -12190,7 +12205,8 @@
       cursor: pointer;
     }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-number {
-      width: 64px;
+      width: 100%;
+      box-sizing: border-box;
       height: 34px;
       padding: 0 8px;
       border: 0;
@@ -12198,19 +12214,14 @@
       outline: none;
       background: rgba(255, 255, 255, .055);
       box-shadow: inset 0 0 0 1px var(--op-line);
-      color: #fff;
       font-size: 12px;
       font-variant-numeric: tabular-nums;
     }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-number:focus {
       box-shadow: inset 0 0 0 1px rgba(224, 16, 64, .55);
     }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-video-offset-value {
-      min-width: 0;
-      color: var(--op-text);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-      text-align: right;
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-offset-display {
+      padding-inline: 8px;
     }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-applied {
       justify-self: end;
@@ -12641,16 +12652,8 @@
       border-radius: 11px;
     }
     .ym-sl-options-docked .ym-sl-op-page .ym-sl-video-offset {
-      grid-template-columns: auto minmax(60px, 1fr) 60px;
-      row-gap: 8px;
-    }
-    .ym-sl-options-docked .ym-sl-op-page .ym-sl-video-offset .ym-sl-video-offset-value {
-      grid-column: 2;
-      text-align: left;
-    }
-    .ym-sl-options-docked .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-applied {
-      grid-column: 3;
-      justify-self: end;
+      grid-template-columns: auto minmax(0, 1fr) 60px auto;
+      gap: 8px;
     }
     .ym-sl-options-docked .ym-sl-options-file-actions,
     .ym-sl-options-docked .ym-sl-export-actions { grid-template-columns: 1fr; }
@@ -12715,16 +12718,7 @@
       .ym-sl-op-scroll { padding: 22px 20px 28px; }
       .ym-sl-op-pagetitle { font-size: 22px; }
       .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset {
-        grid-template-columns: auto minmax(60px, 1fr) 64px;
-        row-gap: 10px;
-      }
-      .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-video-offset-value {
-        grid-column: 2;
-        text-align: left;
-      }
-      .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-applied {
-        grid-column: 3;
-        justify-self: end;
+        grid-template-columns: auto minmax(0, 1fr) 64px auto;
       }
     }
     @media (max-width: 480px) {
@@ -13634,21 +13628,23 @@
       step: "0.1",
       min: "-60",
       max: "60",
-      value: "0",
+      value: "0.0",
       title: "Offset in seconds (typed)",
       "aria-label": "Lyric offset in seconds",
     });
-    const videoOffsetValue = h("span", { class: "ym-sl-video-offset-value", text: "0.0s" });
+    const videoOffsetValue = h("span", { class: "ym-sl-offset-display", "aria-hidden": "true", text: "0.0" });
+    const videoOffsetField = h("div", { class: "ym-sl-offset-field" }, videoOffsetNumber, videoOffsetValue);
     const offsetApplied = h("span", { class: "ym-sl-offset-applied", text: "video" });
-    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetNumber, videoOffsetValue, offsetApplied);
+    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetField, offsetApplied);
     videoOffsetRange.addEventListener("input", () => {
-      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true);
+      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true, true);
     });
     attachFineOffsetDrag(videoOffsetRange);
     videoOffsetNumber.addEventListener("input", () => {
       const seconds = parseFloat(videoOffsetNumber.value);
       if (Number.isFinite(seconds)) setVideoOffsetMs(seconds * 1000, true);
     });
+    videoOffsetNumber.addEventListener("blur", () => refreshVideoOffsetControl());
 
     // Community-shared offset. The first person to post claims the track + mode
     // slot; everyone else gets that value on load. The owner token lives only in
@@ -16141,8 +16137,12 @@
     }
   }
 
+  function clockSeconds(ms) {
+    return Math.max(0, Math.round(Number(ms) / 1000));
+  }
+
   function formatClock(ms) {
-    const total = Math.max(0, Math.round(Number(ms) / 1000));
+    const total = clockSeconds(ms);
     const m = Math.floor(total / 60);
     const s = total % 60;
     return m + ":" + String(s).padStart(2, "0");
@@ -16163,8 +16163,29 @@
   let fsSeekUserAt = 0;
   let fsSeekDragging = false;
 
-  function setFsClockText(label, text) {
-    if (label && label.textContent !== text) label.textContent = text;
+  let numericLabels = null;
+  let numericLabelsLoad = null;
+  const fsClockSeconds = new WeakMap();
+
+  function setAuroraNumericLabel(label, text, motion, countsDown = false) {
+    if (!label) return;
+    if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
+      numericLabelsLoad = import(NUMERIC_LABEL_URL)
+        .then((module) => { numericLabels = module; })
+        .catch(() => {});
+    }
+    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown);
+    else if (label.textContent !== text) label.textContent = text;
+  }
+
+  function setFsElapsedClock(label, position, scrubbing = false, hidden = false) {
+    if (!label) return;
+    const second = clockSeconds(position);
+    const previous = fsClockSeconds.get(label);
+    if (second === previous) return;
+    fsClockSeconds.set(label, second);
+    const motion = hidden ? undefined : scrubbing ? "live" : second === previous + 1 ? "tick" : undefined;
+    setAuroraNumericLabel(label, formatClock(position), motion, second < previous);
   }
 
   function syncFullscreenSeekControl(clockOnly = false) {
@@ -16176,9 +16197,12 @@
     const driving = fsSeekDragging ||
       performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
     if (!driving) {
-      const clock = formatClock(position);
-      if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
-      if (!clockOnly) setFsClockText(fsTimeCurrent, clock);
+      if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
+      if (!clockOnly) {
+        const hidden = fsIdleHidden &&
+          (fsLayoutMode === "background" || (fsStage && fsLayoutMode !== "hits"));
+        setFsElapsedClock(fsTimeCurrent, position, false, hidden);
+      }
     }
     if (clockOnly) return;
     if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
@@ -16186,7 +16210,8 @@
       fsPlayerSeekRange.value = String(position);
       fsPlayerSeekRange.style.setProperty("--slider-fill", percent + "%");
     }
-    setFsClockText(fsTimeTotal, formatClock(duration));
+    const total = formatClock(duration);
+    if (fsTimeTotal && fsTimeTotal.textContent !== total) fsTimeTotal.textContent = total;
   }
 
   /* ---- fullscreen loading spinner ----------------------------------------
@@ -17872,9 +17897,8 @@
       const position = Number(fsPlayerSeekRange.value);
       if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
         fsPlayerSeekRange.style.setProperty("--slider-fill", clamp(position / duration * 100, 0, 100) + "%");
-        const clock = formatClock(position);
-        setFsClockText(fsTimeCurrent, clock);
-        if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
+        setFsElapsedClock(fsTimeCurrent, position, true);
+        if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position, true);
       }
       // The bubble tracks the thumb live through the whole drag (input also
       // fires for keyboard arrows, which is the desired behaviour there too).
@@ -19796,6 +19820,8 @@
     stopFsStageAnimation();
     stopFsVideoLayoutMotion();
     stopFsNextUpMove();
+    numericLabels?.clearNumericLabel(fsTimeCurrent);
+    numericLabels?.clearNumericLabel(fsHits?.pillTime);
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -21366,17 +21392,18 @@
   // its own offset fields — the options overlay's Sync tab does.) We skip
   // rewriting a field the user is actively typing in to avoid clobbering the
   // caret.
-  function refreshVideoOffsetControl() {
+  function refreshVideoOffsetControl(motion, countsDown) {
     const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
-    const seconds = ms / 1000;
+    const text = (ms / 1000).toFixed(1);
     document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
       const range = root.querySelector("input[type=range]");
       const number = root.querySelector("input.ym-sl-offset-number");
-      const value = root.querySelector(".ym-sl-video-offset-value");
+      const value = root.querySelector(".ym-sl-offset-display");
       const applied = root.querySelector(".ym-sl-offset-applied");
+      const editing = number && document.activeElement === number;
       if (range && document.activeElement !== range) range.value = String(ms);
-      if (number && document.activeElement !== number) number.value = seconds.toFixed(1);
-      if (value) value.textContent = formatOffset(ms);
+      if (number && !editing) number.value = text;
+      setAuroraNumericLabel(value, text, editing ? undefined : motion, countsDown);
       if (applied) applied.textContent = activeOffsetMode === "video" ? "video" : "song";
     });
   }
@@ -21436,7 +21463,7 @@
     range.addEventListener("lostpointercapture", end);
   }
 
-  function setVideoOffsetMs(value, save) {
+  function setVideoOffsetMs(value, save, animateSlider = false) {
     const numeric = Number(value);
     const ms = Number.isFinite(numeric)
       // +/- 60s. This clamp is what actually ENFORCES the offset limit — the
@@ -21444,6 +21471,7 @@
       // advertise it. Keep all three in step.
       ? clamp(Math.round(numeric / 100) * 100, -60000, 60000)
       : 0;
+    const previous = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     if (editingOffsetMode === "video") offsetVideoMs = ms;
     else offsetSongMs = ms;
     // Any manual slider/typed edit is a session-only override of the shared
@@ -21462,7 +21490,7 @@
       }
       persistVideoOffsets();
     }
-    refreshVideoOffsetControl();
+    refreshVideoOffsetControl(animateSlider ? "live" : undefined, ms < previous);
     renderCommunityOffsetUI();
     lastActiveLine = -1;
     publishSyncState();

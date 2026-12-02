@@ -3,13 +3,7 @@
    A seasonal layer for YouTube Music. The snow lives on a page-wide background
    layer underneath the app (and inside the fullscreen lyrics overlay), like the
    Kawarp backdrop, so it is present whether or not the add-ons panel is open.
-   The panel's live preview always keeps its
-   own small snow globe; there is deliberately no separate preview-snow toggle.
-   The garland remains part of the add-ons panel and is always on.
-
-   The top bar has NO fill. The only green in it is the SVG garland, which is
-   always on and only has a lights selector. Removing it in teardown also
-   removes the 24px shelf instead of leaving a tinted band behind.
+   The add-ons panel owns the garland. Winter manages snow and its preview.
 
    winter.js is page-world: content.js loads it from the catalog and sends the
    usual ytmod-settings / ytmod-ext messages. All DOM is built with createElement
@@ -29,18 +23,15 @@
     pageSnow: true,
     intensity: 0.5,
     wind: 0.2,
-    lights: "redgreen",
     performanceMode: "balanced",
   };
-  const LIGHT_MODES = new Set(["warm", "warm-twinkle", "multicolor", "redgreen", "frost", "off"]);
   // Match the regular panel's 14px blur and 56px feather in panel.css.
   const LYRICS_FROST_BLUR = 14;
   const LYRICS_FROST_EDGE = 56;
   const LYRICS_FROST_RADIUS = LYRICS_FROST_BLUR * 3;
   // content.js may spend up to two storage reads (loadPerformanceMode, then
   // getExtensionSettings) before it can answer. Wait beyond both before using
-  // defaults; the garland itself has no off setting anymore, so a fallback can
-  // safely use the default lights.
+  // defaults.
   const SETTINGS_FALLBACK_MS = 3600;
   const motionPreference = window.matchMedia
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -56,7 +47,6 @@
   let reduceMotion = !!(motionPreference && motionPreference.matches);
 
   let overlay = null;
-  let shell = null;
   let panelObserver = null;
   let documentObserver = null;
   let pageHost = null;
@@ -71,28 +61,7 @@
   let lyricsFrostObserver = null;
   let previewCanvas = null;
   let previewSnow = null;
-  let garlandHost = null;
   let motionListener = null;
-
-  const random = (seed) => {
-    let value = seed || 1;
-    return () => {
-      value |= 0;
-      value = (value + 0x6d2b79f5) >>> 0;
-      let t = value;
-      t = Math.imul(t ^ (t >>> 15), 1 | t);
-      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  };
-
-  const svgNode = (name, attributes = {}) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
-    for (const [key, value] of Object.entries(attributes)) {
-      node.setAttribute(key, value);
-    }
-    return node;
-  };
 
   const boolValue = (value, fallback) => {
     if (value == null) return fallback;
@@ -110,7 +79,6 @@
       pageSnow: boolValue(source.pageSnow, DEFAULTS.pageSnow),
       intensity: unit(source.intensity, DEFAULTS.intensity),
       wind: unit(source.wind, DEFAULTS.wind),
-      lights: LIGHT_MODES.has(source.lights) ? source.lights : DEFAULTS.lights,
       performanceMode: typeof source.performanceMode === "string" ? source.performanceMode : DEFAULTS.performanceMode,
     };
   };
@@ -346,157 +314,6 @@
   }
 
   /* ------------------------------------------------------------------
-     Garland
-     ------------------------------------------------------------------ */
-
-  function garlandY(x, width, height) {
-    const t = x / width;
-    return (
-      height * 0.21 +
-      Math.sin(t * Math.PI * 1.22) * height * 0.075 +
-      Math.sin(t * Math.PI * 4.1) * height * 0.022
-    );
-  }
-
-  function buildGarland(target) {
-    if (!target) return;
-    const width = 1200;
-    const height = 58;
-    const rand = random(29);
-    const svg = svgNode("svg", {
-      viewBox: "0 0 " + width + " " + height,
-      preserveAspectRatio: "none",
-      "aria-hidden": "true",
-    });
-    const group = svgNode("g");
-    svg.appendChild(group);
-
-    const points = [];
-    for (let x = 0; x <= width; x += 14) {
-      points.push(x + "," + garlandY(x, width, height).toFixed(2));
-    }
-
-    group.appendChild(svgNode("polyline", {
-      points: points.join(" "),
-      fill: "none",
-      stroke: "#173122",
-      "stroke-width": "5",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-    }));
-    group.appendChild(svgNode("polyline", {
-      points: points.join(" "),
-      fill: "none",
-      stroke: "#3c654c",
-      "stroke-width": "1.2",
-      "stroke-dasharray": "2 6",
-      "stroke-linecap": "round",
-      opacity: "0.9",
-    }));
-
-    for (let x = 0; x <= width; x += 11) {
-      const y = garlandY(x, width, height);
-      const needles = 2 + Math.floor(rand() * 2);
-      for (let i = 0; i < needles; i += 1) {
-        const direction = rand() < 0.5 ? -1 : 1;
-        const angle = (0.2 + rand() * 0.66) * direction;
-        const length = height * (0.1 + rand() * 0.25);
-        group.appendChild(svgNode("line", {
-          x1: x,
-          y1: y,
-          x2: (x + Math.sin(angle) * length).toFixed(2),
-          y2: (y + Math.cos(angle) * length).toFixed(2),
-          stroke: i % 3 === 0 ? "#2c4d37" : "#1b3627",
-          "stroke-width": "1.05",
-          "stroke-linecap": "round",
-          opacity: i % 4 === 0 ? "0.66" : "0.94",
-        }));
-      }
-    }
-
-    let lightIndex = 0;
-    for (let x = 54; x < width - 30; x += 96) {
-      const y = garlandY(x, width, height) + height * 0.15;
-      const light = svgNode("g", {
-        class: "ym-winter-light",
-        style: "--delay: -" + (lightIndex * 0.37).toFixed(2) + "s",
-      });
-      light.appendChild(svgNode("circle", {
-        class: "glow",
-        cx: x,
-        cy: y,
-        r: 6,
-        opacity: "0.08",
-      }));
-      light.appendChild(svgNode("circle", {
-        class: "bulb",
-        cx: x,
-        cy: y,
-        r: 2.2,
-        opacity: "0.9",
-      }));
-      group.appendChild(light);
-      lightIndex += 1;
-    }
-
-    for (let x = 112; x < width - 60; x += 228) {
-      const y = garlandY(x, width, height) + 11;
-      group.appendChild(svgNode("ellipse", {
-        cx: x,
-        cy: y,
-        rx: 3,
-        ry: 5.4,
-        fill: "#382a1e",
-        transform: "rotate(" + (rand() * 26 - 13).toFixed(1) + " " + x + " " + y + ")",
-        opacity: "0.76",
-      }));
-    }
-
-    for (let i = 0; i < 22; i += 1) {
-      const x = rand() * width;
-      const y = garlandY(x, width, height) + height * (0.12 + rand() * 0.18);
-      group.appendChild(svgNode("circle", {
-        cx: x,
-        cy: y,
-        r: rand() * 1.2 + 0.4,
-        fill: "#eef9ff",
-        opacity: "0.42",
-      }));
-    }
-
-    target.replaceChildren(svg);
-  }
-
-  function ensureGarland() {
-    if (!overlay || !shell) return;
-    if (!garlandHost || !garlandHost.isConnected) {
-      if (garlandHost && !garlandHost.isConnected) garlandHost = null;
-      garlandHost = document.createElement("div");
-      garlandHost.className = "ym-winter-garland";
-      garlandHost.setAttribute("aria-hidden", "true");
-      garlandHost.dataset.lightMode = settings.lights;
-      shell.appendChild(garlandHost);
-      buildGarland(garlandHost);
-    }
-    garlandHost.dataset.lightMode = settings.lights;
-    addClass(overlay, "ym-winter-garland-on");
-  }
-
-  function removeGarland() {
-    if (garlandHost) {
-      garlandHost.remove();
-      garlandHost = null;
-    }
-    removeClass(overlay, "ym-winter-garland-on");
-  }
-
-  function applyGarland() {
-    if (!overlay || !shell) return;
-    if (enabled) ensureGarland();
-    else removeGarland();
-  }
-
-  /* ------------------------------------------------------------------
      Panel wiring
      ------------------------------------------------------------------ */
 
@@ -723,10 +540,6 @@
     previewSnow.setDensityScale(settings.performanceMode === "low" ? 0.55 : 1);
     const live = overlay.querySelector("[data-winter-preview-live]");
     const label = enabled ? "Live preview" : "Preview";
-    // Setting textContent replaces the text node even when the string is the
-    // same, and the panel observer sees that childList change. Without this
-    // guard one sync would keep re-queuing the next one for as long as the
-    // panel stayed open.
     if (live && live.textContent !== label) live.textContent = label;
   }
 
@@ -747,7 +560,7 @@
   function sync() {
     if (!enabled || !settingsReady) return;
     // Page snow is independent of the panel: keep it alive while the panel is
-    // closed. Only the panel-owned preview and garland are gated on panelOpen().
+    // closed. The preview runs only while the panel is open.
     syncPageSnow();
     if (!overlay || !overlay.isConnected) return;
     addClass(overlay, "ym-winter-on");
@@ -755,7 +568,6 @@
       if (previewSnow) previewSnow.setEnabled(false);
       return;
     }
-    applyGarland();
     ensurePreview();
     applyPreviewSnow();
   }
@@ -771,8 +583,7 @@
     settingsReady = true;
     clearSettingsTimer();
     // Page snow exists even when content.js has not built #ym-market yet (and
-    // stays alive after the panel closes). Only the preview/garland need the
-    // panel, so do this before the overlay guard.
+    // stays alive after the panel closes).
     syncPageSnow();
     if (!overlay) return;
     applySnowValues();
@@ -784,8 +595,7 @@
     settingsTimer = window.setTimeout(() => {
       settingsTimer = 0;
       if (settingsReady) return;
-      // content.js did not answer. Bring up the snow and the always-on garland;
-      // the light mode falls back to the default bulbs.
+      // content.js did not answer. Use the default snow settings.
       settingsReady = true;
       sync();
     }, SETTINGS_FALLBACK_MS);
@@ -793,27 +603,18 @@
 
   function bindPanel(node) {
     overlay = node;
-    shell = node.querySelector(".ym-mk-shell");
-    if (!shell) return;
     if (panelObserver) panelObserver.disconnect();
-    // Not every class change is structural: hover and selection repaint row
-    // classes constantly, and syncing the whole snow pipeline on those made
-    // every card under the pointer restart its flakes. Only child-list changes
-    // (detail, preview, canvases, garland) and the overlay's own class matter.
+    // Slider glyphs and other detail changes do not affect the snow preview.
     panelObserver = new MutationObserver((records) => {
       if (!enabled) return;
-      const structural = records.some((record) =>
-        record.type === "childList" ||
-        (record.type === "attributes" && record.target === overlay)
-      );
-      if (structural) sync();
+      const panelChanged = records.some((record) => record.type === "attributes");
+      const previewChanged = panelOpen() &&
+        overlay.querySelector(".ym-winter-preview-snow") !== previewCanvas;
+      if (panelChanged || previewChanged) sync();
     });
-    panelObserver.observe(overlay, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["class"],
-    });
+    panelObserver.observe(overlay, { attributes: true, attributeFilter: ["class"] });
+    const detail = overlay.querySelector(".ym-mk-detail");
+    if (detail) panelObserver.observe(detail, { childList: true, subtree: true });
     if (settingsReady) sync();
     else waitForSettings();
   }
@@ -884,14 +685,12 @@
       previewSnow = null;
     }
     previewCanvas = null;
-    removeGarland();
     if (overlay) {
-      overlay.classList.remove("ym-winter-on", "ym-winter-garland-on");
+      overlay.classList.remove("ym-winter-on");
       const live = overlay.querySelector("[data-winter-preview-live]");
       if (live) live.textContent = "Preview";
     }
     overlay = null;
-    shell = null;
     window.__ym_winter_loaded__ = false;
   }
 

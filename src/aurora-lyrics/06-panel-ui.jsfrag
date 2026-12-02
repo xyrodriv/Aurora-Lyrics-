@@ -235,21 +235,23 @@
       step: "0.1",
       min: "-60",
       max: "60",
-      value: "0",
+      value: "0.0",
       title: "Offset in seconds (typed)",
       "aria-label": "Lyric offset in seconds",
     });
-    const videoOffsetValue = h("span", { class: "ym-sl-video-offset-value", text: "0.0s" });
+    const videoOffsetValue = h("span", { class: "ym-sl-offset-display", "aria-hidden": "true", text: "0.0" });
+    const videoOffsetField = h("div", { class: "ym-sl-offset-field" }, videoOffsetNumber, videoOffsetValue);
     const offsetApplied = h("span", { class: "ym-sl-offset-applied", text: "video" });
-    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetNumber, videoOffsetValue, offsetApplied);
+    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetField, offsetApplied);
     videoOffsetRange.addEventListener("input", () => {
-      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true);
+      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true, true);
     });
     attachFineOffsetDrag(videoOffsetRange);
     videoOffsetNumber.addEventListener("input", () => {
       const seconds = parseFloat(videoOffsetNumber.value);
       if (Number.isFinite(seconds)) setVideoOffsetMs(seconds * 1000, true);
     });
+    videoOffsetNumber.addEventListener("blur", () => refreshVideoOffsetControl());
 
     // Community-shared offset. The first person to post claims the track + mode
     // slot; everyone else gets that value on load. The owner token lives only in

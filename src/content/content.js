@@ -421,6 +421,7 @@
     return extensionSettingsWrite;
   };
   const postExtensionSettings = (id, settings) => {
+    if (id === "ytmod-winter" && settings?.lights != null) setWinterGarlandLights(settings.lights);
     // performanceMode rides along in EVERY add-on's envelope: it is one global
     // governor (see PERFORMANCE_KEY above), and this is the only chokepoint every
     // settings post passes through.
@@ -2009,6 +2010,20 @@
     return row;
   }
 
+  let addonNumericLabels = null;
+  let addonNumericLoad = null;
+
+  function prepareAddonNumericLabels() {
+    addonNumericLoad ??= import(chrome.runtime.getURL("src/extensions/numeric-label.js"))
+      .then((module) => { addonNumericLabels = module; })
+      .catch(() => {});
+  }
+
+  function setAddonSliderValue(label, text, motion, countsDown) {
+    if (addonNumericLabels) addonNumericLabels.renderNumericLabel(label, text, motion, countsDown);
+    else if (label.textContent !== text) label.textContent = text;
+  }
+
   async function buildSettingsSection(ext) {
     const list = (ext.settings || []).slice();
     if (!list.length) return null;
@@ -2211,6 +2226,7 @@
       }
       if (isToggle) input.checked = Boolean(values[setting.key]);
       const isRange = !isText && !isToggle && !isSelect;
+      if (isRange) prepareAddonNumericLabels();
       // Drives the filled portion of the track (see the range CSS).
       const syncRangeFill = () => {
         if (!isRange) return;
@@ -2220,10 +2236,13 @@
       };
       const updateSetting = () => {
         const value = settingValue(setting, isToggle ? input.checked : input.value);
+        const previous = values[setting.key];
         values = Object.assign({}, values, { [setting.key]: value });
         if (isToggle) input.checked = value;
         else input.value = value;
-        valueEl.textContent = formatSettingValue(setting, value);
+        const text = formatSettingValue(setting, value);
+        if (isRange) setAddonSliderValue(valueEl, text, "live", value < previous);
+        else valueEl.textContent = text;
         syncRangeFill();
         postExtensionSettings(ext.id, values);
         saveExtensionSettings(ext.id, values);
@@ -2297,7 +2316,7 @@
       controls.forEach(({ input, valueEl, setting, syncRangeFill, syncVisible, syncDisabled }) => {
         if (setting.type === "toggle") input.checked = Boolean(values[setting.key]);
         else input.value = values[setting.key];
-        valueEl.textContent = formatSettingValue(setting, values[setting.key]);
+        setAddonSliderValue(valueEl, formatSettingValue(setting, values[setting.key]));
         if (syncRangeFill) syncRangeFill();
         // A reset can change the parent select/toggle that a conditional row
         // follows, so re-evaluate both conditions instead of leaving the old
@@ -2555,7 +2574,7 @@
     if (lowModeBlocks(id)) { toast(lowModeNotice(id)); return; }
     const reg = await getReg();
     // Most add-ons start working when installed. Winter is seasonal and starts
-    // off; its card's switch is the explicit opt-in for snow and the garland.
+    // off; its card's switch enables the snow.
     const enabled = defaultEnabledFor(ext);
     reg[id] = { enabled, version: ext.version || "?", installedAt: Date.now() };
     await setReg(reg);
@@ -2854,7 +2873,7 @@
       cons: ["Uses GPU continuously while playing", "Most visible on pages with large empty areas"],
     },
     "ytmod-winter": {
-      what: "Adds a page-wide winter background: snow behind YouTube Music and fullscreen, plus an always-on evergreen garland with selectable lights across the top of the add-ons panel.",
+      what: "Adds falling snow behind YouTube Music and fullscreen. The add-ons panel keeps its garland when Winter is off.",
       pros: ["Snow stays on the page and fullscreen even while the panel is closed", "Snow and wind are adjustable", "Warm, coloured, frost and off light modes"],
       cons: ["Snow is a background layer; opaque YouTube Music surfaces still cover it", "The garland is not drawn outside the add-ons panel"],
     },
@@ -5392,6 +5411,7 @@
   }
 
   function appleTypePanel() {
+    prepareAddonNumericLabels();
     const sec = ytPanel("Type and chrome");
 
     // ---- interface font
@@ -5428,8 +5448,9 @@
       scaleInput.style.setProperty("--val", Math.max(0, Math.min(100, pct)) + "%");
     };
     scaleInput.addEventListener("input", () => {
+      const previous = ytPrefs.scale;
       ytPrefs.scale = clampYtScale(scaleInput.value);
-      scaleValue.textContent = Math.round(ytPrefs.scale * 100) + "%";
+      setAddonSliderValue(scaleValue, Math.round(ytPrefs.scale * 100) + "%", "live", ytPrefs.scale < previous);
       syncFill();
       applyYtPrefs();
       saveYtPrefs();
@@ -5963,6 +5984,152 @@
     setTimeout(done, 560);
   }
 
+  const garlandRandom = (seed) => {
+    let value = seed || 1;
+    return () => {
+      value |= 0;
+      value = (value + 0x6d2b79f5) >>> 0;
+      let t = value;
+      t = Math.imul(t ^ (t >>> 15), 1 | t);
+      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+
+  const garlandSvgNode = (name, attributes = {}) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [key, value] of Object.entries(attributes)) {
+      node.setAttribute(key, value);
+    }
+    return node;
+  };
+
+  function garlandY(x, width, height) {
+    const t = x / width;
+    return (
+      height * 0.21 +
+      Math.sin(t * Math.PI * 1.22) * height * 0.075 +
+      Math.sin(t * Math.PI * 4.1) * height * 0.022
+    );
+  }
+
+  function buildGarland(target) {
+    if (!target) return;
+    const width = 1200;
+    const height = 58;
+    const rand = garlandRandom(29);
+    const svg = garlandSvgNode("svg", {
+      viewBox: "0 0 " + width + " " + height,
+      preserveAspectRatio: "none",
+      "aria-hidden": "true",
+    });
+    const group = garlandSvgNode("g");
+    svg.appendChild(group);
+
+    const points = [];
+    for (let x = 0; x <= width; x += 14) {
+      points.push(x + "," + garlandY(x, width, height).toFixed(2));
+    }
+
+    group.appendChild(garlandSvgNode("polyline", {
+      points: points.join(" "),
+      fill: "none",
+      stroke: "#173122",
+      "stroke-width": "5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+    }));
+    group.appendChild(garlandSvgNode("polyline", {
+      points: points.join(" "),
+      fill: "none",
+      stroke: "#3c654c",
+      "stroke-width": "1.2",
+      "stroke-dasharray": "2 6",
+      "stroke-linecap": "round",
+      opacity: "0.9",
+    }));
+
+    for (let x = 0; x <= width; x += 11) {
+      const y = garlandY(x, width, height);
+      const needles = 2 + Math.floor(rand() * 2);
+      for (let i = 0; i < needles; i += 1) {
+        const direction = rand() < 0.5 ? -1 : 1;
+        const angle = (0.2 + rand() * 0.66) * direction;
+        const length = height * (0.1 + rand() * 0.25);
+        group.appendChild(garlandSvgNode("line", {
+          x1: x,
+          y1: y,
+          x2: (x + Math.sin(angle) * length).toFixed(2),
+          y2: (y + Math.cos(angle) * length).toFixed(2),
+          stroke: i % 3 === 0 ? "#2c4d37" : "#1b3627",
+          "stroke-width": "1.05",
+          "stroke-linecap": "round",
+          opacity: i % 4 === 0 ? "0.66" : "0.94",
+        }));
+      }
+    }
+
+    let lightIndex = 0;
+    for (let x = 54; x < width - 30; x += 96) {
+      const y = garlandY(x, width, height) + height * 0.15;
+      const light = garlandSvgNode("g", {
+        class: "ym-winter-light",
+        style: "--delay: -" + (lightIndex * 0.37).toFixed(2) + "s",
+      });
+      light.appendChild(garlandSvgNode("circle", {
+        class: "glow",
+        cx: x,
+        cy: y,
+        r: 6,
+        opacity: "0.08",
+      }));
+      light.appendChild(garlandSvgNode("circle", {
+        class: "bulb",
+        cx: x,
+        cy: y,
+        r: 2.2,
+        opacity: "0.9",
+      }));
+      group.appendChild(light);
+      lightIndex += 1;
+    }
+
+    for (let x = 112; x < width - 60; x += 228) {
+      const y = garlandY(x, width, height) + 11;
+      group.appendChild(garlandSvgNode("ellipse", {
+        cx: x,
+        cy: y,
+        rx: 3,
+        ry: 5.4,
+        fill: "#382a1e",
+        transform: "rotate(" + (rand() * 26 - 13).toFixed(1) + " " + x + " " + y + ")",
+        opacity: "0.76",
+      }));
+    }
+
+    for (let i = 0; i < 22; i += 1) {
+      const x = rand() * width;
+      const y = garlandY(x, width, height) + height * (0.12 + rand() * 0.18);
+      group.appendChild(garlandSvgNode("circle", {
+        cx: x,
+        cy: y,
+        r: rand() * 1.2 + 0.4,
+        fill: "#eef9ff",
+        opacity: "0.42",
+      }));
+    }
+
+    target.replaceChildren(svg);
+  }
+
+  function setWinterGarlandLights(value) {
+    const garland = overlay?.querySelector(".ym-winter-garland");
+    if (!garland) return;
+    const lights = findAvail("ytmod-winter")?.settings.find((setting) => setting.key === "lights");
+    const mode = lights ? settingValue(lights, value) : "redgreen";
+    if (garland.dataset.lightMode !== mode) garland.dataset.lightMode = mode;
+  }
+
   // Winter's preview is part of the detail page rather than something the
   // page-world add-on injects: it should be there before the theme is installed,
   // so the card has something to preview. winter.js only attaches the snow
@@ -6416,14 +6583,19 @@
 
     // The rail and the detail pane share one card, so they need a shell to clip
     // to the panel's rounded corners.
+    const garland = h("div", { class: "ym-winter-garland", "aria-hidden": "true", "data-light-mode": "redgreen" });
+    buildGarland(garland);
     overlay = h("div", { id: "ym-market", class: "hidden ym-mk2" }, bg,
       // Build marker: lets the panel's age be read from the page while debugging.
       // (Set on the node, not a data attribute, so it never lands in the DOM dump.)
       h("div", { class: "ym-mk-shell" },
+        garland,
         mkSheet,
         header,
         h("div", { class: "ym-mk-body" }, rail, pane)));
     document.body.appendChild(overlay);
+    const winter = findAvail("ytmod-winter");
+    if (winter) getExtensionSettings(winter).then(({ lights }) => setWinterGarlandLights(lights));
     // Readable from the page while debugging, and cheap: tells you which build a
     // tab is actually running after an extension reload.
     overlay.dataset.build = "panel-v2";
@@ -7000,7 +7172,12 @@
 
   /* ---- messages from the popup and the standalone panel ---- */
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !changes[PANEL_SURFACE_KEY]) return;
+    if (area !== "local") return;
+    const winter = changes[EXT_SETTINGS_KEY];
+    if (winter && winter.oldValue?.["ytmod-winter"]?.lights !== winter.newValue?.["ytmod-winter"]?.lights) {
+      setWinterGarlandLights(winter.newValue?.["ytmod-winter"]?.lights);
+    }
+    if (!changes[PANEL_SURFACE_KEY]) return;
     panelSurface = normalizePanelSurface(changes[PANEL_SURFACE_KEY].newValue);
     applyPanelSurface();
   });

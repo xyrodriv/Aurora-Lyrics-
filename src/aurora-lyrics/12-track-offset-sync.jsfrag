@@ -221,17 +221,18 @@
   // its own offset fields — the options overlay's Sync tab does.) We skip
   // rewriting a field the user is actively typing in to avoid clobbering the
   // caret.
-  function refreshVideoOffsetControl() {
+  function refreshVideoOffsetControl(motion, countsDown) {
     const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
-    const seconds = ms / 1000;
+    const text = (ms / 1000).toFixed(1);
     document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
       const range = root.querySelector("input[type=range]");
       const number = root.querySelector("input.ym-sl-offset-number");
-      const value = root.querySelector(".ym-sl-video-offset-value");
+      const value = root.querySelector(".ym-sl-offset-display");
       const applied = root.querySelector(".ym-sl-offset-applied");
+      const editing = number && document.activeElement === number;
       if (range && document.activeElement !== range) range.value = String(ms);
-      if (number && document.activeElement !== number) number.value = seconds.toFixed(1);
-      if (value) value.textContent = formatOffset(ms);
+      if (number && !editing) number.value = text;
+      setAuroraNumericLabel(value, text, editing ? undefined : motion, countsDown);
       if (applied) applied.textContent = activeOffsetMode === "video" ? "video" : "song";
     });
   }
@@ -291,7 +292,7 @@
     range.addEventListener("lostpointercapture", end);
   }
 
-  function setVideoOffsetMs(value, save) {
+  function setVideoOffsetMs(value, save, animateSlider = false) {
     const numeric = Number(value);
     const ms = Number.isFinite(numeric)
       // +/- 60s. This clamp is what actually ENFORCES the offset limit — the
@@ -299,6 +300,7 @@
       // advertise it. Keep all three in step.
       ? clamp(Math.round(numeric / 100) * 100, -60000, 60000)
       : 0;
+    const previous = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     if (editingOffsetMode === "video") offsetVideoMs = ms;
     else offsetSongMs = ms;
     // Any manual slider/typed edit is a session-only override of the shared
@@ -317,7 +319,7 @@
       }
       persistVideoOffsets();
     }
-    refreshVideoOffsetControl();
+    refreshVideoOffsetControl(animateSlider ? "live" : undefined, ms < previous);
     renderCommunityOffsetUI();
     lastActiveLine = -1;
     publishSyncState();

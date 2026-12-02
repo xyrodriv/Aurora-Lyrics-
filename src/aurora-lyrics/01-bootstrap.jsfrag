@@ -87,6 +87,7 @@
   // Bundled Braccato renderer (the Better Lyrics engine, MIT). Same resolution
   // rule as AMLL: the page world cannot use chrome.runtime.getURL().
   const BRACCATO_CORE_URL = SCRIPT_URL ? new URL("braccato-core.js", SCRIPT_URL).href : "";
+  const NUMERIC_LABEL_URL = SCRIPT_URL ? new URL("numeric-label.js", SCRIPT_URL).href : "";
   // FALLBACK ONLY: the live values come from Aurora Bloom via
   // window.__ymAuroraDynamic.getSettings() — see fullscreenKawarpOptions().
   // These are what the backdrop uses before that handshake lands, and they

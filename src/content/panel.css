@@ -1594,10 +1594,6 @@ html.ym-winter-page-bg-active ytmusic-player-page #side-panel:has(> ytmusic-tab-
 }
 
 /* ---- evergreen garland --------------------------------------------------- */
-/* No background on this strip, by design. When the add-on is turned off
-   winter.js removes the whole host and the header padding class, so nothing is
-   left to tint the top bar. The band's hairline belongs to the branches, not a
-   fill. */
 #ym-market.ym-mk2 .ym-winter-garland {
   position: absolute;
   top: 0;
@@ -1666,9 +1662,7 @@ html.ym-winter-page-bg-active ytmusic-player-page #side-panel:has(> ytmusic-tab-
   animation-delay: -1.2s;
 }
 
-/* The garland gets its own 24px shelf. Without it the header sits where it
-   always sat; there is no empty strip left behind. */
-#ym-market.ym-mk2.ym-winter-on.ym-winter-garland-on .ym-mk-head {
+#ym-market.ym-mk2 .ym-winter-garland ~ .ym-mk-head {
   padding-top: 22px;
 }
 

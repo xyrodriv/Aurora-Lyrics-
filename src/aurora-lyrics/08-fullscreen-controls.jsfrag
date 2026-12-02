@@ -1670,9 +1670,8 @@
       const position = Number(fsPlayerSeekRange.value);
       if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
         fsPlayerSeekRange.style.setProperty("--slider-fill", clamp(position / duration * 100, 0, 100) + "%");
-        const clock = formatClock(position);
-        setFsClockText(fsTimeCurrent, clock);
-        if (fsLayoutMode === "hits") setFsClockText(fsHits?.pillTime, clock);
+        setFsElapsedClock(fsTimeCurrent, position, true);
+        if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position, true);
       }
       // The bubble tracks the thumb live through the whole drag (input also
       // fires for keyboard arrows, which is the desired behaviour there too).
