@@ -40,8 +40,9 @@
       const url = new URL(value);
       if (url.protocol !== "https:" && url.protocol !== "http:") return "";
       if (url.pathname !== "/community" && url.pathname !== "/community/") return "";
-      if (!url.searchParams.get("maker")) return "";
-      return url.href;
+      const maker = url.searchParams.get("maker");
+      if (!/^\d{6,32}$/.test(maker || "")) return "";
+      return new URL(`/community?maker=${maker}`, AURORA_PROFILE_ORIGIN).href;
     } catch (_) {
       return "";
     }
@@ -216,23 +217,21 @@
     }
   }
 
-  // Updates BOTH the panel offset control and the fullscreen offset control,
-  // since either can be on screen. Each control carries the same child classes
-  // so a single pass refreshes both. We skip rewriting a field the user is
-  // actively typing in to avoid clobbering the caret.
+  // Updates the panel offset control. (The fullscreen chrome no longer carries
+  // its own offset fields — the options overlay's Sync tab does.) We skip
+  // rewriting a field the user is actively typing in to avoid clobbering the
+  // caret.
   function refreshVideoOffsetControl() {
     const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     const seconds = ms / 1000;
-    document.querySelectorAll(".ym-sl-video-offset, .ym-sl-fs-control-offset").forEach((root) => {
+    document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
       const range = root.querySelector("input[type=range]");
       const number = root.querySelector("input.ym-sl-offset-number");
-      const value = root.querySelector(".ym-sl-video-offset-value, .ym-sl-fs-control-offset-value");
-      const scope = root.querySelector(".ym-sl-offset-scope");
+      const value = root.querySelector(".ym-sl-video-offset-value");
       const applied = root.querySelector(".ym-sl-offset-applied");
       if (range && document.activeElement !== range) range.value = String(ms);
       if (number && document.activeElement !== number) number.value = seconds.toFixed(1);
       if (value) value.textContent = formatOffset(ms);
-      if (scope) scope.value = editingOffsetMode;
       if (applied) applied.textContent = activeOffsetMode === "video" ? "video" : "song";
     });
   }
@@ -365,17 +364,25 @@
 
   async function communityOffsetRequest(url, options) {
     const opts = options || {};
-    const response = await fetch(url, {
-      credentials: "omit",
-      cache: "no-store",
-      ...opts,
-      headers: {
-        Accept: "application/json",
-        ...(opts.headers || {}),
-      },
-    });
-    const body = await response.json().catch(() => null);
-    return { response, body };
+    // A hung community server must not leave the offset panel loading forever.
+    const controller = new AbortController();
+    const timer = setTimeout(() => { try { controller.abort(); } catch (_) {} }, 15000);
+    try {
+      const response = await fetch(url, {
+        credentials: "omit",
+        cache: "no-store",
+        ...opts,
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json",
+          ...(opts.headers || {}),
+        },
+      });
+      const body = await response.json().catch(() => null);
+      return { response, body };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function paintCommunityOffsetIdentity() {
@@ -476,9 +483,9 @@
     if (offset) {
       const localMs = getActiveOffsetMs();
       let text = "Saved by " + (offset.username || "Anonymous")
-        + (owner ? " (you)" : "") + " · " + formatOffset(offset.offsetMs);
-      text += " · ID " + offset.id.slice(0, 8);
-      if (communityOffsetManual && localMs !== offset.offsetMs) {
+        + (owner ? " (you)" : "") + " · " + formatOffset(Number(offset.offsetMs) || 0);
+      text += " · ID " + String(offset.id || "").slice(0, 8);
+      if (communityOffsetManual && localMs !== (Number(offset.offsetMs) || 0)) {
         text += " · using " + formatOffset(localMs) + " locally";
       }
       setStatus(text, owner ? "owned" : "shared");
@@ -1035,7 +1042,7 @@
     // pinned to the last loaded track. videoId/title/artist are best-effort via
     // getCurrentTrack() so the PiP can detect the track identity has changed.
     if (window.YTMod && window.YTMod.bus) {
-      const t = (typeof getCurrentTrack === "function") ? getCurrentTrack() : null;
+      const t = getCurrentTrack();
       window.YTMod.bus.emit("lyrics:lines", {
         trackKey: currentTrackKey || null,
         videoId: t && t.videoId ? t.videoId : null,
@@ -1086,8 +1093,8 @@
     }
     // Fullscreen Video Background keeps the lyrics panel hidden until the first
     // line actually plays (see the intro-dim rules), so a track with NO lyrics
-    // produced no feedback at all there — no panel, no message, nothing
-    //. BOTH failure messages raise the notice: from the user's
+    // produced no feedback at all there — no panel, no message, nothing.
+    // All three dead ends raise the notice: from the user's
     // side "no lyrics" and "couldn't load them" are the same dead end.
     // Checked BEFORE the panel guard below, because the notice does not depend on
     // the panel existing.
@@ -1163,22 +1170,43 @@
       fsNoLyricsOutTimer = 0;
     }
     if (!on) {
-      if (!overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+      if (!overlay.classList.contains("ym-sl-fs-no-lyrics")) {
+        overlay.classList.remove("ym-sl-fs-nolyr-portrait");
+        return;
+      }
       if (fsStage && fsLayoutMode === "side") {
-        overlay.classList.remove("ym-sl-fs-no-lyrics");
+        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
         overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
         return;
       }
       // Slide the standard side layout back before dropping its transition.
+      // 600ms, just past the .55s slide in 05-styles: dropping the class at
+      // 480 cut the last fifth of the move (the panes jumped the rest of the
+      // way) and put the words in mid-slide. The words then fade in over the
+      // .24s transition on .LyricsContainer.
+      // Portrait cannot use that dx slide (the cover and dock make a real
+      // size/position move), so the state class comes off at the start and
+      // the base portrait layout takes them home while the words wait.
+      // Reduced motion drops the travel in 05, so there is nothing to outrun:
+      // drop the state now instead of holding the words behind an invisible
+      // 600ms wait.
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
+        overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
+        if (fsOverlay === overlay) applyFsStage();
+        return;
+      }
+      overlay.classList.remove("ym-sl-fs-nolyr-portrait");
       overlay.style.setProperty("--ym-sl-fs-nolyr-dx", "0px");
       fsNoLyricsOutTimer = window.setTimeout(() => {
         fsNoLyricsOutTimer = 0;
-        overlay.classList.remove("ym-sl-fs-no-lyrics");
+        overlay.classList.remove("ym-sl-fs-no-lyrics", "ym-sl-fs-nolyr-portrait");
         overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
         if (fsOverlay === overlay) applyFsStage();
-      }, 480);
+      }, 600);
       return;
     }
+    overlay.classList.add("ym-sl-fs-nolyr-portrait");
     overlay.style.removeProperty("--ym-sl-fs-nolyr-dx");
     if (overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
     // Hits falls back to side with the image already centred on its first paint.

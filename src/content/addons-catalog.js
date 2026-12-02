@@ -23,6 +23,33 @@ const AVAILABLE = [
     lastUpdated: "2026-10-23",
     settings: [],
   },
+  {
+    id: "ytmod-winter",
+    name: "Winter",
+    author: "Aurora Lyrics",
+    category: "Themes",
+    stars: 5,
+    tags: ["theme", "winter", "snow", "garland", "lights", "seasonal"],
+    description: "A winter layer for YouTube Music: snow across the page and fullscreen, behind the app, plus an always-on evergreen garland with warm or coloured bulbs across the add-ons panel. Snow and wind are adjustable.",
+    version: "0.2.5",
+    lastUpdated: "2026-12-02",
+    jsUrl: chrome.runtime.getURL("src/extensions/winter.js"),
+    settings: [
+      { type: "header", label: "Snow" },
+      { key: "pageSnow", label: "Snow on the page", note: "Falls behind YouTube Music and in fullscreen, with a soft blur behind the lyrics so they stay readable.", type: "toggle", default: true },
+      { key: "intensity", label: "Snowfall intensity", min: 0, max: 1, step: 0.01, default: 0.82, display: "percent" },
+      { key: "wind", label: "Wind", min: 0, max: 1, step: 0.01, default: 0.58, display: "percent" },
+      { type: "header", label: "Garland" },
+      { key: "lights", label: "Garland lights", type: "select", default: "warm", options: [
+        { value: "warm", label: "Warm" },
+        { value: "warm-twinkle", label: "Warm twinkle" },
+        { value: "multicolor", label: "Multicolour" },
+        { value: "redgreen", label: "Red & green" },
+        { value: "frost", label: "Frost" },
+        { value: "off", label: "Off" },
+      ] },
+    ],
+  },
   // The Aurora CSS theme lived here. Its four player/chrome levers were
   // YouTube Music tweaks rather than a look, so they moved to the YouTube page
   // and then, with the type and the lyrics column, to the Apple Music card
@@ -310,8 +337,7 @@ const AVAILABLE = [
         the switch cannot be completed without resolving the song/video pair
         through the API.
 
-     Both are backed up in .workbuddy-ai/backups/ and written up in the daily
-     logs and SNIPPET-IDEAS.txt. */
+     Both were tried and reverted; this note is the record kept in the repo. */
   {
     id: "snippet-track-toast",
     name: "Track-change notification",
@@ -372,6 +398,21 @@ const AVAILABLE = [
     settings: [
       // Seconds per ArrowLeft/ArrowRight press (Shift multiplies by 3).
       { key: "step", label: "Skip step", min: 1, max: 30, step: 1, default: 5, display: "seconds" },
+    ],
+  },
+  {
+    id: "snippet-gapless-playback",
+    name: "Gapless playback",
+    author: "Aurora Lyrics",
+    category: "Snippets",
+    stars: 5,
+    tags: ["audio", "playback", "queue", "gapless", "albums"],
+    description: "Prepares the next song in your queue while you listen so it can start without a pause. Uses standard playback when the audio isn’t available ahead of time.",
+    version: "0.1.0",
+    lastUpdated: "2026-11-30",
+    jsUrl: chrome.runtime.getURL("src/extensions/snippet-gapless-playback.js"),
+    settings: [
+      { key: "trimSilence", label: "Trim short silences at track boundaries", type: "toggle", default: true },
     ],
   },
 ];

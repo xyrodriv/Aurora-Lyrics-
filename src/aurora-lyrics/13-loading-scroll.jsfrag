@@ -791,7 +791,6 @@
       const kv = yamlKeyValue(raw.slice(indent));
       if (!kv) { i++; continue; }
       if (kv.key === "version") {
-        doc.version = String(yamlScalar(kv.value) == null ? "" : yamlScalar(kv.value));
         i++;
         continue;
       }

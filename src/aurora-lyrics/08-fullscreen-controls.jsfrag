@@ -788,7 +788,7 @@
     const state = getFsRating(videoId);
     const likeOn = state === "like";
     const dislikeOn = state === "dislike";
-    // The artwork heart is the ONLY like affordance in the cover-art layout
+    // The artwork thumbs-up is the ONLY like affordance in the cover-art layout
     // (the edge thumbs are hidden there), so paint it BEFORE the early return.
     if (fsArtLikeButton) {
       fsArtLikeButton.classList.toggle("is-liked", likeOn);
@@ -814,7 +814,7 @@
       try {
         if (target === "like" && current !== "LIKE") renderer.updateLikeStatus("LIKE");
         else if (target === "dislike" && current !== "DISLIKE") renderer.updateLikeStatus("DISLIKE");
-        else if (target === null && (current === "LIKE" || current === "DISLIKE")) renderer.updateLikeStatus(current);
+        else if (target === null && (current === "LIKE" || current === "DISLIKE")) renderer.updateLikeStatus("INDIFFERENT");
       } catch (_) { /* visual state is authoritative; ignore YTM sync failure */ }
       return;
     }
@@ -1297,31 +1297,6 @@
       h("span", { class: "ym-sl-fs-btn-label", text: "Layout" }),
       fsSvgIcon(FS_ICON_LAYOUT),
     );
-    const offsetWrap = h("div", { class: "ym-sl-fs-control-offset" });
-    const offsetLabelFs = h("span", { text: "Offset" });
-    const offsetScopeFs = h("select", { class: "ym-sl-offset-scope", title: "Apply offset to", "aria-label": "Offset applies to" });
-    offsetScopeFs.append(
-      h("option", { value: "video", text: "Video" }),
-      h("option", { value: "song", text: "Song" })
-    );
-    offsetScopeFs.value = editingOffsetMode;
-    // +/- 60s, kept in step with the options panel (06-panel-ui.jsfrag) and the
-    // clamp in 12-track-offset-sync.jsfrag.
-    fsOffsetRange = h("input", {
-      type: "range", min: "-60000", max: "60000", step: "100",
-      value: "0", "aria-label": "Lyric offset",
-    });
-    const fsOffsetNumber = h("input", {
-      type: "number", class: "ym-sl-offset-number", step: "0.1", min: "-60", max: "60",
-      value: "0", "aria-label": "Lyric offset in seconds", title: "Offset in seconds (typed)",
-    });
-    fsOffsetValue = h("span", { class: "ym-sl-fs-control-offset-value", text: "0.0s" });
-    const fsOffsetApplied = h("span", { class: "ym-sl-offset-applied", text: "video" });
-    offsetWrap.append(offsetLabelFs, offsetScopeFs, fsOffsetRange, fsOffsetNumber, fsOffsetValue, fsOffsetApplied);
-    offsetScopeFs.addEventListener("change", () => {
-      editingOffsetMode = offsetScopeFs.value;
-      refreshVideoOffsetControl();
-    });
     fsLyricsToggle = h(
       "button",
       {
@@ -1335,8 +1310,8 @@
     );
     // Options button: fullscreen now reuses the SAME tabbed
     // options overlay as the normal panel (it is a <body> child floated at a higher
-    // z-index), so no duplicate FS overlay is needed. offsetWrap (built above) stays
-    // a local unused variable; the overlay's Sync tab carries the offset.
+    // z-index), so no duplicate FS overlay is needed. The overlay's Sync tab
+    // carries the offset; the fullscreen chrome only keeps the range + readout.
     fsOptionsButton = h(
       "button",
       {
@@ -1724,15 +1699,11 @@
       if (lyrLabel) lyrLabel.textContent = fsLyricsHidden ? "Show lyrics" : "Hide lyrics";
       fsLyricsToggle.setAttribute("aria-label", fsLyricsHidden ? "Show lyrics" : "Hide lyrics");
     });
-    fsOffsetRange.addEventListener("input", () => {
-      setVideoOffsetMs(Number(fsOffsetRange.value) || 0, true);
-    });
-    attachFineOffsetDrag(fsOffsetRange);
-    // Cover art opens in Hits. Music videos open in the side-by-side Video +
-    // Lyrics composition and never in Hits; their choice is stored separately
-    // so watching an MV cannot change the cover-art layout.
+    // Both track types open side-by-side: Apple Music for cover art (art left,
+    // lyrics right) and Video + Lyrics for a video. Hits remains an alternate
+    // for cover art and is stored separately, so watching an MV cannot change it.
     const hasVideo = !!findPlayerVideo();
-    let savedMode = hasVideo ? "side" : "hits";
+    let savedMode = "side";
     try {
       savedMode = localStorage.getItem(hasVideo ? FS_LAYOUT_VIDEO_KEY : FS_LAYOUT_KEY) || savedMode;
     } catch (_) {}
@@ -1741,10 +1712,7 @@
     applyFullscreenLayout(savedMode);
     fsLyricsHidden = false;
     fsOverlay.classList.remove("ym-sl-fs-lyrics-hidden");
-    fsLyricsToggle.textContent = "Hide lyrics";
     fsLyricsToggle.setAttribute("aria-label", "Hide lyrics");
-    offsetWrap.classList.toggle("visible", true);
-    offsetWrap.classList.toggle("force-visible", !hasVideo);
     recomputeActiveOffsetMode(true);
     refreshVideoOffsetControl();
   }

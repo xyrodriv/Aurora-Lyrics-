@@ -48,9 +48,9 @@
      - The queue DOM is NOT virtualized (all 50 items were present), so scraping is
        a usable FALLBACK.
      - The playing row carries the `selected` attribute.
-     - There is NO `video-id` attribute on the row, and NO `.title` element inside
-       it — which is why public-api.js's getNextTrack() DOM fallback never worked:
-       it looks for `.title`, while the real class is `.song-title`.
+     - There is NO `video-id` attribute on the row and no `.title` element inside
+       it — the real class is `.song-title`. public-api.js's getNextTrack() DOM
+       fallback originally looked for `.title` and therefore never matched.
 
    NOTE this shows the QUEUE's next item, not `playerResponse.upcoming` —
    `upcoming` is the AUTOPLAY recommendation, which is what plays after the queue
@@ -58,6 +58,12 @@
    --------------------------------------------------------------------------- */
 (() => {
   "use strict";
+
+  // Defensive global guard: the content script's per-id injection guard can be
+  // bypassed when an add-on is toggled, and a second copy would double the tick,
+  // the observers and the chip. First run wins.
+  if (window.__ym_next_up_loaded__) return;
+  window.__ym_next_up_loaded__ = true;
 
   const EXT_ID = "ytmod-next-up";
   const STYLE_ID = "ym-nu-style";
@@ -224,6 +230,9 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   let currentKey = "";
   let placement = PLACE_LEFT;
   let rowObservers = [];
+  // The row whose inline position we set, so teardown never strips a
+  // `position: relative` that YouTube shipped itself.
+  let positionedRow = null;
 
   function makeEl(tag, cls, text) {
     const el = document.createElement(tag);
@@ -310,14 +319,16 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
 
   // DOM fallback, used only when the queue model is unavailable. Selectors taken
   // from a live dump of a real row: .song-title / .byline / img inside
-  // yt-img-shadow.thumbnail. NOTE `.title` does NOT exist — that is the bug that
-  // made public-api.js's getNextTrack() fallback useless.
+  // yt-img-shadow.thumbnail. NOTE `.title` does NOT exist — the real class is
+  // `.song-title`; public-api's fallback originally looked for the wrong one.
   function nextFromDom() {
     try {
       const rows = Array.from(document.querySelectorAll("ytmusic-player-queue-item"));
       if (!rows.length) return null;
-      let idx = rows.findIndex((r) => r.hasAttribute("selected") || r.selected === true);
-      if (idx < 0) idx = 0;
+      const idx = rows.findIndex((r) => r.hasAttribute("selected") || r.selected === true);
+      // No selected row means we cannot tell which item is playing; guessing 0
+      // showed row 2 as "up next" while the real playing row sat elsewhere.
+      if (idx < 0) return null;
       const next = rows[idx + 1];
       if (!next) return null;
       const titleEl = next.querySelector(".song-title") || next.querySelector("yt-formatted-string");
@@ -446,7 +457,10 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   function placeBesideText(bar) {
     const row = bar.querySelector(".ytMusicMiniPlayerLeftSection");
     if (!row) return false;
-    if (getComputedStyle(row).position === "static") row.style.position = "relative";
+    if (getComputedStyle(row).position === "static") {
+      row.style.position = "relative";
+      positionedRow = row;
+    }
     chip.classList.add("ym-nu-beside");
     const end = miniTextRight(bar);
     if (!end) return false;
@@ -760,10 +774,12 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
     rowObservers = [];
     window.removeEventListener("resize", scheduleFit);
     if (chip && chip.parentNode) chip.parentNode.removeChild(chip);
-    // placeBesideText may have established the positioning context on the bar's
-    // own section; leave that node as YouTube shipped it.
-    const miniHost = document.querySelector(".ytMusicMiniPlayerLeftSection");
-    if (miniHost && miniHost.style.position === "relative") miniHost.style.removeProperty("position");
+    // Only undo the positioning context WE established (placeBesideText records
+    // it); leave a value the page shipped itself untouched.
+    if (positionedRow && positionedRow.style.position === "relative") {
+      positionedRow.style.removeProperty("position");
+    }
+    positionedRow = null;
     chip = null;
     artEl = null;
     titleEl = null;
@@ -773,6 +789,7 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   }
 
   window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") { applySettings(data.settings); return; }

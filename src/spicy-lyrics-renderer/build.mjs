@@ -1,13 +1,31 @@
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const esbuild = require("../../../aurora ttml editor/node_modules/esbuild");
+// Both paths used to be hard-coded to one machine. Override them with
+//   AURORA_ESBUILD    path to an esbuild package (default: the sibling editor)
+//   SPICY_LYRICS_SRC  the upstream spicy-lyrics src/ directory
+const esbuild = require(
+	process.env.AURORA_ESBUILD || "../../../aurora ttml editor/node_modules/esbuild",
+);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const spicyRoot =
-	"C:/Users/ajsigma/Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src";
+// Fallback for the original checkout, relative to this file rather than a drive
+// letter: <home>/Desktop/Aurora Lyrics/src/spicy-lyrics-renderer.
+const spicyRoot = process.env.SPICY_LYRICS_SRC || path.resolve(
+	here,
+	"..", "..", "..", "..",
+	"Documents", "Clutter", "spice lyrics source", "spicy-lyrics-6.5.10", "src",
+);
+if (!existsSync(spicyRoot)) {
+	console.error(
+		"spicy-lyrics sources not found at " + spicyRoot +
+		"\nSet SPICY_LYRICS_SRC to the upstream spicy-lyrics src/ directory.",
+	);
+	process.exit(1);
+}
 const shim = (name) => path.join(here, "shims", name);
 
 const shims = [

@@ -467,11 +467,13 @@
     if (mode === "side" && !hasFsVideo()) return "Apple Music";
     return FS_LAYOUT_NAMES[mode] || mode;
   }
-  // Hits is the cover-art default: artwork, title and actions at the top,
-  // lyrics directly beneath. Music videos deliberately do NOT get it — the
-  // side-by-side composition is the clean framing there, so a video cycles
-  // only between Video + Lyrics and Video Background.
-  const FS_LAYOUT_KEY = "better_lyrics_fullscreen_layout_v2";
+  // Apple Music/side is the cover-art default: cover art left, lyrics right.
+  // Hits is the deliberate alternate. Music videos use the side composition
+  // too; there is no backdrop for Hits or Background without cover art, so
+  // a video cycles only between Video + Lyrics and Video Background.
+  // v3 changes the fallback; v2 is left alone so an old Hits choice does not
+  // become a new preference after the default changes.
+  const FS_LAYOUT_KEY = "better_lyrics_fullscreen_layout_v3";
   const FS_LAYOUT_VIDEO_KEY = "better_lyrics_fullscreen_layout_video_v1";
   // Remembered across entries like the layout mode itself: the side is a
   // preference, not a per-song state.
@@ -482,10 +484,10 @@
   }
 
   // Each track type has its own two-mode cycle: music videos go Video + Lyrics
-  // <-> Video Background, cover art goes Hits <-> Video + Lyrics. Hits is never
+  // <-> Video Background, cover art goes Apple Music <-> Hits. Hits is never
   // offered for a video, and Background has no backdrop without one.
   function nextFsLayoutMode(current) {
-    const order = hasFsVideo() ? ["side", "background"] : ["hits", "side"];
+    const order = hasFsVideo() ? ["side", "background"] : ["side", "hits"];
     const i = order.indexOf(current);
     return order[i < 0 ? 0 : (i + 1) % order.length];
   }
@@ -509,13 +511,6 @@
     if (label) label.textContent = current;
   }
 
-  /* ---- Layout handoff (cover art) ---------------------------------------
-     One flying card carries the artwork between the small Hits header
-     thumbnail and the larger side cover. It is positioned against whichever
-     endpoint is larger and animated with transforms only, so the bitmap is
-     never re-rasterized at a growing size and border-radius does not repaint
-     on every frame. The real side card stays hidden until the clone lands.
-     MVs never enter Hits, so this is cover art only. */
   function cleanupFsHitsToSide() {
     if (fsHitsArtFlyTimer) {
       window.clearTimeout(fsHitsArtFlyTimer);
@@ -540,12 +535,26 @@
         "ym-sl-fs-lyrics-flip"
       );
     }
-    // The reverse flight lands on a smaller corner radius than the header
-    // card's native one. Let the card grow its corners back once the clone is
-    // gone instead of snapping there.
-    if (fly && fly.headerArt) {
-      fly.headerArt.style.borderRadius = fly.headerArtRadius;
-    }
+  }
+
+  /* ---- Cover art flight ------------------------------------------------
+     One real box carries the artwork between the small Hits header
+     thumbnail and the larger side cover. Width/height, corner radius and the
+     header shadow all animate on the box, so the bitmap is never a scaled
+     fixed-radius copy and nothing snaps when it lands. MVs never enter Hits,
+     so this is cover art only. */
+  function fsFlyRadius(el) {
+    if (!el) return 0;
+    return parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  }
+
+  function fsFlyShadow(el) {
+    const shadow = el ? getComputedStyle(el).boxShadow : "none";
+    // Keep the same two-layer shape as the Hits card so WAAPI can interpolate
+    // the shadow in instead of snapping it on at the landing frame.
+    return !shadow || shadow === "none"
+      ? "0 0 0 rgba(0, 0, 0, 0), inset 0 0 0 0 rgba(255, 255, 255, 0)"
+      : shadow;
   }
 
   function startFsArtHandoff(startRect, endRect, src, options) {
@@ -556,66 +565,61 @@
       return;
     }
     const opts = options || {};
-    // Rasterize at the larger endpoint and scale down at the smaller one. This
-    // keeps the artwork crisp in both directions (a reverse flight would
-    // otherwise scale the 148px header bitmap up to the 583px side card).
-    const startArea = startRect.width * startRect.height;
-    const endArea = endRect.width * endRect.height;
-    const base = startArea >= endArea ? startRect : endRect;
-    const startSX = startRect.width / base.width;
-    const startSY = startRect.height / base.height;
-    const endSX = endRect.width / base.width;
-    const endSY = endRect.height / base.height;
-    const startX = startRect.left - base.left;
-    const startY = startRect.top - base.top;
-    const endX = endRect.left - base.left;
-    const endY = endRect.top - base.top;
-    const startTransform =
-      "translate(" + startX + "px, " + startY + "px) scale(" + startSX + ", " + startSY + ")";
-    const endTransform =
-      "translate(" + endX + "px, " + endY + "px) scale(" + endSX + ", " + endSY + ")";
-    const sideRadius = parseFloat(getComputedStyle(fsArtImg).borderTopLeftRadius) || 16;
-    const fly = h("img", { class: "ym-sl-fs-art-fly", src, alt: "" });
-    fly.style.left = base.left + "px";
-    fly.style.top = base.top + "px";
-    fly.style.width = base.width + "px";
-    fly.style.height = base.height + "px";
-    // A fixed base radius on the larger card; it scales down with the clone.
-    // Animating border-radius to compensate repainted the large bitmap every
-    // frame and was the main source of the jank.
-    fly.style.borderRadius = sideRadius + "px";
+    const fromHits = !!opts.fromHits;
+    const startEl = fromHits && fsHits ? fsHits.artWrap : fsArtImg;
+    const endEl = fromHits ? fsArtImg : (fsHits && fsHits.artWrap);
+    const startRadius = fsFlyRadius(startEl);
+    const endRadius = fsFlyRadius(endEl);
+    const startShadow = fsFlyShadow(startEl);
+    const endShadow = fsFlyShadow(endEl);
+    // This is a real box: left/top/width/height are animated, not a scaled
+    // bitmap. That keeps the corners and the header shadow changing during the
+    // flight instead of the shadow popping in when the clone lands. The image
+    // is clipped by the wrapper and scales with it.
+    const fly = h("div", { class: "ym-sl-fs-art-fly" });
+    const img = h("img", { class: "ym-sl-fs-art-fly-img", src, alt: "" });
+    img.draggable = false;
+    fly.appendChild(img);
+    fly.style.left = startRect.left + "px";
+    fly.style.top = startRect.top + "px";
+    fly.style.width = startRect.width + "px";
+    fly.style.height = startRect.height + "px";
+    fly.style.borderRadius = startRadius + "px";
+    fly.style.boxShadow = startShadow;
     // Same bitmap, same box: hold the real card invisible so there is never a
-    // second cover on screen while the clone travels.
+    // second cover on screen while the fly travels.
     const previousOpacity = fsArtImg.style.opacity;
     fsArtImg.style.opacity = "0";
-    let headerArt = null;
-    let headerArtRadius = "";
-    if (opts.matchHeaderRadius && fsHits && fsHits.artWrap) {
-      // The clone ends at endSX; make the real header card meet its corner
-      // radius and then transition back to the card's native radius.
-      headerArt = fsHits.artWrap;
-      headerArtRadius = headerArt.style.borderRadius;
-      headerArt.style.borderRadius = (sideRadius * endSX) + "px";
-    }
     fsOverlay.appendChild(fly);
     let anim = null;
     try {
       anim = fly.animate([
-        { transform: startTransform },
-        { transform: endTransform },
+        {
+          left: startRect.left + "px",
+          top: startRect.top + "px",
+          width: startRect.width + "px",
+          height: startRect.height + "px",
+          borderRadius: startRadius + "px",
+          boxShadow: startShadow,
+        },
+        {
+          left: endRect.left + "px",
+          top: endRect.top + "px",
+          width: endRect.width + "px",
+          height: endRect.height + "px",
+          borderRadius: endRadius + "px",
+          boxShadow: endShadow,
+        },
       ], {
-        duration: 560,
-        easing: "cubic-bezier(.22, .61, .36, 1)",
+        duration: 600,
+        easing: "cubic-bezier(.4, 0, .2, 1)",
         fill: "forwards",
       });
     } catch (_) {}
-    fsHitsArtFly = {
-      node: fly, anim, art: fsArtImg, opacity: previousOpacity,
-      headerArt, headerArtRadius,
-    };
+    fsHitsArtFly = { node: fly, anim, art: fsArtImg, opacity: previousOpacity };
     // WAAPI is the animation; this timer is the belt for a throttled/cancelled
     // animation and the moment the real card takes over.
-    fsHitsArtFlyTimer = window.setTimeout(cleanupFsHitsToSide, 620);
+    fsHitsArtFlyTimer = window.setTimeout(cleanupFsHitsToSide, 660);
   }
 
   function startFsHitsToSide(startRect, src) {
@@ -629,7 +633,7 @@
       cleanupFsHitsToSide();
       return;
     }
-    startFsArtHandoff(startRect, target, src);
+    startFsArtHandoff(startRect, target, src, { fromHits: true });
   }
 
   function startFsSideToHits(startRect, targetRect, src) {
@@ -637,7 +641,7 @@
       cleanupFsHitsToSide();
       return;
     }
-    startFsArtHandoff(startRect, targetRect, src, { matchHeaderRadius: true });
+    startFsArtHandoff(startRect, targetRect, src);
   }
 
   function measureFsHitsArtTarget() {
@@ -714,9 +718,9 @@
     fsOverlay.classList.remove("ym-sl-fs-media-layout-out");
     const video = hasFsVideo();
     // Saved "lyrics" (or any value this build no longer knows) falls through
-    // to the right default for the track type.
+    // to side-by-side: Apple Music for art, Video + Lyrics for a video.
     if (mode !== "hits" && mode !== "side" && mode !== "background") {
-      mode = video ? "side" : "hits";
+      mode = "side";
     }
     // Music videos are side-by-side only: a saved Hits (from before this rule)
     // must not bring the video composition back. Without a video there is no
@@ -787,19 +791,13 @@
       fsLyricsFinalDimmed = false;
       fsOverlay.classList.remove("ym-sl-fs-gap-dim", "ym-sl-fs-intro-dim", "ym-sl-fs-final-dim");
     }
-    // Spicy draws real DOM text. Animating the lyrics column's width, padding
-    // or height makes every line re-wrap and re-measure on every frame, which
-    // is the panel-only stutter in the Hits handoff. Snap the final geometry
-    // once, then FLIP a compositor-only translate from the old box below.
-    // AMLL is a canvas and keeps the existing full geometry transition.
-    // The canvas switch moves the lyrics column too, and animating its WIDTH
-    // re-wraps and re-measures every DOM line on every frame - the stutter the
-    // Hits handoff already had to avoid. Snap the final geometry and FLIP a
-    // compositor-only translate instead (AMLL is a canvas, so it can keep the
-    // plain geometry transition).
-    if (!reduceMotion &&
-        (animateHitsToSide || animateSideToHits ||
-          (backgroundSwitch && (fsLayoutApplied || wasBackground))) &&
+    // The Hits handoff moves the real lyrics box: left, width, top and the
+    // centring transform all transition, so the words belong to the layout
+    // instead of floating on a FLIP layer. Video Background still uses a
+    // compositor-only FLIP because its column box changes too and that switch
+    // was the one place the re-wrap was heavy enough to stutter.
+    if (!reduceMotion && backgroundSwitch &&
+        (fsLayoutApplied || wasBackground) &&
         fsLyricsHost && !document.body.classList.contains("amll-active")) {
       lyricsFlipStart = fsLyricsHost.getBoundingClientRect();
       fsOverlay.classList.add("ym-sl-fs-lyrics-flip");
@@ -832,6 +830,14 @@
     fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
     if (wasHits !== (fsLayoutMode === "hits")) setFsHitsPopoutOpen(false);
+    // The header is display:none until the class above lands. Measure it right
+    // here, before the browser paints the transition, so the lyrics column's
+    // top target is the real header height on its very first frame instead of
+    // the 360px fallback (or last track's height) and then a second target.
+    if (fsLayoutMode === "hits") {
+      syncFsHitsCredits();
+      syncFsHitsGeometry();
+    }
     refreshFullscreenPlayerState();
     placeFsArtUi();
     if (lyricsFlipStart && fsLyricsHost) {
@@ -1030,7 +1036,7 @@
   let fsStagePreferred = false;
   let fsStageAnimTimer = 0;
   let restoreFsStageMedia = null;
-  let fsStageChromeAnimations = [];
+  let restoreFsStageControls = null;
 
   function readStoredFsStage() {
     try {
@@ -1045,15 +1051,18 @@
      full-height left column (0,0 998x1080), and the dock's chip, scrubber and
      title all move with it. None of that is interpolable in CSS - one side is
      height:auto + aspect-ratio + translateY(-50%), the other height:100% +
-     top:0 + a feathered mask - so the pane is tweened in explicit px and the
-     chrome rides a FLIP. The lyrics column and the shade do NOT move (both
-     measured identical in and out of stage), so nothing else is touched. */
-  const FS_STAGE_ANIM_MS = 520;
+     top:0 + a feathered mask - so the pane and the dock are tweened in explicit
+     px. The lyrics column and the shade do NOT move (both measured identical in
+     and out of stage), so nothing else is touched. */
+  // A big composition change, so it gets a softer standard ease-in-out rather
+  // than the snappy enter curve used for small chrome: slow enough to read as
+  // one glide, long enough that the dock's real width reflow is never rushed.
+  const FS_STAGE_ANIM_MS = 600;
+  const FS_STAGE_EASE = "cubic-bezier(.4, 0, .2, 1)";
 
   function stopFsStageAnimation() {
     restoreFsStageMedia?.();
-    for (const animation of fsStageChromeAnimations) animation.cancel();
-    fsStageChromeAnimations = [];
+    restoreFsStageControls?.();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
     fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
@@ -1069,8 +1078,17 @@
     const animate = animateChange && changed && fsOverlay &&
       fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
-    const chromeStart = animate ? captureFsChromeFlip() : null;
+    const controlsStart = animate && fsPlayerControls
+      ? fsPlayerControls.getBoundingClientRect()
+      : null;
     stopFsStageAnimation();
+    // Arm the values CSS owns (corners, mask alphas, veil) while the old values
+    // are still computed. Adding this with the stage class in the same recalc
+    // left the first frame already at the end radius and full-strength mask.
+    if (animate) {
+      fsOverlay.classList.add("ym-sl-fs-stage-anim");
+      void fsOverlay.offsetWidth;
+    }
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
     const fsStageBtn = fsCoverSwitch?.stageBtn;
@@ -1080,18 +1098,14 @@
       fsStageBtn.classList.toggle("is-on", fsStage);
     }
     if (changed && fsIdleHidden) stackFsChrome();
-    if (!mediaStart) return;
-    // The pane's corner radius is the one piece CSS can animate on its own; it
-    // lives on the <video>, so arm it for the length of the switch.
-    fsOverlay.classList.add("ym-sl-fs-stage-anim");
+    if (!animate) return;
     fsStageAnimTimer = window.setTimeout(() => {
       fsStageAnimTimer = 0;
-      fsStageChromeAnimations = [];
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-stage-anim");
     }, FS_STAGE_ANIM_MS + 100);
     void fsOverlay.offsetWidth;
     animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
-    if (chromeStart) fsStageChromeAnimations = animateFsChromeFlip(chromeStart);
+    animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
   }
 
   function setFsVideoLayout(hasVideo) {
@@ -1162,7 +1176,7 @@
             width: end.width + "px", height: end.height + "px",
           },
         ],
-        { duration, easing: "cubic-bezier(.22, .61, .36, 1)", fill: "both" }
+        { duration, easing: FS_STAGE_EASE, fill: "both" }
       );
     } catch (_) {
       anim = null;
@@ -1178,6 +1192,66 @@
       }
     };
     restoreFsStageMedia = restore;
+    if (anim) anim.finished.then(restore, restore);
+    else restore();
+  }
+
+  /* The dock is ONE box. Tweening the chip, scrubber and title separately left
+     the volume row and the titles' boxes at the new geometry on frame one, so
+     the rows arrived from different places and the slider "went down" on its
+     own. Animating the column itself keeps every row in its real flow: the box
+     slides from under the artwork to the stage corner while its width grows,
+     and the volume stretches with the rest of the row. This is a real layout
+     tween, not a transform ghost of the old frame. */
+  const FS_STAGE_CONTROL_PROPS = ["left", "top", "width", "right", "bottom", "max-width", "translate"];
+
+  function animateFsStageControls(startRect, duration) {
+    const el = fsPlayerControls;
+    if (!el || !startRect || !startRect.width || !startRect.height) return;
+    const end = el.getBoundingClientRect();
+    if (!end.width || !end.height) return;
+    const moved = Math.abs(end.left - startRect.left) > 0.5 ||
+      Math.abs(end.top - startRect.top) > 0.5 ||
+      Math.abs(end.width - startRect.width) > 0.5;
+    if (!moved) return;
+    const saved = {};
+    for (const prop of FS_STAGE_CONTROL_PROPS) {
+      saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    }
+    // Pin the destination box first, exactly like the media tween: a cancelled
+    // run then lands on the real composition instead of an in-between frame.
+    el.style.setProperty("right", "auto");
+    el.style.setProperty("bottom", "auto");
+    el.style.setProperty("max-width", "none");
+    // No-lyrics centers the dock with a CSS translate; pin it so the tween
+    // starts and ends on the measured boxes instead of snapping that offset.
+    el.style.setProperty("translate", "0px 0px");
+    el.style.setProperty("left", end.left + "px");
+    el.style.setProperty("top", end.top + "px");
+    el.style.setProperty("width", end.width + "px");
+    let anim = null;
+    try {
+      anim = el.animate(
+        [
+          { left: startRect.left + "px", top: startRect.top + "px", width: startRect.width + "px" },
+          { left: end.left + "px", top: end.top + "px", width: end.width + "px" },
+        ],
+        { duration, easing: FS_STAGE_EASE, fill: "both" }
+      );
+    } catch (_) {
+      anim = null;
+    }
+    const restore = () => {
+      if (restoreFsStageControls !== restore) return;
+      restoreFsStageControls = null;
+      if (anim) { try { anim.cancel(); } catch (_) {} }
+      for (const prop of FS_STAGE_CONTROL_PROPS) {
+        const pair = saved[prop];
+        if (pair[0]) el.style.setProperty(prop, pair[0], pair[1]);
+        else el.style.removeProperty(prop);
+      }
+    };
+    restoreFsStageControls = restore;
     if (anim) anim.finished.then(restore, restore);
     else restore();
   }
@@ -1258,6 +1332,10 @@
       // click is a layout choice, never a play/seek.
       ev.preventDefault();
       ev.stopPropagation();
+      // The no-lyrics composition is centred and has no side to swap; the
+      // button is hidden there (05-styles), and a programmatic click must not
+      // flip the saved side either.
+      if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) return;
       const nextSide = fsCoverSide === "left" ? "right" : "left";
       // Hits has no side to swap: the cover is its header. A swap asked for
       // from there means "show me the split layout, with the words on this
@@ -1346,6 +1424,8 @@
     // paint can never animate a column it is restructuring.
     const canAnimate = !!animate && fsMotionOK() &&
       !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    const snap = !!animate && !canAnimate;
+    fsOverlay.classList.remove("ym-sl-fs-side-snap");
     if (canAnimate) {
       // Remove-then-add, with a reflow in between: on a rapid second click the
       // helper classes are still there, and a class that never left does not
@@ -1357,6 +1437,8 @@
       void fsOverlay.offsetWidth;
       fsOverlay.classList.add("ym-sl-fs-flipping", "ym-sl-fs-shade-swap");
       void fsOverlay.offsetWidth;
+    } else if (snap) {
+      fsOverlay.classList.add("ym-sl-fs-side-snap");
     }
     fsCoverSide = next;
     fsOverlay.classList.toggle("ym-sl-fs-cover-left", next === "left");
@@ -1366,7 +1448,17 @@
     // from the first could otherwise fire mid-fade and move a visible panel.
     if (fsCoverShadeSideTimer) { window.clearTimeout(fsCoverShadeSideTimer); fsCoverShadeSideTimer = 0; }
     if (!canAnimate) {
+      if (fsCoverFlipTimer) { window.clearTimeout(fsCoverFlipTimer); fsCoverFlipTimer = 0; }
+      if (fsCoverShadeTimer) { window.clearTimeout(fsCoverShadeTimer); fsCoverShadeTimer = 0; }
+      fsOverlay.classList.remove("ym-sl-fs-flipping", "ym-sl-fs-shade-swap");
       setFsShadeSide(next);
+      if (snap) {
+        // Drop the helper after the new side has been committed. Two frames
+        // guarantees the style change is painted with transitions disabled.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-side-snap");
+        }));
+      }
       return;
     }
     fsCoverShadeSideTimer = window.setTimeout(() => {
@@ -1382,16 +1474,16 @@
     fsCoverFlipTimer = window.setTimeout(() => {
       fsCoverFlipTimer = 0;
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-flipping");
-    }, 480);
+    }, 700);
     // The shade outlives the move on purpose: it stays away until the columns
     // have landed, then fades back in on the new side (see the dissolve
-    // keyframes in 05-styles). 0.8s is the animation; the class is dropped just
+    // keyframes in 05-styles). 0.95s is the animation; the class is dropped just
     // after it so the element cannot keep a finished animation attached.
     if (fsCoverShadeTimer) window.clearTimeout(fsCoverShadeTimer);
     fsCoverShadeTimer = window.setTimeout(() => {
       fsCoverShadeTimer = 0;
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-shade-swap");
-    }, 820);
+    }, 980);
   }
 
   function findPlayerButton(labels) {

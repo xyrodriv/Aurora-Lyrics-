@@ -2,7 +2,7 @@
  * Snippet — "Now Playing panel" (Phase 1).
  *
  * A Spotify-NPV-style rail pinned to the right of YouTube Music. Shows the
- * current cover art, title, artist and album, with like / dislike / more and a
+ * current cover art, title, artist and album, with a copy-link control and a
  * collapse control. Collapsing slides the card off-screen but leaves a thin
  * clickable edge, exactly like Spotify's NPV. The rail width is resizable by
  * dragging its left edge; the chosen width persists.
@@ -22,6 +22,10 @@
  */
 (function () {
   "use strict";
+  // Guards against a second injection while this instance is live (the host
+  // removes the <script> on disable, so teardown() clears it for a re-enable).
+  if (window.__ym_npv_loaded__) return;
+  window.__ym_npv_loaded__ = true;
 
   const EXT_ID = "snippet-npv-panel";
   const TAG = "[snippet:npv]";
@@ -1492,7 +1496,6 @@ return Kawarp;
   })();
   const STYLE_ID = "ym-npv-style";
   const ROOT_ID = "ym-npv";
-  const COLLAPSE_KEY = "aurora-npv-collapsed";
   const WIDTH_KEY = "aurora-npv-width";
   const POLL_MS = 800;
   const WIDTH_MIN = 260;
@@ -2822,9 +2825,7 @@ body.ym-npv-animating ytmusic-player-page#player-page {
 
   function loadState() {
     // ALWAYS start collapsed on page load: the rail is a tool you open, not
-    // something that should greet you on every reload. The
-    // stored value is still written by applyCollapsed so the collapse can be
-    // persisted for future use, but it is deliberately not restored here.
+    // something that should greet you on every reload.
     collapsed = true;
     // The ambient-background preference is owned by the add-on's Settings and
     // arrives over postMessage; start from the documented default until then.
@@ -2957,7 +2958,10 @@ body.ym-npv-animating ytmusic-player-page#player-page {
     const img = bar.querySelector("img");
     return {
       title: pick(".title"),
-      artist: pick(".byline"),
+      // The bar's byline is "artist • album • year": the mini-player branch
+      // already splits it, and handing the whole string to the artist card put
+      // the album and year into the artist name.
+      artist: pick(".byline").split("•")[0].trim(),
       album: "",
       art: bumpArtQuality(img && img.src ? img.src : ""),
       videoId: currentVideoId(),
@@ -3512,7 +3516,12 @@ function syncLyricsDock() {
     }
     // Any anchor anywhere for THIS video (queue rows, shelves).
     if (id) {
-      const a = document.querySelector('a[href*="v=' + id + '"]');
+      // Escape the id before it goes into an attribute selector: a quote or
+      // bracket in ?v= used to throw a SyntaxError out of the click handler.
+      const safeId = window.CSS && typeof window.CSS.escape === "function"
+        ? window.CSS.escape(id)
+        : String(id).replace(/["\\]/g, "\\$&");
+      const a = document.querySelector('a[href*="v=' + safeId + '"]');
       if (a && typeof a.click === "function") {
         a.click();
         return true;
@@ -3817,7 +3826,6 @@ function syncLyricsDock() {
         }
       }
     }
-    try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch (e) {}
     // Open rail owns the lyrics EXCEPT on the song view; collapsed rail gives
     // them back to the tab.
     syncLyricsDock();
@@ -4229,8 +4237,15 @@ function syncLyricsDock() {
         artistMoreEl.textContent = "SHOW MORE";
       }
     });
+    artistNameEl.setAttribute("role", "button");
+    artistNameEl.setAttribute("tabindex", "0");
     artistNameEl.addEventListener("click", (ev) => {
       ev.stopPropagation();
+      navigateToArtistProfile(artistCardEl.dataset.browseId || getArtistBrowseId());
+    });
+    artistNameEl.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
       navigateToArtistProfile(artistCardEl.dataset.browseId || getArtistBrowseId());
     });
     artistCardEl = h(
@@ -4493,6 +4508,7 @@ function syncLyricsDock() {
   let lastShownIds = [];     // logical rows rendered last time (drives the shift anim)
   let queueMoreEl = null;    // "Show more" button (assigned in build())
   let queuePaintTimer = 0;   // deferred repaint used by the collapse fade
+  let queueSyncTimer = 0;    // "measure again once visible" retry from syncHeight
   const prefersReducedMotion = () => {
     try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
     catch (_) { return false; }
@@ -4740,6 +4756,10 @@ function syncLyricsDock() {
         {
           class: "ym-npv-queue-row" + (fresh ? " is-in" : ""),
           style: fresh ? "--d:" + delayMs + "ms" : "",
+          // Rows are clickable, so they must be reachable and operable by
+          // keyboard too (the row is a div, not a button: it contains one).
+          role: "button",
+          tabindex: "0",
         },
         thumbWrap,
         h(
@@ -4752,6 +4772,14 @@ function syncLyricsDock() {
       );
       row.dataset.videoId = id;
       row.addEventListener("click", () => playQueueTrack(id));
+      row.addEventListener("keydown", (ev) => {
+        // Only the row itself: Enter on its "more options" button is that
+        // button's click, and must not also start the track.
+        if (ev.target !== row) return;
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        playQueueTrack(id);
+      });
       return row;
     };
 
@@ -4769,7 +4797,7 @@ function syncLyricsDock() {
     const syncHeight = () => {
       let tries = 0;
       const apply = () => {
-        if (!queueListEl) return;
+        if (!armed || !queueListEl) return;
         // A hidden card (expanded lyrics hide the queue outright) measures 0,
         // and caching that number clipped the list to a sliver the moment the
         // normal rail came back. The rows already carry the
@@ -4778,7 +4806,12 @@ function syncLyricsDock() {
         if (!queueListEl.scrollHeight) {
           queueListEl.style.maxHeight = "";
           const hidden = !queueEl || queueEl.offsetHeight === 0;
-          if (hidden && tries++ < 20) window.setTimeout(apply, 100);
+          if (hidden && tries++ < 20) {
+            // Tracked so teardown can stop it: the old untracked chain kept
+            // writing to detached nodes for ~2s after the rail was removed.
+            if (queueSyncTimer) window.clearTimeout(queueSyncTimer);
+            queueSyncTimer = window.setTimeout(() => { queueSyncTimer = 0; apply(); }, 100);
+          }
           return;
         }
         queueListEl.style.maxHeight = (queueListEl.scrollHeight + 8) + "px";
@@ -5162,12 +5195,37 @@ function syncLyricsDock() {
     dockedScaleValue = null;
     dragState = null;
     lastKey = "";
+    // Queue/artist caches outlive the DOM. Leaving them set made a re-arm skip
+    // the first render (same signature) and leave the queue empty and the
+    // toggle dishonest until the upstream list happened to change.
+    lastQueueSig = "";
+    lastShownIds = [];
+    lastRenderedCount = 0;
+    queueOpen = false;
+    queueExtra = 0;
+    queueAll = false;
+    if (queueSyncTimer) { window.clearTimeout(queueSyncTimer); queueSyncTimer = 0; }
+    queueEl = null;
+    queueListEl = null;
+    queueMoreEl = null;
+    queueToggleEl = null;
+    artistCardEl = null;
+    artistBannerEl = null;
+    artistNameEl = null;
+    artistMonthlyEl = null;
+    artistSubsEl = null;
+    artistDescEl = null;
+    artistMoreEl = null;
+    artistCurrentId = "";
+    window.removeEventListener("message", onMessage);
+    window.__ym_npv_loaded__ = false;
     document.body.style.removeProperty("--ym-npv-w");
     document.body.style.removeProperty("--ym-npv-offset");
     console.log(TAG, "torn down");
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") {
@@ -5194,7 +5252,8 @@ function syncLyricsDock() {
     }
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
+  window.addEventListener("message", onMessage);
 
   // Ask for the saved settings BEFORE building, so a disabled ambient
   // background can arrive before the panel is first expanded.

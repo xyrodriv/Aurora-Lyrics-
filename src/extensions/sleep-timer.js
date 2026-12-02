@@ -263,9 +263,13 @@
     return (window.YTMod && window.YTMod.player) || null;
   }
 
-  function whenYTMod(callback) {
+  function whenYTMod(callback, tries) {
     if (window.YTMod && window.YTMod.player) return callback();
-    setTimeout(() => whenYTMod(callback), 200);
+    // Cap the poll: an add-on that never finds the player must not keep a timer
+    // alive for the page's lifetime (200 x 200ms is ~40s).
+    const attempt = tries || 0;
+    if (attempt >= 200) return;
+    setTimeout(() => whenYTMod(callback, attempt + 1), 200);
   }
 
   function formatClock(ms) {
@@ -415,8 +419,8 @@
       setVolumeMarker(level);
       if (btnHandle) btnHandle.setBadge(Math.round((1 - progress) * 100) + "%");
     }
-    // The volume ramp runs every frame, but the countdown only needs to be read
-    // a few times a second — rebuilding its DOM per frame is pure waste.
+    // The volume ramp runs on every tick (100ms), but the countdown only needs
+    // to be read a few times a second — rebuilding its DOM per tick is waste.
     if (now - lastCountdownAt >= 200) {
       lastCountdownAt = now;
       renderCountdown();
@@ -424,6 +428,9 @@
   }
 
   function shortBadge(ms) {
+    // An end-of-track timer can arm before getDurationMs() is known; Infinity
+    // must not render as "Infinityh".
+    if (!Number.isFinite(ms)) return "";
     const total = Math.max(0, Math.round(ms / 1000));
     if (total >= 3600) return Math.floor(total / 3600) + "h";
     if (total >= 60) return Math.ceil(total / 60) + "m";
@@ -657,10 +664,17 @@
     if (popup) popup.classList.remove("ym-st-open");
     const d = dim, p = popup;
     setTimeout(() => {
-      if (d && d.parentNode && !d.classList.contains("ym-st-dim-on")) d.parentNode.removeChild(d);
-      if (p && p.parentNode && !p.classList.contains("ym-st-open")) p.parentNode.removeChild(p);
-      if (dim === d) dim = null;
-      if (popup === p) popup = null;
+      // Only clear state for a node this timeout actually removed. A re-open
+      // inside the 220ms window keeps d/p on screen; nulling the vars anyway
+      // made the next open build a second dim + popup over the live pair.
+      if (d && d.parentNode && !d.classList.contains("ym-st-dim-on")) {
+        d.parentNode.removeChild(d);
+        if (dim === d) dim = null;
+      }
+      if (p && p.parentNode && !p.classList.contains("ym-st-open")) {
+        p.parentNode.removeChild(p);
+        if (popup === p) popup = null;
+      }
     }, 220);
   }
 
@@ -724,6 +738,7 @@
   }
 
   window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") { applySettings(data.settings); return; }

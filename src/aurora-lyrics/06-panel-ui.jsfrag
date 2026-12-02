@@ -127,6 +127,9 @@
       searchAbortController.abort();
       searchAbortController = null;
     }
+    if (searchPanelEl && searchPanelEl._docPointerDown) {
+      document.removeEventListener("pointerdown", searchPanelEl._docPointerDown, true);
+    }
     searchPanelEl = null;
 
     const style = document.createElement("style");
@@ -214,11 +217,10 @@
     // shows which slot is active.
     // (+/- 60s each way — the clamp in setVideoOffsetMs enforces it.)
     // Offset range is +/- 60s — a full minute each way, raised from +/- 30s.
-    // The SAME limit is declared in three places and they all have to agree:
-    // here, the fullscreen pair in 08-fullscreen-controls.jsfrag, and the clamp
-    // in setVideoOffsetMs (12-track-offset-sync.jsfrag). The clamp is the one
-    // that actually ENFORCES it, so changing only the sliders would silently cap
-    // the value back to 30s.
+    // The SAME limit is declared in two places and they have to agree: here and
+    // the clamp in setVideoOffsetMs (12-track-offset-sync.jsfrag). The clamp is
+    // the one that actually ENFORCES it, so changing only the slider would
+    // silently cap the value back to 30s.
     const videoOffsetRange = h("input", {
       type: "range",
       min: "-60000",
@@ -905,7 +907,7 @@
       queueOptionLayout(true);
       optionTabs[activeOptionIndex].focus({ preventScroll: true });
     };
-    optionsOverlay._exportActions = exportActions;
+    // (No _exportActions handoff: nothing ever read it.)
     if (window.MutationObserver) {
       // Other features (fullscreen, PiP) show this overlay by removing the
       // hidden class themselves. Re-measure on that class change instead of
@@ -929,6 +931,9 @@
     optionsScroll.addEventListener("scroll", syncOptionEdges, { passive: true });
     window.addEventListener("resize", () => {
       if (!optionsOverlay.classList.contains("hidden")) queueOptionLayout(false);
+      // The next-up strip's hover shift is measured, so a width change has to
+      // re-measure it (it lives in the fullscreen overlay, not this panel).
+      if (fsNextUp) syncFsNextUpShift();
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {

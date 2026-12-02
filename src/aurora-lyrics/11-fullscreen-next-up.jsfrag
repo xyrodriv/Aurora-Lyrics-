@@ -49,6 +49,7 @@
     const items = fsNextUpItems();
     if (!items.length) {
       fsNextUp.replaceChildren();
+      fsNextUp.__ymKey = "";
       fsNextUp.classList.remove("ym-sl-fs-nextup-in");
       return;
     }
@@ -69,7 +70,6 @@
         // this is a plain div - no button affordance, no handler.
         const row = h("div", {
           class: "ym-sl-fs-nextup-row", title: it.title,
-          "aria-label": it.artist ? it.title + " - " + it.artist : it.title,
         }, img, meta);
         rows.push(row);
       }
@@ -83,7 +83,7 @@
      left edge (see the CSS block). The distance is unknowable in CSS - it is
      the panel width minus however wide this track's thumb + title + artist
      happen to render - so it is measured here and published as a px variable.
-     Re-measured on every render (the 2s refresh and every track change), which
+     Re-measured whenever the rows are rebuilt, and on window resize, which
      is the only time the text, and therefore the distance, can change. */
   function syncFsNextUpShift() {
     if (!fsNextUp) return;
@@ -597,7 +597,7 @@
       if (fsPlayerDislikeButton && fsPlayerDislikeButton.parentElement !== actions) {
         actions.appendChild(fsPlayerDislikeButton);
       }
-      // The cover-art heart is the rating control in the video title row too:
+      // The cover-art thumbs-up is the rating control in the video title row too:
       // same button, same saved rating, just a different home. The two edge
       // thumbs stay in the DOM but are hidden by CSS in this composition.
       if (fsArtLikeButton && fsCoverSwitch &&
@@ -638,7 +638,7 @@
     if (vol.parentElement !== volumeHome) volumeHome.appendChild(vol);
 
     if (side) {
-      // The Apple Music heart only exists for cover art; video ratings moved
+      // The Apple Music thumbs-up only exists for cover art; video ratings moved
       // into the metadata row above.
       if (!hasVideo && fsArtLikeButton && fsCoverSwitch &&
           fsArtLikeButton.parentElement !== column) {

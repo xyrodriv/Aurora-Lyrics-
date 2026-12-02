@@ -3,7 +3,7 @@
  *
  * v0.1.0.
  *
- *: YouTube Music does not let you scrub a song with the arrow
+ * WHY: YouTube Music does not let you scrub a song with the arrow
  * keys, even though every other player does. Left/Right currently do nothing on
  * the player page, so this claims them.
  *
@@ -32,6 +32,8 @@
  */
 (function () {
   "use strict";
+  if (window.__ym_arrow_seek_loaded__) return;
+  window.__ym_arrow_seek_loaded__ = true;
 
   const EXT_ID = "snippet-arrow-seek";
   const TAG = "[snippet:arrow-seek]";
@@ -89,7 +91,9 @@
     };
 
     window.addEventListener("keydown", onKeyDown, true);
-    console.log(TAG, "armed — ArrowLeft/Right seek 5s (Shift 15s)");
+    const stepSeconds = stepMs / 1000;
+    console.log(TAG, "armed — ArrowLeft/Right seek " + stepSeconds + "s (Shift " +
+      (stepSeconds * LARGE_MULTIPLIER) + "s)");
   }
 
   function teardown() {
@@ -99,10 +103,12 @@
       window.removeEventListener("keydown", onKeyDown, true);
       onKeyDown = null;
     }
+    window.__ym_arrow_seek_loaded__ = false;
     console.log(TAG, "torn down");
   }
 
   window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") {

@@ -709,7 +709,9 @@
 
   function atShowProgress(source, loaded) {
     if (!atProgressSources.has(source)) return;
-    const percent = Math.max(0, Math.min(100, Math.round(Number(loaded) || 0)));
+    // downloadprogress reports a 0..1 fraction; tolerate a 0..100 caller too.
+    const raw = Number(loaded) || 0;
+    const percent = Math.max(0, Math.min(100, Math.round(raw <= 1 ? raw * 100 : raw)));
     const name = source ? atLanguageName(source) : "";
     atShowChip("Preparing " + (name ? name + " " : "") + "translation… " + percent + "%");
   }

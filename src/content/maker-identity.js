@@ -16,8 +16,9 @@
       const url = new URL(value);
       if (url.protocol !== "https:" && url.protocol !== "http:") return "";
       if (url.pathname !== "/community" && url.pathname !== "/community/") return "";
-      if (!url.searchParams.get("maker")) return "";
-      return url.href;
+      const maker = url.searchParams.get("maker");
+      if (!/^\d{6,32}$/.test(maker || "")) return "";
+      return `https://aurora-lyrics.com/community?maker=${maker}`;
     } catch (_) {
       return "";
     }

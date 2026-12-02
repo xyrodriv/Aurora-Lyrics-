@@ -221,9 +221,9 @@ function activeLines() {
 function lineIndexAt(ms: number): number {
 	const lines = activeLines();
 	for (let i = 0; i < lines.length; i++) {
-		// Background rows share their lead's scroll slot; they must never become
-		// the active line that drives scrolling or the depth blur.
-		if (lines[i].BGLine) continue;
+		// Background and dot rows share their lead's scroll slot; they must never
+		// become the active line that drives scrolling or the depth blur.
+		if (lines[i].BGLine || lines[i].DotLine) continue;
 		if (ms >= lines[i].StartTime && ms < lines[i].EndTime) return i;
 	}
 	return -1;
@@ -466,7 +466,10 @@ function buildSpicyCredits(credits: any): HTMLElement | null {
 		footer.classList.add("ym-sl-credits--apple", "ym-sl-credits--lrclib");
 	}
 	if (provider === "Spicy Lyrics" && credits.providerBanner) {
-		footer.style.setProperty("--ym-sl-spicy-banner-image", `url("${credits.providerBanner}")`);
+		// Escape the characters that would end the quoted url() string: the URL
+		// comes from upstream metadata, not from this code.
+		const banner = String(credits.providerBanner).replace(/["\\\n\r]/g, (ch) => "\\" + ch);
+		footer.style.setProperty("--ym-sl-spicy-banner-image", `url("${banner}")`);
 	}
 
 	if (artist) {
@@ -757,8 +760,12 @@ const loadIncomingLyrics = (lyrics: any, credits: any, translations: any) => {
 	}
 };
 
+// renderer.html is a web-accessible resource only on music.youtube.com, so the
+// parent is always that origin; reject a frame that somehow gets another one.
+const HOST_ORIGIN = "https://music.youtube.com";
 window.addEventListener("message", (event) => {
 	if (event.source !== window.parent) return;
+	if (event.origin && event.origin !== HOST_ORIGIN) return;
 	const data = event.data as any;
 	if (!data || typeof data !== "object") return;
 	if (data.type === "aurora-spicy:load") {

@@ -559,8 +559,6 @@
     // Forget the last backdrop decision so the next entry re-evaluates it
     // instead of early-returning against a stale key.
     fsStaticVideoKey = "";
-    fsOffsetRange = null;
-    fsOffsetValue = null;
     fsLyricsToggle = null;
     fsLyricsHidden = false;
     fsLyricsGapDimmed = false;

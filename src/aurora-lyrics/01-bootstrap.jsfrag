@@ -130,8 +130,9 @@
     return e;
   };
 
-  function whenYTMod(cb) {
+  function whenYTMod(cb, tries = 0) {
     if (window.YTMod && window.YTMod.player) return cb();
-    setTimeout(() => whenYTMod(cb), 200);
+    if (tries >= 200) return;
+    setTimeout(() => whenYTMod(cb, tries + 1), 200);
   }
 

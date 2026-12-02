@@ -101,6 +101,41 @@ const source = Buffer.concat(await Promise.all(
   }
 }
 
+// The guards below scan source text, so a comment (or a string) that merely
+// mentions amllFoo() must not count as a call, and a member assignment
+// (obj.amllFoo = ...) must count as a definition. Strip comments first, string
+// aware so a // inside a quoted URL is not mistaken for one. Template literals
+// are skipped whole: their text is not executed, and a ${...} expression is not
+// scanned today (no fragment calls a helper from one).
+function stripComments(text) {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (quote) {
+      out += ch;
+      if (ch === "\\") { out += next ?? ""; i++; continue; }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; out += ch; continue; }
+    if (ch === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end === -1 ? text.length : end + 1;
+      out += " ";
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      const end = text.indexOf("\n", i + 2);
+      i = end === -1 ? text.length : end - 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 // GUARD: every amll* symbol a fragment CALLS must also be DEFINED somewhere in
 // the bundle. A scripted edit that removes a block can take a function with it
 // while leaving the bundle perfectly parseable - that is exactly how
@@ -108,12 +143,13 @@ const source = Buffer.concat(await Promise.all(
 //   ReferenceError: amllStartOwnLoop is not defined
 // which silently disabled the whole AMLL path. vm.Script cannot catch this.
 {
-  const text = source.toString("utf8");
+  const text = stripComments(source.toString("utf8"));
   const called = new Set();
   for (const m of text.matchAll(/\b(amll[A-Za-z0-9_]*)\s*\(/g)) called.add(m[1]);
   const defined = new Set();
   for (const m of text.matchAll(/\bfunction\s+(amll[A-Za-z0-9_]*)\s*\(/g)) defined.add(m[1]);
   for (const m of text.matchAll(/\b(?:let|const|var)\s+(amll[A-Za-z0-9_]*)\s*=/g)) defined.add(m[1]);
+  for (const m of text.matchAll(/\.\s*(amll[A-Za-z0-9_]*)\s*=/g)) defined.add(m[1]);
   const missing = [...called].filter((name) => !defined.has(name)).sort();
   if (missing.length) {
     console.error(
@@ -130,12 +166,13 @@ const source = Buffer.concat(await Promise.all(
 // perfectly parseable bundle that throws only when the user selects Better
 // Lyrics.
 {
-  const text = source.toString("utf8");
+  const text = stripComments(source.toString("utf8"));
   const called = new Set();
   for (const m of text.matchAll(/\b(braccato[A-Za-z0-9_]*)\s*\(/g)) called.add(m[1]);
   const defined = new Set();
   for (const m of text.matchAll(/\bfunction\s+(braccato[A-Za-z0-9_]*)\s*\(/g)) defined.add(m[1]);
   for (const m of text.matchAll(/\b(?:let|const|var)\s+(braccato[A-Za-z0-9_]*)\s*=/g)) defined.add(m[1]);
+  for (const m of text.matchAll(/\.\s*(braccato[A-Za-z0-9_]*)\s*=/g)) defined.add(m[1]);
   const missing = [...called].filter((name) => !defined.has(name)).sort();
   if (missing.length) {
     console.error(

@@ -622,9 +622,14 @@
     }
   `;
 
-  function whenYTMod(callback) {
+  // Cap the wait: a page that never exposes the host API used to leave a 200ms
+  // poll running for the whole session. teardown() stops it outright.
+  let disposed = false;
+  function whenYTMod(callback, tries) {
+    if (disposed) return;
     if (window.YTMod && window.YTMod.player) return callback();
-    setTimeout(() => whenYTMod(callback), 200);
+    if ((tries || 0) >= 300) return;
+    setTimeout(() => whenYTMod(callback, (tries || 0) + 1), 200);
   }
 
   function ensureStyle() {
@@ -639,10 +644,10 @@
   function pagesOn() { return settings.master !== false && settings.pages !== false; }
 
   function applySettings(next) {
-    //: Aurora Flow has no settings UI — every module is always
-    // on. Ignore the incoming "next" and force all gates true so the gates
-    // below (guideOn / pagesOn / etc.) and the root class toggles land in the
-    // enabled state regardless of what content.js sends.
+    // Aurora Flow has no settings UI, so content.js sends no module keys and
+    // every gate keeps its DEFAULTS (all true). The merge is kept for forward
+    // compatibility, and the root classes are still forced on so a stray
+    // payload cannot switch a module's CSS off underneath its JS.
     settings = Object.assign({}, settings, next || {});
     const master = true;
     const on = (_key) => true;
@@ -653,7 +658,6 @@
     root.classList.toggle("ym-sm-pages", on("pages"));
     root.classList.toggle("ym-sm-micro", on("micro"));
     root.classList.toggle("ym-sm-tabs", on("tabs"));
-    root.classList.toggle("ym-sm-like", on("like"));
     syncGuideState();
     // The video glide belongs to this module too: it is what keeps the player
     // looking right while the panel reflows, and it covers a devtools open or a
@@ -1369,6 +1373,15 @@
       } catch (e) {
         /* target detached — the safety net below still runs */
       }
+      // A re-dispatched event can keep its stop-immediate flag, which makes the
+      // replay above a no-op on that engine. If the popup is still up a beat
+      // later, close it with a fresh click instead of waiting for Escape.
+      setTimeout(() => {
+        if (!menuPopupVisible(popup)) return;
+        menuReclosing = true;
+        try { (event.target || popup).click(); } catch (e) {}
+        menuReclosing = false;
+      }, 50);
       menuReclosing = false;
       // Safety net: if YTM ignored the re-dispatch the menu would sit there
       // open forever, which is far worse than no fade. Give it a beat, then
@@ -1580,7 +1593,8 @@
   }
 
   // ---- 7. like / dislike flourish ------------------------------------------
-  // The press-shrink and its spring-back are pure CSS (the section 7 block).
+  // The press-shrink and its spring-back live in src/content/styles.css (the
+  // always-injected sheet), not in the CSS above — see its section 7.
   // This only spawns the emoji burst, and only on the SET direction: YTM KEEPS
   // the label ("Like" / "Dislike") and carries the set state in
   // aria-pressed="true" (verified live on a liked track), so that attribute is
@@ -1741,6 +1755,8 @@
   }
 
   function teardown() {
+    disposed = true;
+    window.removeEventListener("message", onMessage);
     document.removeEventListener("pointerdown", onPointerDown, true);
     document.removeEventListener("click", onGuideClick, true);
     document.removeEventListener("click", onTabSelect, true);
@@ -1803,7 +1819,7 @@
     const root = document.documentElement;
     root.classList.remove(
       "ym-sm-on", "ym-sm-guide", "ym-sm-search", "ym-sm-pages", "ym-sm-micro", "ym-sm-tabs",
-      "ym-sm-like", "ym-sm-guide-collapsed", "ym-sm-guiding", "ym-sm-guide-opening",
+      "ym-sm-guide-collapsed", "ym-sm-guiding", "ym-sm-guide-opening",
       "ym-sm-song-open", "ym-sm-song-closing"
     );
     document.querySelectorAll(".ym-sm-page-in, .ym-sm-page-out")
@@ -1815,7 +1831,8 @@
     if (style) style.remove();
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") {
@@ -1824,7 +1841,8 @@
     }
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
+  window.addEventListener("message", onMessage);
 
   whenYTMod(() => {
     start();

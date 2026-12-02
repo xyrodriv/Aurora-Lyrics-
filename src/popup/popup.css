@@ -120,8 +120,8 @@ body.mk-detail-open .pages { height: 340px !important; }
 
 /* -- status pill ----------------------------------------------------------
    Removed: a green "connected" badge read as a dashboard control when the popup
-   is only a snapshot. The rules are gone with the element, and popup.js guards
-   its setStatus() calls. */
+   is only a snapshot. The rules are gone with the element, and popup.js no
+   longer calls setStatus(). */
 
 /* -- now playing ----------------------------------------------------------- */
 .now {
@@ -162,6 +162,9 @@ body.mk-detail-open .pages { height: 340px !important; }
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .now.no-art .art-fallback { display: flex; }
+/* The <img> itself must go too, or a dead URL paints the browser's broken-image
+   glyph beside the monogram this fallback exists to replace. */
+.now.no-art .art { display: none; }
 
 .meta { min-width: 0; }
 .track, .artist {
@@ -353,62 +356,9 @@ body.mk-detail-open .pages { height: 340px !important; }
 .page.current { opacity: 1; }
 
 /* -- add-ons --------------------------------------------------------------- */
-/* The catalogue can run past the popup's height, so it scrolls on its own and
-   the header, tabs and footer stay put. */
-.addons-scroll {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 300px;
-  overflow-y: auto;
-  /* No visible scrollbar: wheel and keyboard scroll, the bar never appears. */
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.addons-scroll::-webkit-scrollbar,
+/* No visible scrollbar in the release-notes pane: wheel and keyboard scroll,
+   the bar never appears. */
 .wn-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
-.addon-section { display: flex; flex-direction: column; }
-.addon-head {
-  margin: 0 0 3px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .09em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-.addon {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  height: 32px;
-}
-.addon-name {
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.addons-launch { display: flex; flex-direction: column; gap: 7px; }
-.surface-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 24px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.addons-empty {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--dim);
-}
-.addons-empty[hidden] { display: none; }
 
 /* The panel's switch at popup scale: same red, same travel. */
 .switch {
@@ -562,13 +512,17 @@ body.mk-detail-open .pages { height: 340px !important; }
   min-height: 45px;
   padding: 6px 7px;
   border-radius: 8px;
-  cursor: pointer;
   transition: background .15s ease;
 }
 .mk-row:hover { background: rgba(255, 255, 255, .04); }
 .mk-row.on { background: rgba(255, 255, 255, .06); }
-.mk-row:focus-visible { outline: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24); }
-.mk-row-main { flex: 1; min-width: 0; }
+.mk-row-main {
+  flex: 1;
+  min-width: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mk-row-main:focus-visible { outline: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24); }
 .mk-name {
   display: flex;
   align-items: center;
@@ -591,7 +545,6 @@ body.mk-detail-open .pages { height: 340px !important; }
   text-overflow: ellipsis;
 }
 .mk-tail { display: flex; align-items: center; gap: 5px; flex: none; }
-.mk-builtin { color: var(--dim); font-size: 9px; font-weight: 650; }
 .mk-get {
   height: 22px;
   padding: 0 7px;

@@ -21,6 +21,11 @@
  */
 (function () {
   "use strict";
+  // A second injection while this one is still live would duplicate the player-
+  // bar button, the bus subscriptions and the message listener. The host removes
+  // the <script> on disable, so teardown() releases this flag for the re-enable.
+  if (window.__ym_pip_lyrics_loaded__) return;
+  window.__ym_pip_lyrics_loaded__ = true;
   // Console branding: a red Aurora badge on every log, shaped like the
   // coloured tags Better Lyrics prints. Bound helpers keep the real call
   // site in DevTools instead of pointing at a wrapper.
@@ -34,6 +39,9 @@
 
   const DEFAULTS = { master: true, showTransport: true };
   let settings = Object.assign({}, DEFAULTS);
+  // False once the host has disabled the add-on. A pending whenYTMod() poll must
+  // not resurrect the button/subscriptions after that.
+  let active = true;
 
   // Bar glyph: a screen with the mini player docked in its corner. `iconParts`
   // rather than Material's one filled path, so it carries the bar's own 2.4
@@ -615,7 +623,6 @@
         transparent 100%);
     }
     .ym-pip-lines {
-      position: relative;
       min-height: 0;
       /* border-box is REQUIRED for the padding below to do anything: as a
          stretched flex item this element defaults to content-box, so padding
@@ -806,25 +813,28 @@
       outline-offset: 2px;
     }
     .ym-pip-transport button svg { width: 21px; height: 21px; fill: currentColor; }
-    /* Primary transport: a solid disc, so the one action you reach for is
-       unmistakable at a glance in a small window. */
+    /* Primary transport: a floating glyph like the fullscreen transport, not a
+       white disc — the two morphing quads are filled with currentColor and there
+       is no surface under them. */
     .ym-pip-transport .ym-pip-main {
       width: 42px;
       height: 42px;
       margin: 0 2px;
-      background: #fff;
-      color: #111;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+      background: transparent;
+      color: #fff;
+      box-shadow: none;
+      opacity: .9;
       transition: transform .2s cubic-bezier(.2, .8, .3, 1.2), box-shadow .2s ease,
         background-color .16s ease;
     }
     .ym-pip-transport .ym-pip-main:hover {
-      background: #fff;
+      background: transparent;
+      box-shadow: none;
+      opacity: 1;
       transform: scale(1.06);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, .42);
     }
     .ym-pip-transport .ym-pip-main:active { transform: scale(.95); }
-    .ym-pip-transport .ym-pip-main svg { width: 24px; height: 24px; }
+    .ym-pip-transport .ym-pip-main svg { width: 20px; height: 22px; }
     /* Shuffle / Repeat are dimmed at rest and full white when engaged — the class
        is set from the LIVE player state in syncLoop, so they cannot lie. */
     .ym-pip-transport .ym-pip-opt { color: rgba(255, 255, 255, .42); }
@@ -867,22 +877,6 @@
     @media (prefers-reduced-motion: reduce) {
       .ym-pip-transport .ym-pip-opt.is-glowing > svg { animation: none; }
     }
-    /* Play/pause is a floating glyph like the fullscreen transport, not a white
-       disc: the two morphing quads are filled with currentColor and there is no
-       surface under them. */
-    .ym-pip-transport .ym-pip-main {
-      background: transparent;
-      color: #fff;
-      box-shadow: none;
-      opacity: .9;
-    }
-    .ym-pip-transport .ym-pip-main:hover {
-      background: transparent;
-      box-shadow: none;
-      opacity: 1;
-      transform: scale(1.06);
-    }
-    .ym-pip-transport .ym-pip-main svg { width: 20px; height: 22px; }
     .ym-pip-transport .ym-pip-play-morph { fill: currentColor; }
     /* Repeat loop: the fullscreen keyframes, copied verbatim. The filled track
        draws itself round the loop while the head rides the same path. */
@@ -1144,8 +1138,16 @@
     return (window.YTMod && window.YTMod.player) || null;
   }
 
+  let whenYTModTries = 0;
   function whenYTMod(callback) {
+    if (!active) return;
     if (window.YTMod && window.YTMod.player) return callback();
+    // ~40s, then stop. This used to re-arm forever, so a page where the panel
+    // never loads kept a 200ms timer alive for the life of the tab.
+    if (whenYTModTries++ >= 200) {
+      alWarn("YTMod API never appeared; PiP Lyrics is not starting.");
+      return;
+    }
     setTimeout(() => whenYTMod(callback), 200);
   }
 
@@ -1321,9 +1323,11 @@
       stageObserver.observe(stage);
     }
 
-    if (settings.showTransport !== false) {
+    {
       // One glass card holds the scrubber and the transport, so the bottom of
       // the window reads as a single surface instead of three loose rows.
+      // Built unconditionally and hidden from settings, so a live "show
+      // transport" toggle takes effect without reopening the window.
       const controls = makeEl(doc, "div", "ym-pip-controls");
       controls.id = "ym-pip-controls";
       // Value readout while a slider is dragged, the same pill the fullscreen
@@ -1384,8 +1388,9 @@
         if (!p || typeof p.seek !== "function" || !Number.isFinite(dur) || dur <= 0) return;
         p.seek(Math.round((Number(seek.value) / 1000) * dur));
       };
+      // `change` already covers release and keyboard commits; the old extra
+      // pointerup listener seeked a second time on every mouse release.
       seek.addEventListener("change", commitSeek);
-      seek.addEventListener("pointerup", commitSeek);
       pipSeekEl = seek;
 
       // ---- transport row ---------------------------------------------------
@@ -1475,6 +1480,8 @@
       bar.appendChild(volWrap);
       controls.appendChild(bar);
       root.appendChild(controls);
+      controls.style.display = settings.showTransport === false ? "none" : "";
+      pipControlsEl = controls;
     }
 
     doc.body.appendChild(root);
@@ -3237,6 +3244,7 @@
   let cameraFraction = 0;
   // Seek / volume controls (built in buildChrome, synced in syncLoop).
   let pipSeekEl = null;
+  let pipControlsEl = null;   // the seek + transport card (settings.showTransport)
   let pipSeekUserAt = 0;   // performance.now() of the last seek drag
   let pipVolumeEl = null;
 
@@ -3594,6 +3602,7 @@
     } catch (e) {}
     pipWin = null;
     pipDoc = null;
+    pipControlsEl = null;
     lineEls = [];
     lineSets = [];
     setMainPanelPipView(false);
@@ -3648,6 +3657,9 @@
     // The panel owns the size slider now, so no PiP-only zoom variable exists.
     const panelWrap = pipEl("ym-sl-panel");
     if (panelWrap) copyPanelVars(panelWrap);
+    if (pipControlsEl) {
+      pipControlsEl.style.display = settings.showTransport === false ? "none" : "";
+    }
   }
 
   function mountButton() {
@@ -3688,6 +3700,8 @@
   }
 
   function teardown() {
+    active = false;
+    window.removeEventListener("message", onMessage);
     if (unsubscribe) { unsubscribe(); unsubscribe = null; }
     if (unsubscribeKit) { unsubscribeKit(); unsubscribeKit = null; }
     if (unsubscribeSync) { unsubscribeSync(); unsubscribeSync = null; }
@@ -3697,15 +3711,24 @@
     lines = [];
     lineEls = [];
     lineSets = [];
+    pipControlsEl = null;
+    whenYTModTries = 0;
+    window.__ym_pip_lyrics_loaded__ = false;
   }
 
-  window.addEventListener("message", (event) => {
+  // Unregistered in teardown(): the <script> node goes away on disable but the
+  // listener (and this closure) would otherwise survive and re-run
+  // applySettings() on the next settings push, remounting the button of a
+  // disabled add-on.
+  function onMessage(event) {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") { applySettings(data.settings); return; }
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
+  window.addEventListener("message", onMessage);
 
   whenYTMod(() => {
     start();

@@ -88,7 +88,7 @@
 #ym-market.ym-floating {
   inset: 50% auto auto 50%;
   /* The panel's SIZE is declared in exactly one place: the GLASS SKIN block at the
-     bottom of this file, which re-declares #ym-market.ym-floating and therefore
+     later in this file, which re-declares #ym-market.ym-floating and therefore
      wins here. Do NOT add width/height/max-* back — a duplicate that silently
      loses is the trap that made the shell-scaling change look like it had no
      effect. */
@@ -155,13 +155,6 @@
 #ym-market .ym-head h1 { font-size: calc(var(--ym-u) * 1.375); font-weight: 600; margin: 0; letter-spacing: -.01em; }
 #ym-market .ym-head .ym-sub { color: #aaaaaa; font-size: calc(var(--ym-u) * .875); }
 #ym-market #ym-close { margin-left: auto; }
-
-/* Tabs row */
-
-
-
-
-
 
 #ym-market .ym-market-toolbar {
   margin-left: auto;
@@ -343,7 +336,7 @@
   text-transform: uppercase; letter-spacing: .05em;
 }
 #ym-market tp-yt-paper-button.ym-install {
-  background: var(--mk-accent); color: #000;
+  background: var(--mk-accent); color: #fff;
   text-transform: uppercase; letter-spacing: .05em;
   transition: background-color .18s ease, transform .16s ease, box-shadow .18s ease;
 }
@@ -448,7 +441,7 @@
 #ym-market .ym-detail-links { display: flex; flex-wrap: wrap; gap: calc(var(--ym-u) * .75); margin: calc(var(--ym-u) * .5) 0 calc(var(--ym-u) * 1.375); }
 #ym-market .ym-detail-link {
   display: inline-flex; align-items: center; gap: calc(var(--ym-u) * .5);
-  background: var(--mk-accent); color: #000; text-decoration: none;
+  background: var(--mk-accent); color: #fff; text-decoration: none;
   font-size: calc(var(--ym-u) * .8125); font-weight: 600;
   padding: calc(var(--ym-u) * .5625) var(--ym-u); border-radius: 999px;
   transition: background-color .18s ease, transform .16s ease, box-shadow .18s ease;
@@ -459,7 +452,7 @@
   box-shadow: 0 8px 20px rgba(224,16,64,.2);
 }
 #ym-market .ym-detail-link:active { transform: translateY(0) scale(.97); }
-#ym-market .ym-detail-link-icon { width: 18px; height: 18px; fill: #000; }
+#ym-market .ym-detail-link-icon { width: 18px; height: 18px; fill: currentColor; }
 #ym-market .ym-detail-action { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
 #ym-market .ym-detail-status { font-size: 13px; color: #aaaaaa; }
 #ym-market .ym-detail-settings {
@@ -1328,7 +1321,7 @@
    press and spring back on release.
 
    Deliberately in the ALWAYS-INJECTED content stylesheet rather than in the
-   Smooth Motion add-on: wants this "in general", i.e. with that add-on off.
+   Smooth Motion add-on: the user wants this "in general", i.e. with that add-on off.
    The add-on's micro module also had to give up its player-bar transitions,
    because its selectors are more specific and its plain .16s transition would
    have won and silently killed the spring.
@@ -1457,15 +1450,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 #ym-market .ym-mk-head h1 {
   margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em;
 }
-#ym-market .ym-mk-cbtn {
-  width: 28px; height: 28px; flex: 0 0 auto;
-  display: grid; place-items: center;
-  border: 0; border-radius: 8px; background: transparent;
-  color: var(--mk-dim); cursor: pointer;
-  transition: background .2s, color .2s;
-}
-#ym-market .ym-mk-cbtn svg { width: 18px; height: 18px; }
-#ym-market .ym-mk-cbtn:hover { background: rgba(255,255,255,.08); color: #fff; }
 /* Settings: a header BUTTON, not a rail row. It opens an
    app-wide page, so it must not read as another add-on to install. Same 26px
    target as the close button, outline glyph, sits with it at the right edge. */
@@ -1483,12 +1467,6 @@ ytmusic-player-bar .ym-pb-btn:active,
    header's own gap — the old margin-left:auto on BOTH split the slack between
    them and parked the sliders out in the middle of the header. */
 #ym-market.ym-mk-collapsed .ym-mk-setbtn { opacity: 0; pointer-events: none; }
-#ym-market .ym-mk-settings-page .ym-mk-setmono { color: rgba(255,255,255,.82); }
-#ym-market .ym-mk-logo {
-  width: 26px; height: 26px; border-radius: 8px; flex: 0 0 auto;
-  background: var(--mk-surf2) center/cover no-repeat;
-  border: 1px solid var(--mk-line2);
-}
 #ym-market .ym-mk-head #ym-close {
   width: 26px; height: 26px;
   /* Explicitly NOT auto: the legacy `#ym-market #ym-close` rule above still
@@ -1577,7 +1555,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 #ym-market .ym-mk-name,
 #ym-market .ym-mk-seg,
 #ym-market .ym-mk-check,
-#ym-market .ym-mk-logo,
 #ym-market .ym-mk-head h1,
 #ym-market .ym-mk-head #ym-close {
   transition: opacity .26s ease;
@@ -1590,7 +1567,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 #ym-market.ym-mk-collapsed .ym-mk-name,
 #ym-market.ym-mk-collapsed .ym-mk-check,
 #ym-market.ym-mk-collapsed .ym-mk-head h1,
-#ym-market.ym-mk-collapsed .ym-mk-logo,
 #ym-market.ym-mk-collapsed .ym-mk-head #ym-close {
   opacity: 0; pointer-events: none;
 }
@@ -1646,9 +1622,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 #ym-market .ym-mk-pill.avail { color: var(--mk-dim); background: rgba(255,255,255,.06); border-color: var(--mk-line); }
 
 
-@keyframes ym-mk-sweep { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* Quiet re-render (install/uninstall): the accent rule must not replay. */
-
 #ym-market .ym-mk-lead { margin: 0 0 30px; font-size: 16px; line-height: 1.6; color: var(--mk-dim); }
 #ym-market .ym-mk-providers {
   display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
@@ -1701,42 +1674,11 @@ ytmusic-player-bar .ym-pb-btn:active,
    add-on's "Lyrics from" strip as it has in the lyrics credits. */
 #ym-market .ym-mk-provider-mark[src*="provider-aurora"] { border-radius: 5px; }
 
-/* attribution */
 
 
-
-
-
-
-
-@keyframes ym-mk-sweep-link { from { background-position: 0% 0; } to { background-position: 162.5% 0; } }
-@keyframes ym-mk-glow {
-  0%,100% { filter: drop-shadow(0 0 4px var(--mk-lg, rgba(255,77,106,.6))) drop-shadow(0 0 9px transparent); }
-  50% { filter: drop-shadow(0 0 9px var(--mk-lg, rgba(255,77,106,.6))) drop-shadow(0 0 20px var(--mk-lg, rgba(255,77,106,.6))); }
-}
-
-
-
-
-
-
-@media (prefers-reduced-motion: reduce) {
-
-}
 
 /* settings */
-#ym-market .ym-mk-dcols { display: grid; grid-template-columns: minmax(0,1fr) 292px; gap: 30px; align-items: start; margin-top: 6px; }
-#ym-market .ym-mk-dcols.solo { grid-template-columns: minmax(0,1fr); max-width: 520px; }
-#ym-market .ym-mk-left { min-width: 0; }
 #ym-market .ym-mk-hint { font-size: 13px; color: var(--mk-dim2); padding: 10px 0 0; }
-#ym-market .ym-mk-badge {
-  position: absolute; left: 10px; bottom: 10px;
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 9.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
-  color: rgba(255,255,255,.78); background: rgba(8,8,12,.55);
-  border: 1px solid rgba(255,255,255,.16); padding: 4px 8px; border-radius: 6px;
-}
-#ym-market .ym-mk-badge i { width: 5px; height: 5px; border-radius: 50%; background: var(--mk-grad); }
 
 /* existing settings markup, re-skinned */
 #ym-market .ym-mk-settings { margin: 0; padding: 0; border: 0; background: none; }
@@ -1942,10 +1884,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 
 
 
-@media (prefers-reduced-motion: reduce) {
-
-
-}
 @media (max-width: 1100px), (max-height: 720px) {
   #ym-market .ym-home-now {
     grid-template-columns: minmax(112px, 154px) minmax(0, 1fr);
@@ -1987,7 +1925,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 
   #ym-market .ym-mk-lead { font-size: 14.5px; margin-bottom: 22px; }
 
-  #ym-market .ym-mk-dcols { grid-template-columns: minmax(0,1fr) 228px; gap: 24px; }
   #ym-market .ym-mk-settings .ym-detail-setting-row { padding: 12px 2px; }
   #ym-market .ym-mk-settings .ym-detail-setting-label { font-size: 13.5px; }
   #ym-market .ym-mk-settings .ym-detail-setting-input[type="range"] { width: 150px; }
@@ -2000,7 +1937,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 @media (max-width: 860px) {
   #ym-market .ym-mk-detail { padding: 24px 22px 30px; }
   #ym-market .ym-mk-dtitles h1 { font-size: 24px; }
-  #ym-market .ym-mk-dcols { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-height: 560px) {
   #ym-market .ym-mk-detail { padding: 20px 24px 24px; }
@@ -2375,7 +2311,6 @@ ytmusic-player-bar .ym-pb-btn:active,
   display: inline-block;
   font-weight: 700;
   transform-origin: center center;
-  will-change: transform;
   -webkit-text-fill-color: transparent;
   background-clip: text;
   -webkit-background-clip: text;
@@ -2576,22 +2511,6 @@ ytmusic-player-bar .ym-pb-btn:active,
 
 }
 
-/* ===== Aurora Lyrics: grouped sub-rail ===================
-   A second, smaller rail inside the detail pane. It only exists for this one
-   add-on — every other add-on keeps the plain settings column — because this is
-   the only one with 19 settings.
-   The tab strip is the same visual language as the main rail (dim label, white
-   when active, tinted surface) at a smaller scale, so the two read as one system
-   rather than two competing navigations. */
-
-
-
-
-
-
-
-
-
 
 /* The panels are ABSOLUTE and the container carries an explicit height that JS
    keeps in sync. That combination is what lets a taller incoming panel OVERFLOW
@@ -2606,10 +2525,6 @@ ytmusic-player-bar .ym-pb-btn:active,
    start 10px further left because of their hover tint). */
 
 
-@media (max-width: 1100px) {
-
-
-}
 
 /* ===== home screen: Discord banner + no open-flash ====== */
 
@@ -4256,3 +4171,4 @@ ytmusic-player-page .content > #side-panel.ym-song-panel-swap {
 #ym-market.ym-mk2 .ym-mk-pane {
   grid-column: 2 !important;
   grid-row: 2 !important;
+}

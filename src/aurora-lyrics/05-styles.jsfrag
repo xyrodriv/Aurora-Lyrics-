@@ -1,4 +1,18 @@
   const CSS = `
+    /* Stage goes from a solid rounded card to a feathered full-height pane. A
+       mask gradient cannot interpolate in Chrome, so the STOPS are alpha
+       variables: all 1 in the card, the real feather in stage. The stage
+       transition animates those variables instead of swapping the image. */
+    @property --ym-sl-fs-feather-side-a { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-side-b { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-side-c { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-side-d { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-side-e { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-top-a { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-top-b { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-top-c { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-veil-opacity { syntax: "<number>"; inherits: true; initial-value: 0; }
+
     .ym-sl-panel {
       position: relative !important;
       inset: auto !important;
@@ -29,7 +43,7 @@
       isolation: isolate;
     }
     /* Page-wide background styling moved to the Dynamic theme. */
-    /*
+    /* Disabled history (page background now lives in the Dynamic theme).
     .ym-sl-page-bg-root {
       isolation: isolate !important;
       background: transparent !important;
@@ -271,7 +285,7 @@
     }
     .ym-sl-panel.hidden { display: none !important; }
     .ym-sl-panel.drag { outline: 2px dashed rgba(255,255,255,.6); outline-offset: -4px; }
-    /*
+    /* Disabled history (the pre-Dynamic page Kawarp layer), kept for reference.
     .ym-sl-kawarp-bg {
       position: absolute;
       inset: 0;
@@ -1036,6 +1050,14 @@
       /* Same pin as .ym-sl-panel: the overlay is appended to <body>, which
          inherits YouTube's scaled root size. */
       font-size: var(--ym-yt-root-fs, 10px);
+      /* The Hits corner/pill metrics live on the overlay, not on the Hits mode
+         class: the reverse handoff drops that class on its first frame while
+         the pill is still fading, and the pill's offsets and size have to
+         survive that frame. One owner, so nothing can go stale. */
+      --ym-sl-hits-corner-right: clamp(16px, 2vw, 34px);
+      --ym-sl-hits-corner-bottom: clamp(16px, 2.7vh, 34px);
+      --ym-sl-hits-pill-height: 48px;
+      --ym-sl-hits-pill-width: 120px;
     }
     /* Media and lyrics are ALWAYS absolute and animate their geometry. The
        transition list covers every property that changes between layouts.
@@ -1055,7 +1077,7 @@
         transform .45s cubic-bezier(.22, .61, .36, 1),
         opacity .35s ease,
         padding .45s cubic-bezier(.22, .61, .36, 1);
-      will-change: left, width, transform, opacity, padding;
+      /* No permanent will-change: the fullscreen overlay can stay open for hours. */
     }
     /*: on entry the layout is applied while this class is present,
        so the panes jump straight to their final geometry instead of sliding in
@@ -1107,38 +1129,75 @@
         --ym-sl-fs-nolyr-center: 23vw;
       }
     }
-    @media (aspect-ratio < 1 / 1) {
-      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) {
-        --ym-sl-fs-nolyr-center: calc(50vw - 24px - var(--ym-sl-fs-portrait-art) / 2);
-      }
-    }
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-hits, .ym-sl-fs-mode-background) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
       translate: var(--ym-sl-fs-nolyr-dx, var(--ym-sl-fs-nolyr-center, 0px)) 0;
     }
     /* The base .ym-sl-fs-media rule lower down declares transition: opacity
        only, which is why the first pass snapped: a later single-class rule beat
-       the pane list. These carry the transition for the slide. */
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-media {
-      transition:
-        translate .45s cubic-bezier(.22, .61, .36, 1),
-        transform .45s cubic-bezier(.22, .61, .36, 1),
-        left .45s cubic-bezier(.22, .61, .36, 1),
-        width .45s cubic-bezier(.22, .61, .36, 1),
-        opacity .25s ease;
-    }
+       the pane list. These carry the transition for the slide. .55s on the
+       app's own move curve (the Hits handoff in 07-fullscreen-layout), not the
+       old fast-out .45s: a 500px re-layout that reached its top speed on the
+       first frame read as a jump-cut with a slide attached. Both panes share
+       one clock, so the cover and the dock travel as one composition. */
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-media,
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-player-controls {
       transition:
-        translate .45s cubic-bezier(.22, .61, .36, 1),
-        transform .45s cubic-bezier(.22, .61, .36, 1),
-        opacity .35s ease;
+        translate .55s cubic-bezier(.4, 0, .2, 1),
+        transform .55s cubic-bezier(.4, 0, .2, 1),
+        left .55s cubic-bezier(.4, 0, .2, 1),
+        bottom .55s cubic-bezier(.4, 0, .2, 1),
+        width .55s cubic-bezier(.4, 0, .2, 1),
+        height .55s cubic-bezier(.4, 0, .2, 1),
+        right .55s cubic-bezier(.4, 0, .2, 1),
+        border-radius .55s cubic-bezier(.4, 0, .2, 1),
+        opacity .25s ease;
     }
-    /* The way out, bottom-right: pill, no loud fill, always above the backdrop. */
+    /* The words are under the moving cover for part of the slide, so they stay
+       out until it has cleared them - but a hard cut on the way back in read
+       as a second animation, not as the end of the first. This transition has
+       to live outside the state: on the way in it fades the words out under
+       the artwork, on the way back the fade-in starts exactly when
+       ym-sl-fs-no-lyrics is removed, and only a transition declared in that
+       after-change style runs. */
+    .ym-sl-fs-overlay .ym-sl-fs-lyrics .LyricsContainer {
+      transition: opacity .24s ease;
+    }
+    /* The lyrics column is scenery in this composition: its panel is a
+       transparent full-height wrapper over the centre of the screen, so it
+       swallowed every pointer move across the artwork except the sliver it
+       missed, and the dim + its buttons only appeared there. Let the pointer
+       through to the artwork; the column takes it back while the Search sheet
+       is open, because the sheet lives inside it (see its z-index lift just
+       below). */
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-search-open) .ym-sl-fs-lyrics {
+      pointer-events: none;
+    }
+    /* The pill only resumes auto-scrolling: with nothing to scroll it has no
+       job here, and the click-through column above would leave it showing
+       but dead. */
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .ym-sl-jump {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
+    }
+    /* The panel's own empty-state Search button sits inside the faded lyrics
+       content: invisible, and behind a now click-through column, but still a
+       focus stop for keyboard users. The CTA in the corner is the entry here. */
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-empty-search {
+      display: none;
+    }
+    /* The way out, bottom-right: pill, no loud fill, always above the backdrop.
+       It fades in rather than appears: display:none cannot animate, so the pill
+       used to pop into place on the first frame of the slide. It is rendered
+       (and out of the a11y tree) all the time and only changes opacity. */
     .ym-sl-fs-search-cta {
       position: absolute;
       right: clamp(18px, 2.4vw, 36px);
       bottom: clamp(18px, 2.6vh, 34px);
       z-index: 30;
-      display: none;
+      display: inline-flex;
       align-items: center;
       gap: 8px;
       padding: 11px 18px;
@@ -1152,14 +1211,35 @@
       cursor: pointer;
       -webkit-backdrop-filter: blur(14px);
       backdrop-filter: blur(14px);
-      transition: opacity .22s ease, background-color .16s ease, border-color .16s ease;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition:
+        opacity .3s ease,
+        transform .3s cubic-bezier(.4, 0, .2, 1),
+        background-color .16s ease,
+        border-color .16s ease,
+        visibility 0s linear .3s;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-search-cta { display: inline-flex; }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-search-cta {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: none;
+      transition-delay: 0s;
+    }
     /* While its sheet is open the CTA steps aside; it fades back in only if the
        listener closes the sheet without picking anything. */
     .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-search-cta {
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
+      transform: translateY(6px);
+      /* visibility last: at 0s the button was yanked out of the a11y tree on
+         frame one and its .3s fade ran invisibly - the old pop, moved. Keep
+         it painted for the fade, then hand it over. */
+      transition-delay: 0s, 0s, 0s, 0s, .3s;
     }
     /* The sheet normally drops from the panel's top edge, which in fullscreen
        lands it under the header. With the composition cleared there is nothing
@@ -2262,47 +2342,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-player-dislike--edge {
       display: none;
     }
-    /* offset rail (inside the options overlay) — keep the original look */
-    .ym-sl-fs-control-offset input[type="range"] {
-      appearance: none;
-      -webkit-appearance: none;
-      height: 6px;
-      width: 104px;
-      border: 0;
-      border-radius: 999px;
-      background: linear-gradient(90deg, rgba(255,255,255,.96) 0 var(--slider-fill, 50%), rgba(255,255,255,.18) var(--slider-fill, 50%) 100%);
-      outline: none;
-      accent-color: #fff;
-      cursor: pointer;
-      transition: none;
-    }
-    .ym-sl-fs-options-body .ym-sl-fs-control-offset {
-      flex-wrap: wrap;
-      row-gap: 8px;
-    }
-    .ym-sl-fs-options-body .ym-sl-fs-control-offset input[type="range"] {
-      width: 100%;
-      min-width: 0;
-    }
-    .ym-sl-fs-control-offset input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 14px;
-      height: 14px;
-      margin-top: -4px;
-      border: 2px solid rgba(255,255,255,.94);
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 5px rgba(0,0,0,.45);
-    }
-    .ym-sl-fs-control-offset input[type="range"]::-moz-range-thumb {
-      width: 12px;
-      height: 12px;
-      transform: translateY(-1px);
-      border: 2px solid rgba(255,255,255,.94);
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 5px rgba(0,0,0,.45);
-    }
     .ym-sl-fs-controls {
       position: absolute;
       top: 18px;
@@ -3286,7 +3325,6 @@
       display: inline-block;
       white-space: nowrap;
       padding-inline: .35em;
-      will-change: transform;
     }
     .ym-sl-fs-title-inner.ym-sl-fs-title-marquee {
       animation: ym-sl-fs-title-marquee 12s linear infinite;
@@ -3448,51 +3486,6 @@
       }
     }
 
-    .ym-sl-fs-control-offset {
-      display: none;
-      align-items: center;
-      gap: 5px;
-      color: rgba(255,255,255,.72);
-      white-space: nowrap;
-    }
-    .ym-sl-fs-control-offset.visible { display: inline-flex; }
-    .ym-sl-fs-control-offset input[type="range"] {
-      width: 104px;
-      accent-color: #fff;
-      cursor: pointer;
-      transition: none;
-    }
-    .ym-sl-fs-options-body .ym-sl-fs-control-offset {
-      flex-wrap: wrap;
-      row-gap: 8px;
-    }
-    .ym-sl-fs-options-body .ym-sl-fs-control-offset input[type="range"] {
-      width: 100%;
-      min-width: 0;
-    }
-    .ym-sl-fs-control-offset-value { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
-    .ym-sl-fs-control-offset .ym-sl-offset-scope {
-      background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 6px;
-      font-size: 10px; padding: 2px 4px; cursor: pointer;
-    }
-    .ym-sl-fs-control-offset .ym-sl-offset-number {
-      width: 52px; font-size: 11px; color: #fff; background: rgba(255,255,255,.12);
-      border: 0; border-radius: 6px; padding: 2px 4px;
-      -moz-appearance: textfield;
-    }
-    .ym-sl-fs-control-offset .ym-sl-offset-scope {
-      background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 6px;
-      font-size: 10px; padding: 2px 4px; cursor: pointer;
-    }
-    .ym-sl-fs-control-offset .ym-sl-offset-number::-webkit-outer-spin-button,
-    .ym-sl-fs-control-offset .ym-sl-offset-number::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-    .ym-sl-fs-control-offset .ym-sl-offset-applied {
-      font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: rgba(255,255,255,.5);
-    }
-    /* The range is useful on any track: on cover-art tracks it remains a
-       harmless manual lyric timing nudge, while music videos use the same
-       persisted per-track offset as the normal panel. */
-    .ym-sl-fs-control-offset.force-visible { display: inline-flex; }
     .ym-sl-video-offset {
       display: inline-flex;
       align-items: center;
@@ -3513,10 +3506,6 @@
       text-align: right;
       font-variant-numeric: tabular-nums;
       color: rgba(255,255,255,.66);
-    }
-    .ym-sl-video-offset .ym-sl-offset-scope {
-      background: rgba(255,255,255,.1); color: #fff; border: 0; border-radius: 6px;
-      font-size: 10px; padding: 2px 4px; cursor: pointer;
     }
     .ym-sl-video-offset .ym-sl-offset-number {
       width: 52px; font-size: 11px; color: #fff; background: rgba(255,255,255,.1);
@@ -3612,7 +3601,16 @@
        the IN falls back to each element's own transition (media .25s, Kawarp
        .6s), which is exactly the asymmetry we want and cannot express with a
        single inline value. */
-    .ym-sl-fs-overlay.ym-sl-fs-dissolving .ym-sl-fs-media,
+    .ym-sl-fs-overlay.ym-sl-fs-dissolving .ym-sl-fs-media {
+      opacity: 0;
+    }
+    /* Every other dissolved layer takes the .22s out. The media must not: this
+       rule is later than the no-lyrics one, and a transition here replaced its
+       five-property slide list with opacity only, so a track change into (or
+       out of) a no-lyrics track jumped the composition instead of sliding it
+       - the exact moment this handoff happens. Its opacity still reaches 0;
+       the fade duration comes from the state in effect (.25s normally, the
+       slide list in no-lyrics). */
     .ym-sl-fs-overlay.ym-sl-fs-dissolving .ym-sl-fs-kawarp,
     .ym-sl-fs-overlay.ym-sl-fs-dissolving .ym-sl-fs-bg-canvas,
     .ym-sl-fs-overlay.ym-sl-fs-dissolving .ym-sl-fs-bg-img {
@@ -3877,7 +3875,7 @@
       margin: 0;
     }
     /* The edge thumbs are not the video rating control any more; the cover-art
-       heart takes their place. */
+       thumbs-up takes their place. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions .ym-sl-fs-player-like--edge,
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions .ym-sl-fs-player-dislike--edge {
       display: none;
@@ -4156,13 +4154,46 @@
       will-change: transform;
       z-index: 0;
     }
+    /* Two stacked fills instead of one. Every composition carries the flat
+       .2 fill; Hits replaces it with a black ramp whose bottom edge is much
+       darker. A background gradient cannot interpolate, so swapping it on the
+       mode class made that ramp pop in and out in a single frame. Keep both
+       fills as layers and cross-fade their opacity instead, which follows the
+       rest of the handoff. */
     .ym-sl-fs-bg-tint {
       position: absolute;
       inset: 0;
-      background: rgba(0, 0, 0, .2);
+      background: transparent;
       z-index: 1;
       pointer-events: none;
     }
+    .ym-sl-fs-bg-tint::before,
+    .ym-sl-fs-bg-tint::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    /* Only the handoffs cross-fade. Opening fullscreen in Hits has no
+       previous composition to leave, so it should still land with the
+       final tint in one frame. The handoff classes are exactly the window
+       where the two fills change, and they outlive the .5s fade. */
+    .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::before,
+    .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::after {
+      transition: opacity .5s cubic-bezier(.4, 0, .2, 1);
+    }
+    .ym-sl-fs-bg-tint::before {
+      background: rgba(0, 0, 0, .2);
+      opacity: 1;
+    }
+    .ym-sl-fs-bg-tint::after {
+      background:
+        radial-gradient(120% 90% at 50% 0%, transparent 48%, rgba(0, 0, 0, .2) 100%),
+        linear-gradient(180deg, rgba(8, 8, 10, .08) 0%, rgba(8, 8, 10, .22) 52%, rgba(8, 8, 10, .55) 100%);
+      opacity: 0;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-tint::before { opacity: 0; }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-tint::after { opacity: 1; }
     /* Cover card. It has NO opacity animation of its own any more. It used to carry a .ym-sl-fs-art-loading modifier that
        dropped it to 0 while a new src decoded, to stop the sharp OLD bitmap
        showing next to the new Kawarp backdrop. That modifier was a second
@@ -7292,7 +7323,7 @@
        side and video-background layouts. It is removed; only the lyrics scroll
        clearance that genuinely still applies is kept. */
 
-    /* ===== STATIC SIDE STACK =============================
+    /* ===== static side stack (historical note) ============
        Every control position is a fixed length. This block used to re-anchor the
        title, chip and scrubber to --ym-sl-fs-band-top (measured from the media's
        live rect and transitioned over .35s), which is what made the controls
@@ -7348,6 +7379,10 @@
            two can never drift apart. */
         --ym-sl-fs-portrait-art: clamp(96px, 14vh, 176px);
         --ym-sl-fs-portrait-controls-inset: 24px;
+        /* Tracks the title's own clamp(20px, 2.9vh, 36px) at the side
+           layout's ~1.12 ratio, so the rating keeps its one-line height at
+           every window height instead of drifting from the title. */
+        --ym-sl-fs-portrait-like: clamp(22px, 3.24vh, 40px);
       }
       /* Lyrics first: full width, and the pane STOPS above the bottom band so
          no line can be painted under the transport (the other half of the
@@ -7428,9 +7463,43 @@
         width: auto;
         height: auto;
       }
-      /* Keep the cover's heart out of the portrait transport stack. */
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls > .ym-sl-fs-art-like {
+      /* The rating lives in the title row on every other composition. In
+         portrait it used to be parked at the controls' centre - the one spot
+         with no title row to join - and the base state kept it hidden, so the
+         vertical monitor had no thumbs-up at all. Both portrait compositions
+         put the title on their controls' top line (the lyrics band beside the
+         corner card, the no-lyrics dock under its centred cover), so this one
+         rule serves both: the like returns to that row's right edge, exactly
+         where the side layout puts it, and the title keeps the room. */
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-art-like {
         position: absolute;
+        top: 0;
+        right: 0;
+        left: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--ym-sl-fs-portrait-like);
+        height: var(--ym-sl-fs-portrait-like);
+        min-width: 0;
+        min-height: 0;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        transition-delay: 0s;
+        pointer-events: auto;
+        color: #fff;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-art-like svg {
+        width: 100%;
+        height: 100%;
+        filter: none;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-title {
+        margin-right: calc(var(--ym-sl-fs-portrait-like) + 14px);
       }
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls > .ym-sl-fs-title {
         margin-bottom: 14px;
@@ -7685,8 +7754,8 @@
         box-sizing: border-box;
         transform: translate(-50%, calc(-50% + 4vh));
         border-radius: 16px;
-        background: rgba(0, 0, 0, 0);
-        transition: background .22s ease;
+        background-color: rgba(0, 0, 0, 0);
+        transition: background-color .22s ease;
         z-index: 4;
       }
       /* Idle is exempt on purpose: the class lands after 2s without input, and
@@ -7698,15 +7767,17 @@
          more compound (:not-idle) - so the exclusion belongs here. Every other
          cover-art layout keeps the dim. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-idle) .ym-sl-fs-media > .ym-sl-fs-art-ui:hover {
-        background: rgba(0, 0, 0, .42);
+        background-color: rgba(0, 0, 0, .42);
       }
       /* A click pins both for the length of the move: the artwork slides out
          from under the pointer, so a hover-only reveal blinked the button away
          on the first frame of the transition. When the helper class drops the
          base transition takes over and fades the button out over .18s instead
          of cutting it. */
-      .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui {
-        background: rgba(0, 0, 0, .42);
+      .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-stage) .ym-sl-fs-media > .ym-sl-fs-art-ui {
+        /* The click pins the cover's own dim, as before. The words fade through
+           the crossing (below), so this no longer has to carry white text. */
+        background-color: rgba(0, 0, 0, .42);
       }
       .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
         opacity: 1;
@@ -7763,14 +7834,14 @@
       transition: transform .18s cubic-bezier(.22, .61, .36, 1);
     }
     .ym-sl-fs-art-swap:active .ym-sl-fs-art-swap-icon { transform: scale(.86); }
-    /* The glyph swap runs on the SAME clock and curve as the layout move (0.45s
-       cubic-bezier(.22,.61,.36,1)), so the icon and the cover art travel as one
+    /* The glyph swap runs on the SAME clock and curve as the layout move (0.6s
+       cubic-bezier(.4,0,.2,1)), so the icon and the cover art travel as one
        gesture. The two panes cross over each other in the middle - the filled
        one is always the words - which is what makes the direction readable
        without a label. */
     .ym-sl-fs-art-swap-art,
     .ym-sl-fs-art-swap-words {
-      transition: transform .45s cubic-bezier(.22, .61, .36, 1);
+      transition: transform .6s cubic-bezier(.4, 0, .2, 1);
     }
     .ym-sl-fs-art-swap-art {
       fill: none;
@@ -7891,11 +7962,22 @@
         mask-image: linear-gradient(270deg, transparent 0, rgba(0, 0, 0, .5) 8%, #000 24%, #000 100%);
       }
     }
-    /* The flip helper class only exists for the 480ms the JS holds it. The two
+    /* The flip helper class only exists for the 700ms the JS holds it. The two
        panes and the cover art already transition left; the transport column
        does not, so without this it would snap while the picture glided. */
     .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
-      transition: left .45s cubic-bezier(.22, .61, .36, 1);
+      transition: left .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    /* The words travel on the same clock as the artwork and dock. The base
+       column transition is tuned for smaller layout moves; this is a full
+       half-screen mirror, so it gets the stage's slower ease-in-out. */
+    .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics {
+      transition:
+        left .6s cubic-bezier(.4, 0, .2, 1),
+        width .6s cubic-bezier(.4, 0, .2, 1),
+        transform .6s cubic-bezier(.4, 0, .2, 1),
+        opacity .35s ease,
+        padding .6s cubic-bezier(.4, 0, .2, 1);
     }
     /* The media host's own transition is opacity-only (set by the track-change
        dissolve further up, which deliberately overrides the base left/width
@@ -7904,7 +7986,18 @@
     .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       transition:
         opacity .25s ease,
-        left .45s cubic-bezier(.22, .61, .36, 1);
+        left .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    /* Reduced motion still mirrors the layout, but every part of it has to
+       arrive on the same frame. The helper class is held for two frames while
+       the new side class lands. */
+    .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-media,
+    .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-lyrics,
+    .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-player-controls,
+    .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-art-swap-art,
+    .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-art-swap-words,
+    .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-lyrics-shade {
+      transition: none;
     }
     /* A side swap is not a layout move: the shade must go, not travel. The
        left transition armed above for the layout switches is taken back here,
@@ -7912,6 +8005,20 @@
        instead of the band simply being gone. */
     .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
       transition: opacity .22s ease;
+    }
+    /* The cover and the dock cross the words, and both carry white type. Rather
+       than lay white lyrics over a white sleeve (or put a temporary black slab
+       behind the dock), the words fade through the middle of the move and come
+       back on their new side. The target is .LyricsContainer, not the panel:
+       the Search sheet is a child of the panel and must stay readable if someone
+       swaps layouts while it is open. */
+    .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics .LyricsContainer {
+      animation: ym-sl-fs-side-words .6s cubic-bezier(.4, 0, .2, 1) both;
+    }
+    @keyframes ym-sl-fs-side-words {
+      0%, 8% { opacity: 1; }
+      20%, 72% { opacity: 0; }
+      88%, 100% { opacity: 1; }
     }
     /* The readability shade is LIGHT, not an object: it does not slide, drop,
        stretch or pop. It fades out where it is, waits for the columns to
@@ -7923,21 +8030,21 @@
        columns start moving on the first frame and their curve is front-loaded
        too: a slow fade left a half-visible band sitting around the middle of
        the screen while the words had already left it. It does NOT change sides
-       here either: JS applies the shade's side class at 120ms, once the panel
-       is invisible (see setFsShadeSide). The fade-in waits until 58% - the
-       0.45s layout move has landed by then - and runs over ~220ms, which is why
+       here either: JS applies the shade's side class at 240ms, once the panel
+       is invisible (see setFsShadeSide). The fade-in waits until 68% - the
+       0.6s layout move has landed by then - and runs over ~210ms, which is why
        this lives on its own longer class instead of the flip's: the flip is
        over long before the shadow comes back. */
     .ym-sl-fs-overlay.ym-sl-fs-shade-swap:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
-      animation: ym-sl-fs-shade-dissolve .8s linear both;
+      animation: ym-sl-fs-shade-dissolve .95s linear both;
     }
     @keyframes ym-sl-fs-shade-dissolve {
       0% {
         opacity: var(--ym-sl-fs-lyrics-shade-opacity, 0);
         animation-timing-function: cubic-bezier(.25, .4, .4, 1);
       }
-      12%, 58% { opacity: 0; }
-      86%, 100% { opacity: var(--ym-sl-fs-lyrics-shade-opacity, 0); }
+      10%, 68% { opacity: 0; }
+      90%, 100% { opacity: var(--ym-sl-fs-lyrics-shade-opacity, 0); }
     }
 
     /* ===== APPLE MUSIC cover-art layout ==================================
@@ -8030,12 +8137,12 @@
         opacity: .62;
         letter-spacing: 0;
       }
-      /* The artwork heart joins the title row, at the cover's right edge. It
+      /* The artwork thumbs-up joins the title row, at the cover's right edge. It
          stays out of the art hover surface so it is visible without pointing
          at the cover, exactly like the reference. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls > .ym-sl-fs-art-like {
         position: absolute;
-        /* Centre the heart in the whole artwork-bottom -> progress-top band,
+        /* Centre the thumbs-up in the whole artwork-bottom -> progress-top band,
            including the two-line title and the asymmetric top gap. */
         top: calc(var(--ym-am-cover) * .0345 + (var(--ym-am-gap) * .09));
         right: 0;
@@ -8210,7 +8317,7 @@
     }
 
     /* ===== HITS ===========================================
-       The default fullscreen composition: a centred header with the artwork,
+       The alternate fullscreen composition: a centred header with the artwork,
        title, metadata chips and the song actions, then the lyrics in the same
        centred column beneath it. The header owns the top of the screen; its
        measured height is published by JS as --ym-sl-fs-hits-head-h, which is
@@ -8230,12 +8337,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-canvas {
       display: none !important;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-bg-tint {
-      background:
-        radial-gradient(120% 90% at 50% 0%, transparent 48%, rgba(0, 0, 0, .2) 100%),
-        linear-gradient(180deg, rgba(8, 8, 10, .08) 0%, rgba(8, 8, 10, .22) 52%, rgba(8, 8, 10, .55) 100%);
-    }
-
     /* The media stays in the tree (it owns the playing video/audio) but is
        never part of the composition. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-media {
@@ -8253,9 +8354,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-controls,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-title,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-nextup {
-      display: none !important;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics-shade {
       display: none !important;
     }
 
@@ -8346,6 +8444,15 @@
       height: 15px;
     }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui .ym-sl-fs-art-like {
+      display: none;
+    }
+    /* The thumbs-up is the side composition's artwork affordance: the side layout
+       parks it in the title row, which lives inside the player panel, and the
+       animated side-to-Hits handoff skips the chrome restructure while the
+       side column fades. So the thumbs-up could stay in the panel and land on the
+       scrubber's right timestamp. Hits has no artwork surface for it and the
+       card rule above already hides it, so hide it wherever it sits. */
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-art-like {
       display: none;
     }
     /* Animated cover inside the Hits card (the add-on reparents its one host
@@ -8676,12 +8783,6 @@
       width: 16px;
       height: 16px;
     }
-    .ym-sl-fs-mode-hits {
-      --ym-sl-hits-corner-right: clamp(16px, 2vw, 34px);
-      --ym-sl-hits-corner-bottom: clamp(16px, 2.7vh, 34px);
-      --ym-sl-hits-pill-height: 48px;
-      --ym-sl-hits-pill-width: 120px;
-    }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-search-cta {
       right: calc(var(--ym-sl-hits-corner-right) + var(--ym-sl-hits-pill-width) + 10px);
       bottom: var(--ym-sl-hits-corner-bottom);
@@ -8704,6 +8805,36 @@
     }
     .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) .ym-sl-fs-hits-pill {
       display: flex;
+    }
+    /* The pill is part of the Hits composition, not a pop-in after the move.
+       Keep it laid out through the handoff and fade it with the same staging
+       as the header copy, so entering Hits reveals it and returning fades it
+       out instead of display:none cutting it. */
+    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-pill,
+    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-pill {
+      display: flex;
+      pointer-events: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-pill {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity .4s ease .18s, visibility 0s .58s;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-pill {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity .4s ease .18s, visibility 0s;
+    }
+    /* A transition, not a keyframe with fill:both. Adding this class changes
+       the opacity from 1 (Hits) to 0 in a style that also declares the
+       transition, so it starts from the opacity the pill actually had. A
+       keyframe starts from its own from{} and could snap a mid-fade reversal
+       back to fully opaque. Match the 380ms header fade so the pill leaves
+       with the rest of the Hits chrome. No backticks in this comment: the
+       sheet is a template literal. */
+    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-pill {
+      opacity: 0;
+      transition: opacity .4s cubic-bezier(.4, 0, .2, 1);
     }
     .ym-sl-fs-hits-pill button {
       display: flex;
@@ -9084,7 +9215,11 @@
       transition: opacity .38s ease, transform .38s cubic-bezier(.22, .61, .36, 1);
     }
     .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-artwrap {
+      /* The flying card is already the only cover. Leaving the header copy
+         fading on its own .3s clock put a second, ghosted sleeve in the
+         corner for the first third of the return trip. */
       opacity: 0;
+      visibility: hidden;
     }
     .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-top-utils {
       opacity: 0;
@@ -9092,31 +9227,75 @@
     .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-btn {
       pointer-events: none;
     }
+    /* The return trip used to show the side dock at full opacity the instant
+       Hits let go, while the header was still fading out. Bring the side
+       chrome in after the card is airborne, so the two compositions hand off
+       instead of sitting on top of each other. */
+    @keyframes ym-sl-fs-side-chrome-in {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-controls,
+    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-player-controls {
+      display: flex !important;
+      animation: ym-sl-fs-side-chrome-in .32s ease .2s both;
+      pointer-events: none;
+    }
     .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-lyrics {
       /* Auto height lets the pane grow with the animated top inset; height:100%
          would jump to its final box on the first frame. */
       height: auto;
+      /* Same clock and curve as the flying card. The old short ease-out put the
+         words ~90% home while the cover was still halfway, which read as a
+         separate, fake move instead of one layout handoff. */
       transition:
-        left .55s cubic-bezier(.22, .61, .36, 1),
-        width .55s cubic-bezier(.22, .61, .36, 1),
-        top .55s cubic-bezier(.22, .61, .36, 1),
-        transform .55s cubic-bezier(.22, .61, .36, 1),
-        padding .55s cubic-bezier(.22, .61, .36, 1),
+        left .6s cubic-bezier(.4, 0, .2, 1),
+        width .6s cubic-bezier(.4, 0, .2, 1),
+        top .6s cubic-bezier(.4, 0, .2, 1),
+        transform .6s cubic-bezier(.4, 0, .2, 1),
+        padding .6s cubic-bezier(.4, 0, .2, 1),
         opacity .35s ease;
     }
+    /* A real fly box, not a transform-scaled bitmap: width/height, radius and
+       shadow all move together, so the header card's corners and drop shadow
+       are part of the flight instead of arriving after it lands. */
     .ym-sl-fs-art-fly {
       position: fixed;
       z-index: 30;
-      display: block;
-      transform-origin: top left;
-      object-fit: cover;
-      border: 0;
+      overflow: hidden;
       background: #000;
       pointer-events: none;
-      will-change: transform;
-      backface-visibility: hidden;
-      contain: paint;
-      box-shadow: none;
+      will-change: left, top, width, height, border-radius, box-shadow;
+    }
+    .ym-sl-fs-art-fly-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    /* Spicy renders the lyrics in an iframe. In fullscreen give that frame a
+       stable, full-viewport-tall render surface and centre that surface in the
+       lyric pane. The pane's top/height can then animate without resizing the
+       renderer, which was re-laying out every lyric line on every frame. The
+       pane clips the overhang. */
+    .ym-sl-fs-overlay .ym-sl-spicy-live-frame {
+      height: 100vh !important;
+      top: calc((100% - 100vh) / 2) !important;
+      bottom: auto !important;
+    }
+    /* Hold the renderer at its destination width for the side <-> Hits handoff.
+       A width following the pane re-ran the renderer's whole text layout every
+       frame. These formulas match the pane's destination content box. */
+    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-spicy-live-frame {
+      width: min(900px, 100vw - (2 * clamp(24px, 4.5vw, 64px))) !important;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side:not(.ym-sl-fs-has-video) .ym-sl-spicy-live-frame {
+      width: calc(54vw - (2 * clamp(24px, 4vw, 72px))) !important;
+    }
+    @media (max-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-spicy-live-frame {
+        width: 100% !important;
+      }
     }
     /* ---- Video + Lyrics -> Hits handoff (cover art) -----------------------
        The reverse trip: the side card becomes the flying clone, shrinks into
@@ -9126,11 +9305,20 @@
     .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-meta {
       opacity: 0;
       transform: translateY(-8px);
-      transition: opacity .38s ease, transform .38s cubic-bezier(.22, .61, .36, 1);
+      /* Let the side chrome leave and the card get airborne before the header
+         type arrives. Otherwise the destination title is already sitting at
+         full opacity while the old one is still ghosting out, which is what
+         made the handoff read as a cross-fade. */
+      transition:
+        opacity .3s ease .18s,
+        transform .42s cubic-bezier(.22, .61, .36, 1) .18s;
     }
     .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-meta {
       opacity: 1;
       transform: none;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-meta > * {
+      animation-delay: .2s;
     }
     .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-artwrap {
       /* No opacity transition: the clone is the only cover until it lands,
@@ -9139,7 +9327,7 @@
     }
     .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-top-utils {
       opacity: 0;
-      transition: opacity .32s ease;
+      transition: opacity .3s ease .18s;
     }
     .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils {
       opacity: .72;
@@ -9155,7 +9343,10 @@
       display: flex !important;
       opacity: 1;
       pointer-events: none;
-      transition: opacity .32s ease;
+      /* Leave quickly: the card is already leaving with the cover, and a
+         half-faded copy of the old title under the new header is the ghost
+         that made the reverse handoff look synthetic. */
+      transition: opacity .18s ease;
     }
     .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-title {
       display: block !important;
@@ -9167,20 +9358,42 @@
     .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics {
       height: auto;
       transition:
-        left .55s cubic-bezier(.22, .61, .36, 1),
-        width .55s cubic-bezier(.22, .61, .36, 1),
-        top .55s cubic-bezier(.22, .61, .36, 1),
-        transform .55s cubic-bezier(.22, .61, .36, 1),
-        padding .55s cubic-bezier(.22, .61, .36, 1),
+        left .6s cubic-bezier(.4, 0, .2, 1),
+        width .6s cubic-bezier(.4, 0, .2, 1),
+        top .6s cubic-bezier(.4, 0, .2, 1),
+        transform .6s cubic-bezier(.4, 0, .2, 1),
+        padding .6s cubic-bezier(.4, 0, .2, 1),
         opacity .35s ease;
     }
-    /* Spicy is real DOM text: animating the column's width, padding or height
-       rewraps every line on every frame of the handoff, which is the panel-only
-       stutter. 07 adds this class and FLIPs a transform from the old box instead;
-       disabling the geometry transition lets the final layout land in one frame.
-       AMLL is a canvas and keeps the full geometry glide. */
+    /* Only Video Background still uses the FLIP path: its column changes box
+       too, and that switch was the one place the re-wrap was heavy enough to
+       stutter. The Hits handoff keeps the real geometry transition. */
     body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-lyrics-flip .ym-sl-fs-lyrics {
       transition: none !important;
+    }
+    /* The readability shade belongs to the words. Hits does not need it once
+       the column is centred, but cutting it with display:none mid-move reads
+       as the black gradient blinking out. Hold the layer and fade it over the
+       handoff instead; the reverse fades it back in with the side column. */
+    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics-shade {
+      transition: opacity .5s cubic-bezier(.4, 0, .2, 1),
+        left .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-lyrics-shade {
+      transition: opacity .45s cubic-bezier(.4, 0, .2, 1) .08s,
+        left .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    /* The Hits handoff re-wraps the real column while its width animates. Isolate
+       the lyric layout and stop the karaoke line transforms for that 600ms so
+       the reflow is the only work, then let the normal engine take over. */
+    body:not(.amll-active) .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-lyrics .LyricsContainer,
+    body:not(.amll-active) .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-lyrics .LyricsContent {
+      contain: layout paint;
+    }
+    body:not(.amll-active) .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-lyrics .line,
+    body:not(.amll-active) .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-lyrics .line * {
+      transition: none !important;
+      animation: none !important;
     }
     /* Hits entrance. The header is display:none until the mode class lands, so
        a normal transition has no first painted frame to start from and the
@@ -9200,11 +9413,23 @@
       .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-meta,
       .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics,
       .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-controls,
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-player-controls {
+      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-player-controls,
+      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics-shade,
+      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-lyrics-shade,
+      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-pill,
+      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-pill,
+      /* The reveal rule carries an extra mode class, so it outranks the two
+         handoff selectors above: repeat it here or the fade-in keeps running
+         for reduced-motion users. */
+      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-pill {
         transition: none;
       }
       .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-meta > * {
         animation: none;
+      }
+      .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::before,
+      .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::after {
+        transition: none;
       }
     }
 
@@ -10236,6 +10461,79 @@
       .ym-sl-op-close:active { transform: none; }
     }
 
+    /* Stage-capable cover art keeps an OPAQUE mask at rest and animates its
+       alpha stops into the feather. Same stop count and positions in both
+       states, so the feather grows instead of the whole gradient landing on
+       frame one. This is what stops Kawarp cutting into the still-square card
+       before the pane has expanded. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media {
+      --ym-sl-fs-feather-side-a: 1;
+      --ym-sl-fs-feather-side-b: 1;
+      --ym-sl-fs-feather-side-c: 1;
+      --ym-sl-fs-feather-side-d: 1;
+      --ym-sl-fs-feather-side-e: 1;
+      --ym-sl-fs-feather-top-a: 1;
+      --ym-sl-fs-feather-top-b: 1;
+      --ym-sl-fs-feather-top-c: 1;
+      --ym-sl-fs-veil-opacity: 0;
+      -webkit-mask-image: linear-gradient(to right,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
+      mask-image: linear-gradient(to right,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media {
+      -webkit-mask-image: linear-gradient(to left,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
+      mask-image: linear-gradient(to left,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art,
+    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-aa-host,
+    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art-ghost {
+      -webkit-mask-image: linear-gradient(to bottom,
+        rgba(0,0,0,var(--ym-sl-fs-feather-top-a)) 0%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-top-b)) 9%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-top-c)) 18%);
+      mask-image: linear-gradient(to bottom,
+        rgba(0,0,0,var(--ym-sl-fs-feather-top-a)) 0%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-top-b)) 9%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-top-c)) 18%);
+    }
+    /* The readability veil used to appear only with the stage class, so it
+       dimmed on frame one. It exists in both states now and only changes
+       opacity. The picture's own hover scrim fades out separately. */
+    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      background: linear-gradient(to right, rgba(0,0,0,.20) 0%, rgba(0,0,0,.34) 48%, rgba(0,0,0,.12) 100%);
+      opacity: var(--ym-sl-fs-veil-opacity);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
+      background: linear-gradient(to left, rgba(0,0,0,.20) 0%, rgba(0,0,0,.34) 48%, rgba(0,0,0,.12) 100%);
+    }
     /* ---- stage layout (07-fullscreen-layout) -----------------------------
        Cover art stops being a card: it fills the overlay's full height on its
        side and dissolves into the Kawarp behind it. COVER ART ONLY — every rule
@@ -10255,8 +10553,13 @@
       height: 100%;
       max-height: none;
       border-radius: 0;
-      -webkit-mask-image: linear-gradient(to right, #000 0, #000 58%, rgba(0,0,0,.85) 70%, rgba(0,0,0,.36) 82%, rgba(0,0,0,.10) 92%, transparent 100%);
-      mask-image: linear-gradient(to right, #000 0, #000 58%, rgba(0,0,0,.85) 70%, rgba(0,0,0,.36) 82%, rgba(0,0,0,.10) 92%, transparent 100%);
+      --ym-sl-fs-feather-side-b: .85;
+      --ym-sl-fs-feather-side-c: .36;
+      --ym-sl-fs-feather-side-d: .10;
+      --ym-sl-fs-feather-side-e: 0;
+      --ym-sl-fs-feather-top-a: 0;
+      --ym-sl-fs-feather-top-b: .28;
+      --ym-sl-fs-veil-opacity: 1;
     }
     /* Cover on the right: mirror the feather.
        The pane is moved with left (52vw wide at 48vw = the right edge), NOT
@@ -10266,8 +10569,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media {
       left: 48vw;
       right: auto;
-      -webkit-mask-image: linear-gradient(to left, #000 0, #000 58%, rgba(0,0,0,.85) 70%, rgba(0,0,0,.36) 82%, rgba(0,0,0,.10) 92%, transparent 100%);
-      mask-image: linear-gradient(to left, #000 0, #000 58%, rgba(0,0,0,.85) 70%, rgba(0,0,0,.36) 82%, rgba(0,0,0,.10) 92%, transparent 100%);
     }
     /* The picture fills the pane, with a top feather so it rises out of the
        backdrop instead of starting on a hard edge. */
@@ -10280,8 +10581,6 @@
       border-radius: 0;
       object-fit: cover;
       object-position: 50% 50%;
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,.28) 9%, #000 18%);
-      mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,.28) 9%, #000 18%);
     }
     /* Stage: the buttons are part of the composition, always on top of the
        picture. A full-height artwork has no hover margin at its top edge —
@@ -10400,19 +10699,8 @@
     .ym-sl-fs-stage-fade { fill: currentColor; }
     .ym-sl-fs-stage-toggle.is-on { color: #fff; }
     /* Readability veil over the picture, UNDER the hover cluster: a black wash
-       at low alpha, not a per-frame brightness filter, so the video/artwork
-       keeps its own colour and only the region behind the words darkens. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: 3;
-      pointer-events: none;
-      background: linear-gradient(to right, rgba(0,0,0,.20) 0%, rgba(0,0,0,.34) 48%, rgba(0,0,0,.12) 100%);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video) .ym-sl-fs-media::after {
-      background: linear-gradient(to left, rgba(0,0,0,.20) 0%, rgba(0,0,0,.34) 48%, rgba(0,0,0,.12) 100%);
-    }
+       at low alpha, not a per-frame brightness filter. Its opacity is a
+       registered variable so the same stage transition can animate it. */
     /* Layer order: picture, animated cover, outgoing ghost, veil, buttons. */
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art { z-index: 0; }
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-aa-host { z-index: 1; }
@@ -10428,8 +10716,6 @@
       pointer-events: none;
       opacity: 1;
       transition: opacity .4s ease;
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,.28) 9%, #000 18%);
-      mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,.28) 9%, #000 18%);
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art-ghost.is-out { opacity: 0; }
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art-ui { z-index: 4; }
@@ -10492,11 +10778,47 @@
       object-fit: cover !important;
       object-position: 50% 40%;
     }
-    /* Armed only while the stage toggle animates: the pane's corners are the
-       one part of that switch CSS can interpolate by itself (14px card -> 0).
-       Kept off the steady state so nothing repaints a radius on a timer. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage-anim .ym-sl-fs-media > video {
-      transition: border-radius .52s cubic-bezier(.22, .61, .36, 1);
+    /* Armed only while the stage toggle animates. The mask alpha variables and
+       the radii are the parts CSS can interpolate; the box itself is tweened
+       from measured px in 07-fullscreen-layout. Kept off the steady state so
+       nothing repaints a mask or radius on a timer. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media {
+      transition:
+        border-radius .6s cubic-bezier(.4, 0, .2, 1),
+        opacity .25s ease,
+        --ym-sl-fs-feather-side-a .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-b .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-c .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-d .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-e .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-top-a .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-top-b .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-top-c .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-veil-opacity .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    /* A layout flip arms its own media transition for the 0.6s move. Stage
+       can start in that same window (Hits -> stage); keep that left transition
+       and add the stage vars, or the veil and feather land on frame one. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
+      transition:
+        opacity .25s ease,
+        left .45s cubic-bezier(.22, .61, .36, 1),
+        border-radius .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-a .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-b .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-c .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-d .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-side-e .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-top-a .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-top-b .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-top-c .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-veil-opacity .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-sl-fs-art,
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-aa-host,
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > .ym-sl-fs-art-ghost,
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-no-lyrics) .ym-sl-fs-media > video {
+      transition: border-radius .6s cubic-bezier(.4, 0, .2, 1);
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-media::after {
       content: "";
@@ -10512,7 +10834,13 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art-ui,
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art-ui:hover,
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art-ui {
-      background: transparent;
+      background-color: transparent;
+    }
+    /* The hover scrim and the stage veil swap places during the stage move.
+       Both use the same clock, so the picture dims continuously instead of
+       brightening while the veil is still fading in. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui {
+      transition: background-color .6s cubic-bezier(.4, 0, .2, 1);
     }
     /* A video's only hover control is the stage toggle: the side swap is
        artwork-only, and the artwork like button lives on still art. */
@@ -10604,12 +10932,92 @@
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      /* No slide, so no timer to outrun: drop the travel and keep only the
+         fades. The cover is simply already composed when the state lands. */
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
         transition: opacity .25s ease;
+      }
+      .ym-sl-fs-overlay .ym-sl-fs-lyrics .LyricsContainer {
+        transition: none;
+      }
+      /* Both are fades with a 6px rise: keep the fades, drop the travel. */
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-search-cta,
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .ym-sl-jump {
+        transform: none;
       }
     }
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:is(.ym-sl-fs-stage-anim, .ym-sl-fs-no-anim) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
       transition: none;
+    }
+    /* No-lyrics media uses the same moving stage box, but its own layout
+       block disables transitions for the box. Keep the corner animating. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim.ym-sl-fs-no-lyrics .ym-sl-fs-media,
+    .ym-sl-fs-overlay.ym-sl-fs-stage-anim.ym-sl-fs-no-lyrics .ym-sl-fs-media > video {
+      transition: border-radius .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    /* No-lyrics audio composition: the artwork hover layer only revealed a
+       swap whose slow side move read as a fly-out, and the layout cycle's next
+       stop (Hits) is coerced away, so both are dead ends. The like stays in
+       the title row. Repeated at the end of the sheet because the media's own
+       display rules come later than the state block above; when those rules
+       move, this has to stay after them. A video keeps both (stage toggle,
+       side <-> background). */
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art-ui,
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) .ym-sl-fs-controls button.ym-sl-fs-layout-btn {
+      display: none;
+    }
+    /* ===== portrait, no lyrics ==========================================
+       Landscape centres the panes by translating the side layout, which in
+       portrait only shoves the bottom band past the right edge while the cover
+       stays a small corner card. Here the composition becomes one centred
+       group: a large square above the existing controls column. Both are
+       anchored from the BOTTOM (a length in both states) so the whole move,
+       and the way back, is a real layout transition rather than a fade over a
+       snap.
+       The class IS the state: it joins ym-sl-fs-no-lyrics on entry and comes
+       off at the start of the exit, so this block stops applying and the base
+       portrait rules (the corner card and bottom band) are the return target.
+       The transition lives on the no-lyrics rule, so removing the class
+       animates instead of snapping. The bottom band is otherwise the portrait
+       side layout's own chrome, so the normal portrait composition is
+       untouched. */
+    @media (max-aspect-ratio: 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-nolyr-portrait:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) {
+        --ym-sl-fs-nolyr-portrait-gap: 16px;
+        --ym-sl-fs-nolyr-portrait-controls-h: var(--ym-sl-fs-portrait-controls-height, clamp(150px, 16vh, 280px));
+        /* Also fit short windows: the group plus a 24px top/bottom margin may
+           never exceed the viewport, or both ends would run off-screen. */
+        --ym-sl-fs-nolyr-portrait-cover: min(
+          90vw,
+          58vh,
+          max(0px, calc(100vh - var(--ym-sl-fs-nolyr-portrait-gap) - var(--ym-sl-fs-nolyr-portrait-controls-h) - 48px))
+        );
+        --ym-sl-fs-nolyr-portrait-group: calc(
+          var(--ym-sl-fs-nolyr-portrait-cover) +
+          var(--ym-sl-fs-nolyr-portrait-gap) +
+          var(--ym-sl-fs-nolyr-portrait-controls-h)
+        );
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-nolyr-portrait:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-media {
+        top: auto;
+        left: calc(50% - var(--ym-sl-fs-nolyr-portrait-cover) / 2);
+        bottom: calc(50% + var(--ym-sl-fs-nolyr-portrait-group) / 2 - var(--ym-sl-fs-nolyr-portrait-cover));
+        width: var(--ym-sl-fs-nolyr-portrait-cover);
+        height: var(--ym-sl-fs-nolyr-portrait-cover);
+        border-radius: 18px;
+        translate: 0 0;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-nolyr-portrait:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-media > img {
+        border-radius: 18px;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics.ym-sl-fs-nolyr-portrait:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-player-controls {
+        top: auto;
+        left: calc(50% - var(--ym-sl-fs-nolyr-portrait-cover) / 2);
+        right: calc(50% - var(--ym-sl-fs-nolyr-portrait-cover) / 2);
+        bottom: calc(50% - var(--ym-sl-fs-nolyr-portrait-group) / 2);
+        width: auto;
+        translate: 0 0;
+      }
     }
 
   `;

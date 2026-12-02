@@ -27,7 +27,6 @@ const ui = {
   tabBar: document.querySelector(".tabs"),
   pages: $("pages"),
   pagesTrack: $("pagesTrack"),
-  mkList: $("mkList"),
   mk: $("mk"),
   mkOff: $("mkOff"),
   mkOffOpen: $("mkOffOpen"),
@@ -41,22 +40,12 @@ const ui = {
   whatsNew: $("whatsNew"),
 };
 
-// The status pill is gone from the markup: the popup is a snapshot, not a
-// dashboard. Stubs keep every caller in this file valid.
-ui.status = ui.status || { dataset: {}, classList: { add() {}, remove() {}, toggle() {} } };
-ui.statusText = ui.statusText || { textContent: "" };
-
 const SITE = "https://music.youtube.com/";
 const COPY_RESET_MS = 1500;
 const YT_URL = "https://music.youtube.com/*";
 
 let snapshot = null; // last reply from the page, also the copy payload
 let tabId = null;
-
-function setStatus(state, text) {
-  ui.status.dataset.state = state;
-  ui.statusText.textContent = text;
-}
 
 function setActionsEnabled(on) {
   // The marketplace now lives in this popup, so its button must still work when
@@ -76,12 +65,6 @@ try {
 }
 
 /* ---- rendering ---------------------------------------------------------- */
-function paintStatusLine() {
-  // Reaching this point means the page answered, which is the only claim the
-  // popup can make. "Playing" would be wrong the moment the track is paused.
-  setStatus("on", "YouTube Music connected");
-}
-
 function paintTrack(track) {
   const hasTrack = !!(track && track.title);
   ui.now.hidden = false;
@@ -234,7 +217,6 @@ ui.openBtn.addEventListener("click", () => {
 
 const extensionContext = typeof chrome !== "undefined" && chrome.tabs && chrome.runtime;
 if (!extensionContext) {
-  setStatus("off", "Open YouTube Music to see diagnostics.");
   setActionsEnabled(false);
 } else {
   setActionsEnabled(false);
@@ -245,7 +227,6 @@ if (!extensionContext) {
     const onSite = !!(tab && typeof tab.url === "string" && tab.url.startsWith(SITE));
 
     if (!onSite) {
-      setStatus("off", "Open YouTube Music to see diagnostics.");
       return;
     }
 
@@ -253,10 +234,8 @@ if (!extensionContext) {
     // The first page is What's new, but a reload can land on Add-ons; that list
     // only exists once the tab id does.
     if (activeTab === "addons") loadMarketplace();
-    setStatus("checking", "Reading this tab\u2026");
 
     if (tabId == null) {
-      setStatus("warn", "Reload YouTube Music to reconnect.");
       return;
     }
 
@@ -265,18 +244,14 @@ if (!extensionContext) {
         // A missed reply is a stale content script (page loaded before an
         // extension reload). Say so plainly instead of spinning forever.
         if (chrome.runtime.lastError || !reply) {
-          setStatus("warn", "Reload YouTube Music to refresh.");
           return;
         }
         snapshot = reply;
-        paintStatusLine(reply);
         paintTrack(reply.track);
         paintFacts(reply);
         setActionsEnabled(true);
       });
-    } catch (_) {
-      setStatus("warn", "Reload YouTube Music to refresh.");
-    }
+    } catch (_) {}
   });
 }
 /* ---- tabs --------------------------------------------------------------- */
@@ -365,7 +340,6 @@ function refreshDiagnostics() {
     chrome.tabs.sendMessage(tabId, { type: "ytmod-diagnostics" }, (reply) => {
       if (chrome.runtime.lastError || !reply) return;
       snapshot = reply;
-      paintStatusLine(reply);
       paintTrack(reply.track);
       paintFacts(reply);
       setActionsEnabled(true);
@@ -783,6 +757,9 @@ function mkOpenDetail(id) {
   ui.mkDetailView.classList.add("open");
   ui.mkDetailView.setAttribute("aria-hidden", "false");
   document.body.classList.add("mk-detail-open");
+  const shell = document.querySelector(".shell");
+  if (shell) shell.inert = true;
+  if (ui.mkBack) ui.mkBack.focus();
 }
 
 function mkCloseDetail() {
@@ -792,7 +769,7 @@ function mkCloseDetail() {
   // pointer-events:auto, so it would survive as an invisible click-catcher over
   // the list underneath. That is what made every add-on row unclickable after
   // leaving Kawarp with its settings open.
-  ui.mkDetail.querySelectorAll(".mk-settings-collapse.open, .mk-set-collapse.open").forEach((body) => {
+  ui.mkDetail.querySelectorAll(".mk-set-collapse.open").forEach((body) => {
     body.classList.remove("open");
     body.setAttribute("aria-hidden", "true");
     body.setAttribute("inert", "");
@@ -804,10 +781,21 @@ function mkCloseDetail() {
   ui.mkDetailView.classList.remove("open");
   ui.mkDetailView.setAttribute("aria-hidden", "true");
   document.body.classList.remove("mk-detail-open");
+  const shell = document.querySelector(".shell");
+  if (shell) shell.inert = false;
   window.setTimeout(() => {
     if (ui.mkDetailView.classList.contains("open")) return;
     mkRenderRows();
   }, 240);
+}
+
+// The sheet is aria-modal, so Escape has to close it while it is open.
+if (ui.mkDetailView) {
+  ui.mkDetailView.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !ui.mkDetailView.classList.contains("open")) return;
+    event.preventDefault();
+    mkCloseDetail();
+  });
 }
 
 function mkRenderRows() {
@@ -826,11 +814,22 @@ function mkRenderRows() {
     const installed = mkInstalled(ext);
     const row = document.createElement("div");
     row.className = "mk-row" + (ext.id === mkState.selected ? " on" : "");
-    row.setAttribute("role", "button");
-    row.tabIndex = 0;
 
+    // The row's own click target is the main column, NOT the whole row: the tail
+    // holds real buttons (switch / Install), and a button-role row containing
+    // them is invalid and swallows their labels. Focus and keyboard behaviour
+    // live on the main column, so the tail stays independently operable.
     const main = document.createElement("div");
     main.className = "mk-row-main";
+    main.setAttribute("role", "button");
+    main.tabIndex = 0;
+    main.setAttribute("aria-label", "Open " + ext.name + " details");
+    main.addEventListener("click", () => mkOpenDetail(ext.id));
+    main.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      mkOpenDetail(ext.id);
+    });
     const name = document.createElement("div");
     name.className = "mk-name";
     name.textContent = ext.name;
@@ -859,16 +858,6 @@ function mkRenderRows() {
     }
 
     row.append(main, tail);
-    row.addEventListener("click", (event) => {
-      if (event.target.closest("button")) return;
-      mkOpenDetail(ext.id);
-    });
-    row.addEventListener("keydown", (event) => {
-      if (event.target !== row) return;
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      mkOpenDetail(ext.id);
-    });
     ui.mkRows.append(row);
   }
 }

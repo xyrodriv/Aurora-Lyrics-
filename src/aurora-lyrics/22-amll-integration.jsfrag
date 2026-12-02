@@ -22,7 +22,6 @@
   let amllLastContent = null;         // last parsed lyrics (to re-sync on activate)
   let amllLastPositionMs = 0;
   let amllPrevTime = 0;
-  let amllWasPlaying = false;
   let amllCssInjected = false;
   /* The Renderer settings choose an engine separately for word-synced and
    * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
@@ -75,6 +74,31 @@
     return choice;
   }
 
+  // One writer for the look class: the settings path re-derives it after a
+  // renderer change, and the ownership path needs it before the splines.
+  function amllApplySimpleLookClass() {
+    try {
+      document.body.classList.toggle("ym-sl-simple-lyrics", amllSimpleLookActive());
+    } catch (e) {}
+  }
+
+  // The look the ownership flag owns, in one place: the body class, the spline
+  // set and the renderer-kit re-publish must move together whenever the owner
+  // changes (including the direct flag writes that bypass amllSetSpicyTrack's
+  // early-return).
+  function amllRefreshSpicyLook() {
+    amllApplySimpleLookClass();
+    // The spline set follows the renderer, not the setting: the Spicy renderer
+    // must get the real (bouncing) curves back, and the AMLL look gets the
+    // gentle ones.
+    try { applySimpleLyricsSplines(); } catch (e) {}
+    // Consumers (the PiP) hold the spline OBJECTS, and applySimpleLyricsSplines()
+    // REPLACES them. Re-publish when the owner changes, or the next Spicy track
+    // is built from the AMLL curves - which read as words floating up instead of
+    // bouncing.
+    try { publishRendererKit(true); } catch (e) {}
+  }
+
   function amllSetSpicyTrack(spicy) {
     const next = !!spicy;
     if (next === amllSpicyTrack) return;
@@ -92,18 +116,7 @@
     } else if (amllReady) {
       amllStartOwnLoop();
     }
-    try {
-      document.body.classList.toggle("ym-sl-simple-lyrics", amllSimpleLookActive());
-    } catch (e) {}
-    // The spline set follows the renderer, not the setting: the Spicy renderer
-    // must get the real (bouncing) curves back, and the AMLL look gets the
-    // gentle ones.
-    try { applySimpleLyricsSplines(); } catch (e) {}
-    // Consumers (the PiP) hold the spline OBJECTS, and applySimpleLyricsSplines()
-    // REPLACES them. Re-publish when the owner changes, or the next Spicy track
-    // is built from the AMLL curves - which read as words floating up instead of
-    // bouncing.
-    try { publishRendererKit(true); } catch (e) {}
+    amllRefreshSpicyLook();
     // Anything the look may have written inline belongs to the other renderer's
     // frame; drop it so a rebuilt line never starts from a stale value.
     try {
@@ -1296,8 +1309,12 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     amllEnginePromise = null;
     amllDriveErrors = 0;
     // With the engine gone the built-in renderer owns whatever is loaded, so the
-    // look has to follow it on the next activation's first sync.
-    amllSpicyTrack = false;
+    // look has to follow it. Only when ownership actually changed: on a plain
+    // Spicy track the flag is already true, and re-running the tail would rebuild
+    // the splines and re-publish the kit on every track recycle for nothing.
+    const wasSpicy = amllSpicyTrack;
+    amllSpicyTrack = true;
+    if (!wasSpicy) amllRefreshSpicyLook();
     if (!amllActive && !amllReady) return;
     amllGen++;                               // invalidate any in-flight activation
     amllActive = false;
@@ -1308,7 +1325,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     try { if (amllPlayer) amllPlayer.dispose(); } catch (e) {}
     amllPlayer = null;
     amllReady = false;
-    amllWasPlaying = false;
     amllPrevTime = 0;
     amllStopOwnLoop();
     if (amllTimeHosts && amllTimeHosts.length) {
@@ -1596,7 +1612,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // keep it in sync ourselves instead of trusting that observer.
   let amllSizeObserver = null;
   let amllSizeSeeded = false;
-  let amllMeasured = [0, 0];
   // The host is inset:0 inside .LyricsContainer, so the container's box IS the
   // host's box. Walking up also covers the moment of activation, when the panel
   // has not been laid out yet and the host itself still measures 0x0.
@@ -1604,7 +1619,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     let el = amllHost;
     while (el && el !== document.body) {
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) { amllMeasured = [r.width, r.height]; return r; }
+      if (r.width > 0 && r.height > 0) return r;
       el = el.parentElement;
     }
     return null;
@@ -2216,7 +2231,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         if (advanced) { try { amllPlayer.resume(); } catch (e) {} }
         else { try { amllPlayer.pause(); } catch (e) {} }
       }
-      amllWasPlaying = advanced;
       // Self-heal. The engine's own ResizeObserver can report 0x0 and never
       // recover, which zeroes defaultLineHeight and makes its in-render-range
       // check bail for every line - silently disabling every committed style
@@ -2239,7 +2253,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // A drive failure is per-frame, so do NOT tear the engine down on the
       // first one: a single hiccup (a half-built line, a mid-track line swap)
       // would otherwise drop Simple lyrics into the fallback for the rest of
-      // the session. Retry, and only give up after ~1s of solid failures.
+      // the session. Retry, and only give up after 60 consecutive failed frames.
       amllDriveErrors++;
       if (amllDriveErrors === 1) {
         alWarn("AMLL drive failed; retrying.", e);

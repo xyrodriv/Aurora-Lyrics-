@@ -67,9 +67,14 @@
   };
   let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
 
-  function whenYTMod(callback) {
+  // Cap the wait: a page that never exposes the host API used to leave a 200ms
+  // poll running for the whole session. teardown() stops it outright.
+  let disposed = false;
+  function whenYTMod(callback, tries) {
+    if (disposed) return;
     if (window.YTMod && window.YTMod.player) return callback();
-    setTimeout(() => whenYTMod(callback), 200);
+    if ((tries || 0) >= 300) return;
+    setTimeout(() => whenYTMod(callback, (tries || 0) + 1), 200);
   }
 
   let pageBgRoot = null;
@@ -148,13 +153,21 @@
     // missing value keeps the intended default (ON) while an explicit OFF sticks.
     currentSettings.customBg = !!currentSettings.customBg;
     currentSettings.customBgKawarp = currentSettings.customBgKawarp !== false;
-    currentSettings.customBgBlur = Math.min(60, Math.max(0,
-      Number(currentSettings.customBgBlur) || DEFAULT_SETTINGS.customBgBlur));
+    // 0 is "no blur" and the slider allows it (catalog min: 0), so this needs
+    // the same Number.isFinite guard as dithering above.
+    const customBlur = Number(currentSettings.customBgBlur);
+    currentSettings.customBgBlur = Number.isFinite(customBlur)
+      ? Math.min(60, Math.max(0, customBlur))
+      : DEFAULT_SETTINGS.customBgBlur;
     currentSettings.contrast = Math.min(1.6, Math.max(0.6,
       Number(currentSettings.contrast) || DEFAULT_SETTINGS.contrast));
     // !== false, so a settings message that arrives before the key exists keeps
     // the glow rather than reading "missing" as off.
     currentSettings.artworkAccent = currentSettings.artworkAccent !== false;
+    // The panel writes a replacement image straight into IndexedDB; the settings
+    // message that follows is the only notification this side gets. Re-check the
+    // record instead of trusting the cached "ready" state.
+    syncCustomBg(true).catch(() => {});
     KAWARP_OPTIONS.warpIntensity = currentSettings.warpIntensity;
     KAWARP_OPTIONS.blurPasses = currentSettings.blurPasses;
     KAWARP_OPTIONS.saturation = currentSettings.saturation;
@@ -1039,9 +1052,10 @@
        Kawarp  — feed the object URL exactly like cover art (same loadImage call)
        blurred — a plain <img> with a CSS filter, which is cheaper than a whole
                  Kawarp pass when the user only wants a soft wallpaper */
-  const CUSTOM_BG_EXT_ID = "ytmod-dynamic";
   let customBgUrl = "";
   let customBgState = "off"; // off | loading | ready
+  let customBgReadSeq = 0;
+  let customBgSig = ""; // name + size of the blob currently loaded
   let customImgEl = null;
 
   function readCustomBgRecord() {
@@ -1056,7 +1070,7 @@
           const db = req.result;
           try {
             const tx = db.transaction("images", "readonly");
-            const get = tx.objectStore("images").get(CUSTOM_BG_EXT_ID);
+            const get = tx.objectStore("images").get(EXT_ID);
             get.onsuccess = () => resolve(get.result || null);
             get.onerror = () => resolve(null);
           } catch (_) { resolve(null); }
@@ -1067,23 +1081,43 @@
     });
   }
 
-  async function syncCustomBg() {
+  async function syncCustomBg(force) {
     if (!currentSettings.customBg) {
+      customBgReadSeq++;
       if (customBgUrl) { URL.revokeObjectURL(customBgUrl); customBgUrl = ""; }
+      customBgSig = "";
       customBgState = "off";
       removeCustomImg();
       kawarpArtworkUrl = "";
       return;
     }
-    if (customBgState !== "off") return;
+    if (customBgState === "loading") return;
+    if (!force && customBgState === "ready") return;
+    const wasReady = customBgState === "ready";
     customBgState = "loading";
+    const seq = ++customBgReadSeq;
     const rec = await readCustomBgRecord();
-    if (!rec || !rec.blob) { customBgState = "off"; return; }
+    if (seq !== customBgReadSeq) return;
+    if (!rec || !rec.blob) {
+      customBgSig = "";
+      customBgState = "off";
+      removeCustomImg();
+      return;
+    }
+    // A forced call has to compare the record: re-creating the object URL for
+    // an unchanged blob would restart the image on every unrelated setting.
+    const sig = (rec.name || "") + ":" + (rec.bytes || rec.blob.size);
+    if (wasReady && sig === customBgSig) { customBgState = "ready"; return; }
+    if (customBgUrl) URL.revokeObjectURL(customBgUrl);
+    customBgSig = sig;
     customBgUrl = URL.createObjectURL(rec.blob);
     customBgState = "ready";
     // Force the next pass to reload with the new source.
     kawarpArtworkUrl = "";
     requestedKawarpArtworkUrl = "";
+    // Repaint the path that is on screen right now; the Kawarp loop picks the
+    // cleared artwork URL up on its next pass.
+    if (!currentSettings.customBgKawarp && customBgUrl && pageBgHost) showCustomImg();
   }
 
   function applyCustomImgFilter() {
@@ -1325,6 +1359,14 @@
   }
 
   function teardown() {
+    disposed = true;
+    window.removeEventListener("message", onMessage);
+    customBgReadSeq++;
+    if (customBgUrl) { URL.revokeObjectURL(customBgUrl); customBgUrl = ""; }
+    customBgSig = "";
+    customBgState = "off";
+    customImgEl = null;
+    kawarpLostBackoffMs = 400;
     kawarpSuspended = false;
     kawarpCoveredByEditor = false;
     if (kawarpLostTimer) { clearTimeout(kawarpLostTimer); kawarpLostTimer = 0; }
@@ -1368,7 +1410,8 @@
     if (style) style.remove();
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") {
@@ -1379,7 +1422,8 @@
     if (data.action === "suspend") { suspendKawarp(); return; }
     if (data.action === "resume") { resumeKawarp(); return; }
     if (data.action === "disable") teardown();
-  });
+  }
+  window.addEventListener("message", onMessage);
 
   whenYTMod(() => {
     buildUI();

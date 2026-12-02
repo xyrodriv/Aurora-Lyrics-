@@ -1,7 +1,7 @@
 /*
  * Snippet — "Centered home" (v0.1.1).
  *
- *. Two home-page layout tweaks, CSS-only:
+ * Two home-page layout tweaks, CSS-only:
  *
  *   1. SHELF HEADERS — the artist avatar now sits INLINE with the strapline
  *      ("ALPHAMP5"), and that pair is centered above the title. Before this the
@@ -23,11 +23,14 @@
  *             > #button-group       (More + prev/next)
  *   ytmusic-chip-cloud-renderer > #chips (flex scroller)
  *
- * No polling: the selectors survive YTM's SPA re-renders, so the stylesheet is
- * injected once and removed on disable.
+ * No stylesheet polling: the selectors survive YTM's SPA re-renders, so the
+ * sheet is injected once and removed on disable. (The logo itself is re-placed
+ * by a 1s poll, because YTM rebuilds the nav on SPA navigations.)
  */
 (function () {
   "use strict";
+  if (window.__ym_centered_home_loaded__) return;
+  window.__ym_centered_home_loaded__ = true;
 
   const EXT_ID = "snippet-centered-home";
   const TAG = "[snippet:centered-home]";
@@ -301,10 +304,12 @@ ytmusic-nav-bar ytmusic-search-box .search-container {
     restoreLogo();
     const s = document.getElementById(STYLE_ID);
     if (s) s.remove();
+    window.__ym_centered_home_loaded__ = false;
     console.log(TAG, "torn down");
   }
 
   window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.type !== "ytmod-ext" || data.id !== EXT_ID) return;
     if (data.action === "disable") teardown();

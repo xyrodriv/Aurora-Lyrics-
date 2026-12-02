@@ -545,11 +545,8 @@
 }
 
 /* ---- scrollbars -------------------------------------------------------- */
-#ym-market.ym-mk2 .ym-mk-rows::-webkit-scrollbar,
 #ym-market.ym-mk2 .ym-mk-detail::-webkit-scrollbar { width: 12px; }
-#ym-market.ym-mk2 .ym-mk-rows::-webkit-scrollbar-track,
 #ym-market.ym-mk2 .ym-mk-detail::-webkit-scrollbar-track { background: transparent; }
-#ym-market.ym-mk2 .ym-mk-rows::-webkit-scrollbar-thumb,
 #ym-market.ym-mk2 .ym-mk-detail::-webkit-scrollbar-thumb {
   background: rgba(255,255,255,.15);
   border: 4px solid transparent;
@@ -847,18 +844,6 @@
   overflow: visible;
 }
 
-/* The YouTube control carries its own name to the right of the glyph, so it
-   reads as a destination instead of a channel avatar. Discord stays a tile. */
-#ym-market.ym-mk2 .ym-mk-brand-yt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  width: auto;
-  height: 30px;
-  padding: 0 12px 0 9px;
-  gap: 8px;
-  flex: 0 0 auto;
-}
 #ym-market.ym-mk2 .ym-mk-brand-yt svg { flex: 0 0 auto; }
 #ym-market.ym-mk2 .ym-mk-brand-label {
   /* align-self, not a stretch: as a stretched flex/grid item the span was 30px
@@ -1222,3 +1207,514 @@
   color: var(--text-strong);
 }
 #ym-market.ym-mk2 .ym-mk-bulkbtn:active { scale: .96; }
+
+/* ==========================================================================
+   Winter (ytmod-winter)
+
+   The add-on's effects are split in two: this sheet owns the static Winter
+   detail (wash, preview, rail frost) and the snow/garland layers; winter.js only
+   creates those layers and animates the snow. There is deliberately NO green
+   strip in the top bar: the only green is the SVG garland itself, so switching
+   it off leaves the normal header, with no band and no leftover gradient.
+   ========================================================================== */
+
+/* The snowy wash behind the Winter title and actions. It dies at the actions'
+   rule, like the prototype. */
+#ym-market.ym-mk2 .ym-winter-head {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 18px;
+}
+#ym-market.ym-mk2 .ym-winter-head::before {
+  content: "";
+  position: absolute;
+  top: -26px;
+  right: -100px;
+  bottom: 0;
+  left: -30px;
+  z-index: -1;
+  background:
+    radial-gradient(1.3px 1.3px at 12% 32%, rgba(238, 247, 255, .56), transparent 65%),
+    radial-gradient(1.1px 1.1px at 22% 74%, rgba(238, 247, 255, .38), transparent 65%),
+    radial-gradient(1.7px 1.7px at 46% 22%, rgba(238, 247, 255, .36), transparent 65%),
+    radial-gradient(1.2px 1.2px at 58% 64%, rgba(238, 247, 255, .32), transparent 65%),
+    radial-gradient(1.6px 1.6px at 76% 38%, rgba(238, 247, 255, .3), transparent 65%),
+    radial-gradient(ellipse 80% 90% at 82% 0%, rgba(143, 199, 255, .16), transparent 65%),
+    linear-gradient(180deg, rgba(40, 79, 116, .36) 0%, rgba(29, 56, 82, .19) 58%, rgba(23, 23, 26, 0) 100%);
+  opacity: .95;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 55%, rgba(0, 0, 0, .7) 78%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 55%, rgba(0, 0, 0, .7) 78%, transparent 100%);
+}
+
+/* A small frost drift on the Winter row, strongest at the right and fading out.
+   The card's existing ::before keeps the hover highlight; this sits in the same
+   under-content layer. */
+#ym-market.ym-mk2 .ym-mk-card[data-id="ytmod-winter"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+  z-index: -1;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23eaf7ff' stroke-opacity='.55' stroke-width='1.1' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7'/%3E%3Cpath d='m9 4 3 3 3-3M9 20l3-3 3 3M3 10l4 2-4 2M21 10l-4 2 4 2'/%3E%3C/g%3E%3C/svg%3E") right 42px center / 20px 20px no-repeat,
+    radial-gradient(1.5px 1.5px at 48% 24%, rgba(238, 247, 255, .78), transparent 65%),
+    radial-gradient(1.1px 1.1px at 55% 70%, rgba(238, 247, 255, .55), transparent 65%),
+    radial-gradient(1.8px 1.8px at 64% 38%, rgba(238, 247, 255, .62), transparent 65%),
+    radial-gradient(1.2px 1.2px at 71% 24%, rgba(238, 247, 255, .54), transparent 65%),
+    radial-gradient(2px 2px at 76% 66%, rgba(238, 247, 255, .5), transparent 65%),
+    radial-gradient(1.3px 1.3px at 83% 32%, rgba(238, 247, 255, .42), transparent 65%),
+    radial-gradient(1.6px 1.6px at 88% 58%, rgba(238, 247, 255, .36), transparent 65%),
+    radial-gradient(1.1px 1.1px at 94% 26%, rgba(238, 247, 255, .3), transparent 65%),
+    radial-gradient(ellipse 62% 50% at 80% 118%, rgba(238, 247, 255, .22), transparent 72%),
+    linear-gradient(90deg, transparent 40%, rgba(207, 228, 248, .05) 58%, rgba(207, 228, 248, .13) 82%, transparent 100%);
+  opacity: .72;
+  pointer-events: none;
+  transition: opacity .2s ease;
+  -webkit-mask-image: linear-gradient(90deg, transparent 22%, #000 48%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 22%, #000 48%, #000 90%, transparent 100%);
+}
+#ym-market.ym-mk2 .ym-mk-card[data-id="ytmod-winter"]:hover::after,
+#ym-market.ym-mk2 .ym-mk-card[data-id="ytmod-winter"].sel::after { opacity: 1; }
+
+/* ---- Winter preview: the blue hour, clipped like the lyrics panel --------- */
+#ym-market.ym-mk2 .ym-winter-preview {
+  position: relative;
+  isolation: isolate;
+  height: 140px;
+  overflow: hidden;
+  border: 1px solid rgba(207, 228, 248, .16);
+  border-radius: 10px;
+  background: #0a1828;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    0 14px 36px -24px rgba(0, 0, 0, .95);
+}
+#ym-market.ym-mk2 .ym-winter-preview-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 78% 18%, rgba(207, 228, 248, .25), transparent 23%),
+    radial-gradient(ellipse at 50% 118%, rgba(92, 136, 184, .38), transparent 62%),
+    linear-gradient(155deg, #0a1a2c 0%, #0e2842 47%, #163b5b 100%);
+}
+#ym-market.ym-mk2 .ym-winter-preview-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(110deg, rgba(255, 255, 255, .035), transparent 34%),
+    linear-gradient(0deg, rgba(3, 9, 16, .34), transparent 44%);
+}
+#ym-market.ym-mk2 .ym-winter-preview-pines {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 76px;
+  opacity: .9;
+  pointer-events: none;
+}
+#ym-market.ym-mk2 .ym-winter-preview-snow {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: .9;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+#ym-market.ym-mk2 .ym-winter-preview-top {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  left: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#ym-market.ym-mk2 .ym-winter-preview-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(234, 244, 255, .8);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+#ym-market.ym-mk2 .ym-winter-preview-eyebrow svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+}
+#ym-market.ym-mk2 .ym-winter-preview-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid rgba(207, 228, 248, .16);
+  border-radius: 999px;
+  background: rgba(5, 14, 24, .32);
+  color: rgba(234, 244, 255, .68);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  backdrop-filter: blur(6px);
+}
+#ym-market.ym-mk2 .ym-winter-preview-live::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #d4e4f7;
+  box-shadow: 0 0 6px rgba(212, 228, 247, .8);
+}
+#ym-market.ym-mk2 .ym-winter-preview-lyric {
+  position: absolute;
+  top: 50%;
+  right: 150px;
+  left: 24px;
+  z-index: 3;
+  margin: 0;
+  color: #f4f9ff;
+  font-family: "Satoshi", Georgia, serif !important;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.06;
+  letter-spacing: .005em;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, .48);
+  transform: translateY(-52%);
+}
+#ym-market.ym-mk2 .ym-winter-preview-player {
+  position: absolute;
+  right: 16px;
+  bottom: 9px;
+  left: 16px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border: 1px solid rgba(207, 228, 248, .14);
+  border-radius: 8px;
+  background: rgba(4, 12, 22, .42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+  backdrop-filter: blur(10px);
+}
+#ym-market.ym-mk2 .ym-winter-preview-art {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(207, 228, 248, .2);
+  border-radius: 6px;
+  background: linear-gradient(145deg, #2d5f8a, #0b1e32);
+  color: #d4e4f7;
+}
+#ym-market.ym-mk2 .ym-winter-preview-art svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+}
+#ym-market.ym-mk2 .ym-winter-preview-track {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#ym-market.ym-mk2 .ym-winter-preview-track strong {
+  overflow: hidden;
+  color: #eaf4ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ym-market.ym-mk2 .ym-winter-preview-track span {
+  overflow: hidden;
+  color: rgba(207, 228, 248, .62);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ym-market.ym-mk2 .ym-winter-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: rgba(234, 244, 255, .7);
+}
+#ym-market.ym-mk2 .ym-winter-preview-controls svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+#ym-market.ym-mk2 .ym-winter-preview-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  height: 2px;
+  background: rgba(207, 228, 248, .12);
+}
+#ym-market.ym-mk2 .ym-winter-preview-bar span {
+  display: block;
+  width: 36%;
+  height: 100%;
+  background: rgba(207, 228, 248, .7);
+}
+
+/* ---- page snow ---------------------------------------------------------- */
+/* This layer is not inside the add-ons panel. It is a fixed page background
+   under the YouTube Music shell, so closing the panel does not remove it. The
+   transparent html/body + app root let the snow show through the page while
+   leaving cards, text and controls above it. */
+:root {
+  --ym-winter-page-bg: #08080a;
+}
+html.ym-winter-page-bg-active,
+body.ym-winter-page-bg-active {
+  background: transparent !important;
+}
+/* The page host is fixed, but a short body can leave the browser's white canvas
+   showing below it on pages with little content. Keep the transparent body at
+   least one viewport tall so the dark snow layer covers the whole window. */
+html.ym-winter-page-bg-active body {
+  min-height: 100vh !important;
+}
+html.ym-winter-page-bg-active ytmusic-app,
+html.ym-winter-page-bg-active ytmusic-app-layout,
+html.ym-winter-page-bg-active #layout,
+html.ym-winter-page-bg-active ytmusic-browse-response,
+html.ym-winter-page-bg-active ytmusic-search-page,
+html.ym-winter-page-bg-active ytmusic-player-page,
+html.ym-winter-page-bg-active ytmusic-watch-page,
+html.ym-winter-page-bg-active #main-panel,
+html.ym-winter-page-bg-active #content,
+html.ym-winter-page-bg-active #content-page,
+html.ym-winter-page-bg-active #browse-page,
+html.ym-winter-page-bg-active #home-page,
+html.ym-winter-page-bg-active #contents {
+  background: transparent !important;
+}
+.ym-winter-page-bg-host {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--ym-winter-page-bg);
+}
+/* Kawarp's host is another fixed z-index:-1 layer. The Winter host is mounted
+   directly after it inside ytmusic-app, so with the same stacking level the
+   snow paints above Kawarp while both stay behind the page UI. The dark base
+   above is only the fallback for when Kawarp is disabled or absent. */
+ytmusic-app:has(> .ym-dynamic-page-bg-host) > .ym-winter-page-bg-host {
+  background: transparent !important;
+}
+.ym-winter-page-snow {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: .84;
+  pointer-events: none;
+}
+/* Fullscreen lyrics lives in its own fixed overlay above ytmusic-app, so the
+   page host moves into that overlay while it is open. The overlay already has
+   its own opaque cover, so drop the host's fallback fill (it would hide
+   Kawarp) and paint the same snow layer above the overlay's cover, tint and
+   readability shade but below the media picture and the lyrics. The media and
+   lyric surfaces are raised one level here because both usually sit at the
+   same z-index as the shade; that ordering keeps snow off the album art while
+   still letting it fall behind the words. The host stays pointer-transparent. */
+.ym-sl-fs-overlay > .ym-winter-page-bg-host {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 2 !important;
+  background: transparent !important;
+}
+html.ym-winter-page-bg-active .ym-sl-fs-overlay:has(> .ym-winter-page-bg-host):not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
+  z-index: 3 !important;
+}
+html.ym-winter-page-bg-active .ym-sl-fs-overlay:has(> .ym-winter-page-bg-host) .ym-sl-fs-lyrics {
+  z-index: 4 !important;
+}
+/* Background mode is a full-bleed video/cover with no page behind it. Snow
+   stays above that backdrop on purpose: putting it behind the full-bleed media
+   would make the flakes invisible, which is the bug this support fixes. */
+/* The lyrics pane stays transparent to the page background, with only a
+   feathered blur between the snow and the words. Snow keeps falling (softly
+   blurred) rather than being switched off; there is no black tint, and the
+   frost fades out on every edge instead of ending in a hard rectangle. The
+   top edge starts below YouTube Music's 48px tab strip so the blur belongs to
+   the lyric content, not the tabs, and its top feather actually lands inside
+   that content. */
+html.ym-winter-page-bg-active ytmusic-player-page #side-panel:has(> ytmusic-tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]) {
+  position: relative;
+  isolation: isolate;
+}
+html.ym-winter-page-bg-active ytmusic-player-page #side-panel:has(> ytmusic-tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"])::before {
+  content: "";
+  position: absolute;
+  top: 48px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: transparent;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
+  mask-composite: intersect;
+}
+
+/* ---- evergreen garland --------------------------------------------------- */
+/* No background on this strip, by design. When the add-on is turned off
+   winter.js removes the whole host and the header padding class, so nothing is
+   left to tint the top bar. The band's hairline belongs to the branches, not a
+   fill. */
+#ym-market.ym-mk2 .ym-winter-garland {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  height: 24px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  pointer-events: none;
+}
+#ym-market.ym-mk2 .ym-winter-garland svg {
+  position: absolute;
+  top: -14px;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 58px;
+}
+#ym-market.ym-mk2 .ym-winter-light {
+  --bulb: #ffd8a0;
+  --halo: rgba(255, 201, 132, .42);
+  filter: drop-shadow(0 0 2.4px var(--halo));
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity .2s ease;
+}
+#ym-market.ym-mk2 .ym-winter-light .glow,
+#ym-market.ym-mk2 .ym-winter-light .bulb { fill: var(--bulb); }
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="off"] .ym-winter-light { opacity: 0; }
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="multicolor"] .ym-winter-light:nth-of-type(4n+1) {
+  --bulb: #ff6b6b; --halo: rgba(255, 107, 107, .42);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="multicolor"] .ym-winter-light:nth-of-type(4n+2) {
+  --bulb: #7fe3a3; --halo: rgba(127, 227, 163, .42);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="multicolor"] .ym-winter-light:nth-of-type(4n+3) {
+  --bulb: #ffd27a; --halo: rgba(255, 210, 122, .42);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="multicolor"] .ym-winter-light:nth-of-type(4n+4) {
+  --bulb: #8fc7ff; --halo: rgba(143, 199, 255, .42);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="redgreen"] .ym-winter-light:nth-of-type(odd) {
+  --bulb: #ff6464; --halo: rgba(255, 100, 100, .46);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="redgreen"] .ym-winter-light:nth-of-type(even) {
+  --bulb: #71df97; --halo: rgba(113, 223, 151, .46);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="frost"] .ym-winter-light:nth-of-type(odd) {
+  --bulb: #eaf7ff; --halo: rgba(234, 247, 255, .52);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="frost"] .ym-winter-light:nth-of-type(even) {
+  --bulb: #9dcfff; --halo: rgba(157, 207, 255, .48);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="warm-twinkle"] .ym-winter-light,
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="multicolor"] .ym-winter-light,
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="frost"] .ym-winter-light {
+  animation: ym-winter-twinkle 3.6s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="redgreen"] .ym-winter-light {
+  animation: ym-winter-flash 2.4s steps(1, end) infinite;
+}
+#ym-market.ym-mk2 .ym-winter-garland[data-light-mode="redgreen"] .ym-winter-light:nth-of-type(even) {
+  animation-delay: -1.2s;
+}
+
+/* The garland gets its own 24px shelf. Without it the header sits where it
+   always sat; there is no empty strip left behind. */
+#ym-market.ym-mk2.ym-winter-on.ym-winter-garland-on .ym-mk-head {
+  padding-top: 22px;
+}
+
+@keyframes ym-winter-twinkle {
+  0%, 100% { opacity: .48; }
+  50% { opacity: 1; }
+}
+@keyframes ym-winter-flash {
+  0%, 46% { opacity: 1; }
+  54%, 100% { opacity: .28; }
+}
+
+/* Keep the wash inside the pane instead of creating a horizontal scroll range.
+   This matches the prototype's .mk-detail and is safe for every page. */
+#ym-market.ym-mk2 .ym-mk-detail { overflow-x: hidden; }
+
+@media (max-width: 1000px) {
+  #ym-market.ym-mk2 .ym-winter-head::before { right: -60px; }
+  #ym-market.ym-mk2 .ym-winter-preview { height: 132px; }
+  #ym-market.ym-mk2 .ym-winter-preview-lyric { font-size: 27px; }
+}
+
+@media (max-width: 760px) {
+  #ym-market.ym-mk2 .ym-winter-head::before { right: -34px; }
+  #ym-market.ym-mk2 .ym-winter-preview { height: 126px; }
+  #ym-market.ym-mk2 .ym-winter-preview-lyric {
+    right: 110px;
+    left: 18px;
+    font-size: 24px;
+  }
+  #ym-market.ym-mk2 .ym-winter-preview-controls { display: none; }
+  #ym-market.ym-mk2 .ym-winter-preview-player { right: 12px; bottom: 10px; left: 12px; padding: 6px 7px; }
+}
+
+@media (max-width: 560px) {
+  #ym-market.ym-mk2 .ym-winter-head::before { top: -22px; right: -18px; left: -18px; }
+  #ym-market.ym-mk2 .ym-winter-preview { height: 132px; }
+  #ym-market.ym-mk2 .ym-winter-preview-lyric {
+    right: 28px;
+    left: 16px;
+    font-size: 23px;
+  }
+  #ym-market.ym-mk2 .ym-winter-preview-live { padding: 3px 6px; font-size: 7.5px; }
+  #ym-market.ym-mk2 .ym-winter-preview-eyebrow { font-size: 8.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ym-market.ym-mk2 .ym-winter-light { animation: none !important; }
+}

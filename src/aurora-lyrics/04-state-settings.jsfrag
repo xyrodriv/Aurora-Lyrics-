@@ -99,7 +99,7 @@
   // hover button that sets it is not built for music videos.
   let fsCoverSide = "right";
   let fsCoverSwitch = null; // { ui, btn } inside fsMediaHost
-  let fsArtLikeButton = null; // heart on the artwork hover surface (cover art only)
+  let fsArtLikeButton = null; // thumbs-up on the artwork hover surface (cover art only)
   // ---- Hits fullscreen layout ---------------------------
   // Built once per entry in 08. fsHits is the header model (root plus the
   // nodes that change); the header's measured height is what positions the
@@ -112,8 +112,8 @@
   // thumbnail and the side cover by a fixed flying card. Null when idle.
   let fsHitsArtFly = null;
   let fsHitsArtFlyTimer = 0;
-  // The Spicy lyrics column gets a transform-only handoff (see 07), so its
-  // geometry snaps once and this animation carries the visual move.
+  // The Video Background switch still gets a transform-only handoff (see 07),
+  // so its geometry snaps once and this animation carries the visual move.
   let fsLyricsFlipAnim = null;
   let fsCoverFlipTimer = 0; // drops the flip transition helper class
   let fsCoverShadeTimer = 0; // drops the shade's longer dissolve helper class
@@ -121,8 +121,6 @@
   let fsControls = null;
   let fsLayoutSelect = null;
   let fsOptionsButton = null;
-  let fsOffsetRange = null;
-  let fsOffsetValue = null;
   let fsLyricsToggle = null;
   let fsLyricsHidden = false;
   let fsLyricsGapDimmed = false;
@@ -784,7 +782,7 @@
     try {
       rendererChanged = amllApplyTrackRenderer(lastRendererContent) === true;
     } catch (e) {}
-    document.body.classList.toggle("ym-sl-simple-lyrics", amllSimpleLookActive());
+    amllApplySimpleLookClass();
     // amllApplyTrackRenderer above already started, showed or hid the engine for
     // the renderer the settings now point at. Every path into the engine goes
     // through it, so there is no separate "mode" to flip here.

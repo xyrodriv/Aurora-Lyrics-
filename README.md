@@ -95,7 +95,7 @@ node scripts/package-extension.mjs           # refreshes build/aurora-lyrics-<ve
 
 Never edit `src/extensions/aurora-lyrics.js` by hand — the build overwrites it.
 Fragment order follows the build script rather than the numeric prefixes:
-`21-boot.jsfrag` closes the shared IIFE, so it is concatenated after 22 and 23.
+`21-boot.jsfrag` closes the shared IIFE, so it is concatenated last, after 22–27.
 
 Two things that bite: `public-api.js` is a web-accessible resource, so a tab
 refresh is enough for it, while `content.js` and `styles.css` need the full

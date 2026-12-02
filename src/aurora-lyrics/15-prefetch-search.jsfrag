@@ -328,11 +328,13 @@
     panel._submit = submit;
     panel._emptyTries = 0;
 
-    document.addEventListener("pointerdown", (event) => {
+    const onDocPointerDown = (event) => {
       if (panel.contains(event.target)) return;
       if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-search-cta")) return;
       closeSearchPanelAnimated(false);
-    }, true);
+    };
+    panel._docPointerDown = onDocPointerDown;
+    document.addEventListener("pointerdown", onDocPointerDown, true);
 
     panel.addEventListener("keydown", handleSearchEscape);
     closeBtn.addEventListener("click", () => toggleSearchPanel(false));

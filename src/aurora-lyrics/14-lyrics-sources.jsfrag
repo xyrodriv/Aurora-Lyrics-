@@ -11,7 +11,7 @@
   // effect (a sync can be pulled at any time, with no removal notice), so it is
   // a CEILING, not a target. We sit at exactly the cap: long enough that a
   // replay almost never re-fetches, and never past the point where a withdrawn
-  // sync stops propagating. (Was 3 days — upstream's window — until.)
+  // sync stops propagating. (Was 3 days — upstream's window — until this cap.)
   //
   // Storage is chrome.storage.local (bridged through window.YTMod) rather than
   // localStorage: the localStorage lyrics cache is capped at 15 entries and is
@@ -76,7 +76,7 @@
   function isLrclibOutage(error) {
     if (!error) return false;
     const status = Number(error.status) || 0;
-    if (status >= 500 && status <= 599) return true;
+    if (status === 429 || (status >= 500 && status <= 599)) return true;
     return !status && error.lrclibUnreachable === true;
   }
 
@@ -914,29 +914,33 @@
     return hadEntry ? 1 : 0;
   }
 
-  function communityPerson(raw) {
+  function communityPerson(raw, maker = false) {
     if (!raw || typeof raw !== "object") return null;
     const person = {
       id: raw.id != null ? String(raw.id) : "",
       username: typeof raw.username === "string" ? raw.username.trim() : "",
       avatar: typeof raw.avatar === "string" ? raw.avatar : "",
-      // Aurora profiles are public at /community?maker=<id>; the API fills this
-      // for makers. Uploader profile links are still deliberately empty.
       url: typeof raw.url === "string"
         && (raw.url.startsWith("http://") || raw.url.startsWith("https://"))
         ? raw.url
         : "",
     };
+    if (maker && /^\d{6,32}$/.test(person.id)) {
+      person.url = new URL(`/community?maker=${person.id}`, AURORA_PROFILE_ORIGIN).href;
+    }
     return person.username || person.id ? person : null;
   }
 
-  function normalizeCommunityAttribution(raw) {
+  function normalizeCommunityAttribution(raw, test = false) {
     const attr = raw && typeof raw === "object" ? raw : {};
+    const maker = communityPerson(attr.maker, !test);
+    const uploader = communityPerson(attr.uploader);
+    if (!test && maker?.url && uploader && maker.id && maker.id === uploader.id) uploader.url = maker.url;
     return {
       source: typeof attr.source === "string" && attr.source.trim() ? attr.source.trim() : "aurora_community",
       provider: typeof attr.provider === "string" && attr.provider.trim() ? attr.provider.trim() : "Aurora Community",
-      uploader: communityPerson(attr.uploader),
-      maker: communityPerson(attr.maker),
+      uploader,
+      maker,
       songwriters: [],
     };
   }
@@ -954,7 +958,7 @@
         alLog(`served TTML from Aurora Community cache (${videoId}).`);
         return {
           ttml: cached.ttml,
-          attribution: cached.attribution || null,
+          attribution: cached.attribution ? normalizeCommunityAttribution(cached.attribution, cached.test === true) : null,
           uploadId: cached.uploadId || "",
           test: cached.test === true,
           fromCache: true,
@@ -1004,7 +1008,7 @@
       alWarn("Aurora Community returned no usable TTML.");
       return null;
     }
-    const attribution = normalizeCommunityAttribution(data.attribution);
+    const attribution = normalizeCommunityAttribution(data.attribution, data.test === true);
     const ttlSeconds = Number(data.cacheTtlSeconds);
     const ttlMs = Number.isFinite(ttlSeconds) && ttlSeconds > 0
       ? ttlSeconds * 1000
@@ -1493,7 +1497,7 @@
     // wins when it has the track. Spicy is next; if it only has line-level
     // timing, the spicy runner holds it while Unison gets one word-level check.
     // Unison line-level or a miss falls back to Spicy. LRCLIB is last.
-    // lrc.red was retired on.
+    // lrc.red was retired, so it is no longer in the list.
     const order = ["community", "spicy", "unison", "lrclib"];
     for (const id of order) {
       const runner = runners[id];

@@ -28,14 +28,22 @@
 
   function attrsOf(source) {
     const out = {};
-    const re = /([\w:-]+)\s*=\s*"([^"]*)"/g;
+    const re = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
     let match;
-    while ((match = re.exec(source))) out[match[1].toLowerCase()] = match[2];
+    while ((match = re.exec(source))) out[match[1].toLowerCase()] = match[2] != null ? match[2] : (match[3] || "");
     return out;
   }
 
   function decodeEntities(text) {
     return String(text)
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+        const cp = parseInt(hex, 16);
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+      })
+      .replace(/&#(\d+);/g, (_, dec) => {
+        const cp = parseInt(dec, 10);
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+      })
       .replace(/&amp;/g, "&")
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">")
@@ -115,7 +123,7 @@
         const rawText = node.text || textOf(node.inner);
         return {
           text: stripParentheses
-            ? rawText.replace(/[()]/g, "").replace(/\s+/g, " ").trim()
+            ? rawText.replace(/[()\uff08\uff09]/g, "").replace(/\s+/g, " ").trim()
             : rawText,
           start,
           end,
@@ -532,10 +540,15 @@
     }
 
     if (!names.length) {
-      const metaRe = /<amll:meta\b[^>]*\bkey="(songwriters|lyricists?)"[^>]*\bvalue="([^"]*)"/gi;
+      // Parse the tag's attributes instead of assuming key-before-value: AMLL
+      // producers emit both orders.
+      const metaTagRe = /<amll:meta\b[^>]*>/gi;
       let match;
-      while ((match = metaRe.exec(xml))) {
-        match[2]
+      while ((match = metaTagRe.exec(xml))) {
+        const attrs = attrsOf(match[0]);
+        const key = String(attrs.key || "").toLowerCase();
+        if (key !== "songwriters" && key !== "lyricist" && key !== "lyricists") continue;
+        String(attrs.value || "")
           .split(/[,;、]/)
           .forEach((part) => pushName(part));
       }

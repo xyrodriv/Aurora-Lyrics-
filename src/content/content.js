@@ -1,5 +1,5 @@
 /*
- * Aurora Lyrics — content script (injected into music.youtube.com) v1.7.0
+ * Aurora Lyrics — content script (injected into music.youtube.com) v1.7.1
  *
  * Our own injector. The Aurora Lyrics API, the registry, and the marketplace UI
  * are unchanged in spirit from v0.3.0; only the entry point and storage
@@ -103,7 +103,10 @@
 
      So: never trust the callback to arrive. Check lastError, catch the synchronous
      throw, and time the read out. A wrong-but-rendered panel always beats a blank
-     one, and `storageReadFailed` lets the caller say WHY it is empty. */
+     one, and `storageReadFailed` lets the caller say WHY it is empty.
+
+     The two permanent-lyrics helpers below are the deliberate exception: they
+     reject so the UI can report a failed read, and safeStorageGet only resolves. */
   const STORAGE_TIMEOUT_MS = 1500;
   let storageReadFailed = false;
   function safeStorageGet(key, fallback) {
@@ -465,7 +468,7 @@
   // ---- Spicy Lyrics API cache -----------------------------------------------
   // The /v1/lyrics endpoint is rate-limited. Entries carry a 30-day `exp`
   // (SPICY_CACHE_TTL_MS in the page script — the ToS s7 ceiling; upstream's
-  // 3-day window was dropped on). This side only stores the object;
+  // 3-day window was dropped on purpose). This side only stores the object;
   // expiry is enforced by the page script, which sweeps on every read. Stored
   // as one object so
   // a single read/write covers the whole cache; entries carry their own
@@ -475,18 +478,15 @@
   // — and it was the only way to tell a genuinely empty cache apart from one
   // that failed to load, which is what a "resolver ran but the API never fired"
   // report looks like from the page world.
-  const getSpicyCache = () => new Promise((res) => {
-    chrome.storage.local.get(SPICY_CACHE_KEY, (r) => {
-      const saved = r[SPICY_CACHE_KEY];
-      if (saved && typeof saved === "object" && !Array.isArray(saved)) {
-        console.debug(`[YTMod] Spicy cache loaded: ${Object.keys(saved).length} entries.`);
-        res(saved);
-      } else {
-        console.debug("[YTMod] Spicy cache empty or unreadable; starting fresh.");
-        res({});
-      }
-    });
-  });
+  const getSpicyCache = async () => {
+    const saved = await safeStorageGet(SPICY_CACHE_KEY, null);
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+      console.debug(`[YTMod] Spicy cache loaded: ${Object.keys(saved).length} entries.`);
+      return saved;
+    }
+    console.debug("[YTMod] Spicy cache empty or unreadable; starting fresh.");
+    return {};
+  };
   const setSpicyCache = (cache) => new Promise((res) => {
     const count = cache && typeof cache === "object" ? Object.keys(cache).length : 0;
     chrome.storage.local.set({ [SPICY_CACHE_KEY]: cache }, () => {
@@ -516,12 +516,10 @@
   // video id and must not be swept by the Spicy cache version. The page script
   // owns the 30-day expiry; this side only stores the object.
   const COMMUNITY_CACHE_KEY = "ytmod_aurora_community_cache";
-  const getCommunityCache = () => new Promise((res) => {
-    chrome.storage.local.get(COMMUNITY_CACHE_KEY, (r) => {
-      const saved = r[COMMUNITY_CACHE_KEY];
-      res(saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {});
-    });
-  });
+  const getCommunityCache = async () => {
+    const saved = await safeStorageGet(COMMUNITY_CACHE_KEY, null);
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  };
   const setCommunityCache = (cache) => new Promise((res) => {
     chrome.storage.local.set({ [COMMUNITY_CACHE_KEY]: cache }, () => {
       if (chrome.runtime.lastError) {
@@ -1294,7 +1292,7 @@
   // ---- Report a problem ------------------------------------
   // A red "Report a problem" button in every add-on's settings opens a frosted,
   // dimmed modal: pick an issue (or Other -> a textarea), then Send -> "Thanks for
-  // reporting!". Send is a placeholder for now (no backend yet). Singleton overlay
+  // reporting!". Send posts the report through the background worker (see submitReport). Singleton overlay
   // on <body>, reused across add-ons.
   let reportOverlay = null;
   const reportedExts = new Set(); // ext ids reported this session (per-add-on gate)
@@ -2285,6 +2283,7 @@
       };
       const font = buildCustomFontSection(ext, values, commitFont);
       fontCtl = font;
+      detailFontCtl = font;
       // The font block is an advanced extra, so it stays collapsed behind a
       // "More" disclosure under all the settings. The grid-rows transition gives
       // it a real height animation (display:none cannot).
@@ -2338,6 +2337,7 @@
   };
 
   let detailExt = null; // the ext currently rendered by renderDetail, for re-render
+  let detailFontCtl = null; // the font section of the open detail, so closing it drops the preview face
 
 
 
@@ -2703,6 +2703,10 @@
   // {type:"ytmod-cmd"} messages; we perform the isolated-world work (chrome.storage,
   // registry, marketplace render) and post {type:"ytmod-resp"} back.
   window.addEventListener("message", (e) => {
+    // Only the page-world API (public-api.js) is allowed to drive this bridge.
+    // Without the source/origin check a cross-origin iframe could post the same
+    // ytmod-cmd messages and write settings or permanent lyrics.
+    if (e.source !== window || e.origin !== location.origin) return;
     const d = e.data;
     if (!d) return;
     if (d.type === "ytmod-settings-request" && typeof d.id === "string") {
@@ -2802,6 +2806,11 @@
       pros: ["Ties the whole app to the song you're playing", "Follows the video on music videos", "Adjustable brightness, saturation and warp"],
       cons: ["Uses GPU continuously while playing", "Most visible on pages with large empty areas"],
     },
+    "ytmod-winter": {
+      what: "Adds a page-wide winter background: snow behind YouTube Music and fullscreen, plus an always-on evergreen garland with selectable lights across the top of the add-ons panel.",
+      pros: ["Snow stays on the page and fullscreen even while the panel is closed", "Snow and wind are adjustable", "Warm, coloured, frost and off light modes"],
+      cons: ["Snow is a background layer; opaque YouTube Music surfaces still cover it", "The garland is not drawn outside the add-ons panel"],
+    },
     "ytmod-spicy-lyrics": {
       what: "Synced lyrics, word-by-word animation, TTML and LRC imports, offset control and fullscreen layouts.",
       pros: ["Best-in-class word and letter animation", "Local lyrics files and per-track offsets", "Three fullscreen layouts"],
@@ -2890,6 +2899,9 @@
   // Per-add-on glyph + tint for the rail tiles and the detail monogram.
   const MK_GLYPH = {
     "ytmod-dynamic":      { c: "#ff4d6a", d: "M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" },
+    // A six-point ice star. The dark panel hides the detail monogram, but the
+    // tile stays here for the browser-action popup and any future detail layout.
+    "ytmod-winter":       { c: "#b9d9f5", d: "M12 1.6l1.45 6.05L19 4.9l-3.1 5.55L22 12l-6.1 1.45L19 19l-5.55-3.1L12 22.4l-1.45-6.3L5 19l3.1-5.55L2 12l6.1-1.45L5 4.9l5.55 2.75z" },
     "ytmod-spicy-lyrics": { c: "#ff5c9e", d: "M12 3v10.55A4 4 0 1014 17V7h4V3h-6z" },
     "ytmod-smooth-motion": { c: "#7aa2ff", d: "M3 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0v3c-2-3-4-3-6 0s-4 3-6 0-4-3-6 0z" },
     "ytmod-sleep-timer":  { c: "#9b8cff", d: "M12 3a9 9 0 108.5 12A7 7 0 1112 3z" },
@@ -4978,6 +4990,7 @@
   let ytScaleTargets = null;
   const ytScaleSheets = new WeakSet();
   let ytScaleObserver = null;
+  let ytScalePassTimer = 0;
 
   function ytSheetIsOurs(sheet) {
     const node = sheet.ownerNode;
@@ -5063,7 +5076,11 @@
       pass();
       // A <link> shows up in the DOM before its rules do, and the load itself
       // fires no mutation; one delayed look picks the sheet up once it parses.
-      window.setTimeout(pass, 1500);
+      if (ytScalePassTimer) clearTimeout(ytScalePassTimer);
+      ytScalePassTimer = window.setTimeout(() => {
+        ytScalePassTimer = 0;
+        pass();
+      }, 1500);
     });
     ytScaleObserver.observe(document.head, { childList: true });
   }
@@ -5899,6 +5916,76 @@
     setTimeout(done, 560);
   }
 
+  // Winter's preview is part of the detail page rather than something the
+  // page-world add-on injects: it should be there before the theme is installed,
+  // so the card has something to preview. winter.js only attaches the snow
+  // canvas and the live state; the markup is Trusted-Types-safe DOM here.
+  function winterFlakeIcon() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.25");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", "M8 1.4v13.2M2.3 4.7l11.4 6.6M13.7 4.7 2.3 11.3M5.1 2.9 8 5.8l2.9-2.9M5.1 13.1 8 10.2l2.9 2.9M2.6 7.1l3.2 1.9-3.2 1.9M13.4 7.1l-3.2 1.9 3.2 1.9");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function winterPines() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 640 110");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    svg.classList.add("ym-winter-preview-pines");
+    const far = document.createElementNS(NS, "path");
+    far.setAttribute("d", "M0 110V92h18V78h9v14h12V66l13 12v14h11V60l11 22v10h15V54l9 18v20h13V72l10 12v8h17V62l14 18v12h12V56l11 20v16h14V74l9 10v8h17V58l12 20v14h12V68l10 14v10h19V50l13 26v16h13V72l10 12v8h15V60l12 18v14h13V70l9 10v12h20V56l12 20v16h12V74l10 8v10h19V62l12 16v14h13V70l9 12v10h22V60l13 18v14h12V72l9 10v10h21V54l12 22v16h13V70l9 12v10h20V60l12 18v14h12V74l10 8v10h20V64l12 16v12h14V70l9 12v10h24V58l12 20v14h12V74l9 8v10h18V62l11 16v14h13V72l9 10v10h25v18H0z");
+    far.setAttribute("fill", "#08131f");
+    far.setAttribute("opacity", ".82");
+    const near = document.createElementNS(NS, "path");
+    near.setAttribute("d", "M0 110V100h25V88h12v12h18V78l14 10v12h16V84l11 8v8h22V76l13 12v12h18V86l10 6v8h24V80l12 8v12h16V88l10 6v6h21V78l13 10v12h17V88l10 6v6h22V74l14 12v14h16V86l10 8v6h24V80l12 8v12h17V88l10 6v6h21V76l13 12v12h17V86l10 6v8h22V72l14 14v14h15V86l10 8v6h23V80l12 8v12h18V88l10 6v6h21V76l14 12v12h16V86l10 8v6h21v10H0z");
+    near.setAttribute("fill", "#040c15");
+    svg.append(far, near);
+    return svg;
+  }
+
+  function mkWinterPreview(live) {
+    const preview = h("section", {
+      class: "ym-winter-preview",
+      "data-winter-preview": "",
+      "aria-label": "Winter theme preview",
+    });
+    preview.appendChild(h("div", { class: "ym-winter-preview-sky", "aria-hidden": "true" }));
+    preview.appendChild(winterPines());
+    preview.appendChild(h("canvas", { class: "ym-winter-preview-snow", "aria-hidden": "true" }));
+    const top = h("div", { class: "ym-winter-preview-top" });
+    top.appendChild(h("span", { class: "ym-winter-preview-eyebrow" }, winterFlakeIcon(), h("span", { text: "Winter theme" })));
+    top.appendChild(h("span", {
+      class: "ym-winter-preview-live",
+      text: live ? "Live preview" : "Preview",
+      "data-winter-preview-live": "",
+    }));
+    preview.appendChild(top);
+    preview.appendChild(h("p", { class: "ym-winter-preview-lyric", text: "the street is still wet" }));
+    const player = h("div", { class: "ym-winter-preview-player", "aria-hidden": "true" });
+    player.appendChild(h("span", { class: "ym-winter-preview-art" }, winterFlakeIcon()));
+    player.appendChild(h("span", { class: "ym-winter-preview-track" },
+      h("strong", { text: "Snow on the window" }),
+      h("span", { text: "Aurora Lyrics · Winter" })
+    ));
+    const controls = h("span", { class: "ym-winter-preview-controls" });
+    controls.appendChild(svgIcon("M5 3h3v10H5zM11 3h3v10h-3z"));
+    controls.appendChild(svgIcon("M5 3.2v9.6L12.8 8 5 3.2zM13.2 3.2h1.8v9.6h-1.8z"));
+    player.appendChild(controls);
+    preview.appendChild(player);
+    preview.appendChild(h("div", { class: "ym-winter-preview-bar", "aria-hidden": "true" }, h("span")));
+    return preview;
+  }
+
   async function mkRenderDetail(reg, quiet) {
     if (!mkDetail) return;
     // Anything that is not a sheet page closes the sheet.
@@ -5961,6 +6048,7 @@
     const ext = findAvail(mkSel);
     const installed = !!reg[ext.id];
     const wrap = h("div", { class: "ym-mk-dwrap" + (quiet ? " ym-mk-quiet" : "") });
+    wrap.dataset.addonId = ext.id;
 
     const head = h("div", { class: "ym-mk-dhead" });
     const dmono = h("div", { class: "ym-mk-dmono" });
@@ -6002,13 +6090,24 @@
     status.appendChild(h("span", { class: "ym-mk-ver", text: "Version " + (ext.version || "?") }));
     titles.appendChild(status);
     head.appendChild(titles);
-    wrap.appendChild(head);
 
     // Order matches the panel design: name and meta, the actions row, then the
     // description, then the settings. The data-source list and the mono tile are
     // gone — the design has neither.
-    wrap.appendChild(mkActions(ext, installed));
+    // Winter groups its heading and actions so one snowy wash can sit behind
+    // both; every other add-on keeps the original direct children.
+    const actions = mkActions(ext, installed);
+    if (ext.id === "ytmod-winter") {
+      wrap.classList.add("ym-winter-detail");
+      wrap.appendChild(h("div", { class: "ym-winter-head" }, head, actions));
+    } else {
+      wrap.appendChild(head);
+      wrap.appendChild(actions);
+    }
     wrap.appendChild(h("p", { class: "ym-mk-lead", text: ext.description || "" }));
+    if (ext.id === "ytmod-winter") {
+      wrap.appendChild(mkWinterPreview(installed && !!(mkRegCache[ext.id] && mkRegCache[ext.id].enabled)));
+    }
     if (ext.id === "ytmod-spicy-lyrics") wrap.appendChild(mkProviderStrip());
     // Settings are built BEFORE the pane is attached. They used to be appended
     // after this await, on the theory that attaching early avoided a stall — but
@@ -6597,6 +6696,12 @@
   }
 
   function finishCloseDetail() {
+    // The detail DOM is about to disappear: drop a pending preview FontFace
+    // here, or it (and its multi-MB data URL) outlives the closed sheet.
+    if (detailFontCtl) {
+      detailFontCtl.reset();
+      detailFontCtl = null;
+    }
     cancelSheetAnims();
     // Hand the time back to the list loop so it resumes where the sheet left off.
     const sv = sheetPoster && sheetPoster.querySelector("video");
@@ -7112,8 +7217,14 @@
         const cardEl = overlay.querySelector(".ym-upd-card");
         if (cardEl) cardEl.classList.add("ym-upd-leaving");
         overlay.classList.add("ym-upd-leaving");
-        const remove = () => { if (overlay && overlay.isConnected) overlay.remove(); };
-        overlay.addEventListener("animationend", remove, { once: true });
+        const remove = (event) => {
+          // animationend bubbles: a child (the card's own leaving animation)
+          // must not remove the overlay mid-close.
+          if (event && event.target !== overlay) return;
+          overlay.removeEventListener("animationend", remove);
+          if (overlay && overlay.isConnected) overlay.remove();
+        };
+        overlay.addEventListener("animationend", remove);
         setTimeout(remove, 400); // fallback in case animationend never fires
       }
       updateModalOpen = false;
@@ -7731,6 +7842,8 @@
   let songLayoutSwapTimer = 0;
   let songLayoutReleaseFrame = 0;
   let songLayoutEnterTimer = 0;
+  let songLayoutCleanupTimer = 0;
+  let songLayoutReleaseTimer = 0;
 
   function songLayoutPanels() {
     const content = $("ytmusic-player-page > .content") || $("#player-page > .content");
@@ -7759,6 +7872,14 @@
     if (songLayoutEnterTimer) {
       clearTimeout(songLayoutEnterTimer);
       songLayoutEnterTimer = 0;
+    }
+    if (songLayoutCleanupTimer) {
+      clearTimeout(songLayoutCleanupTimer);
+      songLayoutCleanupTimer = 0;
+    }
+    if (songLayoutReleaseTimer) {
+      clearTimeout(songLayoutReleaseTimer);
+      songLayoutReleaseTimer = 0;
     }
     const panels = songLayoutPanels();
     if (!panels) return;
@@ -7805,7 +7926,11 @@
     }
     // The class holds the transition; it outlives the motion (and is the
     // deadline if the tab never produces frames).
-    window.setTimeout(cleanup, SONG_LAYOUT_SLIDE_MS + 280);
+    if (songLayoutCleanupTimer) clearTimeout(songLayoutCleanupTimer);
+    songLayoutCleanupTimer = window.setTimeout(() => {
+      songLayoutCleanupTimer = 0;
+      cleanup();
+    }, SONG_LAYOUT_SLIDE_MS + 280);
   }
 
   // Adds the start state, lets the browser paint it once, then removes it so
@@ -7830,7 +7955,11 @@
     // A hidden or throttled tab can go a long time without a frame, and these
     // classes hold a half-faded panel on screen — so the release also has a
     // deadline. Removing a class that is already gone is a no-op.
-    window.setTimeout(release, 700);
+    if (songLayoutReleaseTimer) clearTimeout(songLayoutReleaseTimer);
+    songLayoutReleaseTimer = window.setTimeout(() => {
+      songLayoutReleaseTimer = 0;
+      release();
+    }, 700);
   }
 
   /* A panel that was `display: none` has no previous rendered style, and a
@@ -8055,8 +8184,9 @@
      A theme cannot read an <img> src from CSS, so the cover URL is published as
      --ym-art on the root element and a theme turns it into a backdrop:
          background-image: var(--ym-art)
-     Written only when the URL actually changes, so this costs one string
-     comparison per observed mutation and nothing at all while the track holds.
+     The selector chain above runs on every observed mutation; the property is
+     written only when the URL actually changes, so a settled track writes
+     nothing at all.
      Aurora Bloom paints its own canvas backdrop and ignores it, so the property
      is inert until a theme asks for it. */
   let publishedArtUrl = "";
@@ -8163,9 +8293,7 @@
     // motion and the home layout the rest of the defaults assume. Runs once per
     // browser profile (ytmod_defaults_seeded flag); afterwards the user's own
     // install/uninstall choices are always respected.
-    const defaultsSeeded = await new Promise((res) =>
-      chrome.storage.local.get("ytmod_defaults_seeded", (r) => res(!!r["ytmod_defaults_seeded"]))
-    );
+    const defaultsSeeded = !!(await safeStorageGet("ytmod_defaults_seeded", false));
     if (!defaultsSeeded) {
       for (const id of [
         "ytmod-spicy-lyrics",
@@ -8185,9 +8313,7 @@
     // run it would never see the card. Its own one-shot key installs it once for
     // existing profiles; turning it off later is never overridden, because the
     // flag stays set.
-    const animatedArtSeeded = await new Promise((res) =>
-      chrome.storage.local.get("ytmod_animated_art_seeded", (r) => res(!!r["ytmod_animated_art_seeded"]))
-    );
+    const animatedArtSeeded = !!(await safeStorageGet("ytmod_animated_art_seeded", false));
     if (!animatedArtSeeded) {
       const animatedArt = findAvail("ytmod-animated-art");
       if (animatedArt && !reg["ytmod-animated-art"]) {

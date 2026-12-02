@@ -399,8 +399,8 @@
   // Last match wins, so when two windows overlap the line that started most
   // recently is the active one.
   //
-  // Guard: .workbuddy-ai/scratch/test-line-lookup-overlap.mjs drives THIS
-  // function, sliced out of this file, over the windows the shipped parser
+  // Guard: a scratch harness (not kept in the repo) drives THIS function,
+  // sliced out of this file, over the windows the shipped parser
   // produces — plus a synthetic overlap and a clamped-disjoint control.
   // A backwards jump in the playhead bigger than this is a seek or a repeat-one
   // restart, never playback drift. See the restart handling in animate().
@@ -985,6 +985,9 @@
       window.YTMod.player.refreshMedia();
     }
     refreshVideoOffsetControl();
+    // The queue can change mid-track (add/remove/reorder), so the fullscreen
+    // next-up strip is re-read on this clock as well as on track changes.
+    renderFsNextUp();
     syncPhoneTransportIcons();
     syncMvSyncNotice();
     adBreakSync();

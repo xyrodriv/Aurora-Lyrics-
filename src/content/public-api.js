@@ -654,17 +654,33 @@
 
   /* ---- bridge to content script (isolated world) for storage/UI controls ---- */
   const pending = {};
+  const BRIDGE_TIMEOUT_MS = 15000;
   let seq = 0;
+  // Same-window only. This is a page-world script, so any other script on the
+  // page can post here too; a cross-origin frame must not be able to settle our
+  // requests with a forged id. The origin check is belt to the source check.
   window.addEventListener("message", (e) => {
+    if (e.source !== window || (e.origin && e.origin !== location.origin)) return;
     const d = e.data;
     if (!d || d.type !== "ytmod-resp") return;
-    const cb = pending[d.id];
-    if (cb) { delete pending[d.id]; cb(d.ok ? null : d.result, d.ok ? d.result : null); }
+    const entry = pending[d.id];
+    if (!entry) return;
+    delete pending[d.id];
+    clearTimeout(entry.timer);
+    entry.done(d.ok ? null : d.result, d.ok ? d.result : null);
   });
   function cmd(method, args) {
     return new Promise((res, rej) => {
       const id = "c" + (++seq);
-      pending[id] = (err, result) => err ? rej(new Error(err)) : res(result);
+      const done = (err, result) => err ? rej(new Error(err)) : res(result);
+      // A lost reply (the content script reloaded mid-command) used to leave the
+      // promise and its pending entry alive forever, hanging every awaited call.
+      const timer = setTimeout(() => {
+        if (!pending[id]) return;
+        delete pending[id];
+        rej(new Error("Bridge timeout: " + method));
+      }, BRIDGE_TIMEOUT_MS);
+      pending[id] = { done, timer };
       window.postMessage({ type: "ytmod-cmd", id, method, args: args || [] }, "*");
     });
   }
@@ -1109,7 +1125,7 @@
   };
 
   window.YTMod = {
-    version: "1.7.0",
+    version: "1.7.1",
     ready: Promise.resolve(),
     player,
     diagnose: () => player.diagnose(),

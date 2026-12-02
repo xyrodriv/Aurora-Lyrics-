@@ -18,6 +18,12 @@
 (function () {
   "use strict";
 
+  // Defensive global guard: the content script's per-id injection guard can be
+  // bypassed when an add-on is toggled, and a second copy would double the poll,
+  // the popup and the storage writes. First run wins.
+  if (window.__ym_song_notes_loaded__) return;
+  window.__ym_song_notes_loaded__ = true;
+
   const EXT_ID = "ytmod-song-notes";
   const NOTE_PREFIX = "aurora:notes:";
   const INDEX_KEY = "aurora:notesindex";
@@ -724,7 +730,7 @@
     delBtn.addEventListener("click", deleteNote);
     saveBtn = el("button", "ym-sn-save", "Save");
     saveBtn.type = "button";
-    saveBtn.addEventListener("click", () => saveNow(false));
+    saveBtn.addEventListener("click", () => saveNow());
     foot.appendChild(statusEl);
     foot.appendChild(delBtn);
     foot.appendChild(saveBtn);
@@ -884,8 +890,9 @@
   }
 
   function hidePopup() {
-    if (isOpen() && area) {
-      currentVideoId = resolveVideoId();
+    if (isOpen() && area && currentVideoId) {
+      // Same race as saveNow(): the textarea holds the OPEN track's text, so
+      // saving must not re-resolve to a track the poll has not adopted yet.
       saveNotes(currentVideoId, area.value);
       updateDot();
     }
@@ -969,7 +976,7 @@
     updateCount();
     renderView();
     syncButtons();
-    saveNow(true);
+    saveNow();
   }
 
   function insertTimestamp() {
@@ -996,7 +1003,7 @@
     updateCount();
     renderView();
     syncButtons();
-    saveNow(false);
+    saveNow();
   }
 
   /* ---- autosave + status --------------------------------------------------*/
@@ -1004,13 +1011,20 @@
   function scheduleAutosave() {
     clearTimeout(saveTimer);
     setStatus("Saving...");
-    saveTimer = setTimeout(() => saveNow(true), AUTOSAVE_MS);
+    saveTimer = setTimeout(() => saveNow(), AUTOSAVE_MS);
   }
 
+  // Immediate write — there is no debounce queue here, so no flush flag.
   function saveNow() {
     clearTimeout(saveTimer);
-    currentVideoId = resolveVideoId();
-    const ok = saveNotes(currentVideoId, area ? area.value : "");
+    // Do NOT re-resolve the track here: that raced the 250ms poll, so a track
+    // change in the gap wrote the previous song's text under the NEW id and
+    // overwrote its note. currentVideoId is what the textarea's text belongs
+    // to, and applyNewTrack() flushes before it swaps the id.
+    const target = currentVideoId || resolveVideoId();
+    if (!target) { setStatus(""); return; }
+    currentVideoId = target;
+    const ok = saveNotes(target, area ? area.value : "");
     updateDot();
     syncButtons();
     if (!ok) {
@@ -1037,7 +1051,6 @@
   let pendingDelete = null;
 
   function deleteNote() {
-    currentVideoId = resolveVideoId();
     if (!currentVideoId) return;
     const text = loadNotes(currentVideoId);
     if (!text) return;
@@ -1257,12 +1270,17 @@
     injectStyles();
     ensurePopup();
     if (!buttonHandle) {
-      buttonHandle = window.YTMod.addPlayerBarButton({
-        id: "song-notes",
-        label: "Song notes",
-        iconParts: ICON_NOTE_PARTS,
-        onClick: togglePopup,
-      });
+      // A host without the player-bar API must not throw here — the retry below
+      // is the documented path for "bar not in the DOM yet".
+      const api = window.YTMod;
+      buttonHandle = api && typeof api.addPlayerBarButton === "function"
+        ? api.addPlayerBarButton({
+            id: "song-notes",
+            label: "Song notes",
+            iconParts: ICON_NOTE_PARTS,
+            onClick: togglePopup,
+          })
+        : null;
     }
     if (!buttonHandle) {
       // The player bar is not in the DOM yet - retry rather than give up.
@@ -1322,15 +1340,20 @@
   }
 
   window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
   });
 
-  function whenYTMod(callback) {
+  function whenYTMod(callback, tries) {
     if (window.YTMod && window.YTMod.player) return callback();
-    setTimeout(() => whenYTMod(callback), 200);
+    // Cap the poll: an add-on that never finds the player must not keep a timer
+    // alive for the page's lifetime (200 x 200ms is ~40s).
+    const attempt = tries || 0;
+    if (attempt >= 200) return;
+    setTimeout(() => whenYTMod(callback, attempt + 1), 200);
   }
 
   whenYTMod(buildUI);

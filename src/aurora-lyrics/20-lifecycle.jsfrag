@@ -7,6 +7,10 @@
   let messageListenerAttached = false;
 
   function handleHostMessage(event) {
+    // Only this page may drive the extension: without the check a cross-origin
+    // iframe (ads included) could post settings or a disable command and tear
+    // the whole UI down.
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data) return;
     // The fullscreen lyrics view runs its OWN Kawarp (it suspends the page
@@ -131,6 +135,12 @@
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     stopHousekeeping();
+    // The search popover registers a document-level outside-click listener; it
+    // must not survive this teardown (one per disable/re-enable otherwise).
+    if (searchPanelEl && searchPanelEl._docPointerDown) {
+      document.removeEventListener("pointerdown", searchPanelEl._docPointerDown, true);
+      searchPanelEl._docPointerDown = null;
+    }
     clearPhoneTransportIcons();
     stopScrollGlide();
     if (mountTabTimer) clearTimeout(mountTabTimer);

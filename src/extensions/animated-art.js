@@ -28,6 +28,12 @@
 (() => {
   "use strict";
 
+  // Defensive global guard: the content script's per-id injection guard can be
+  // bypassed when an add-on is toggled, and a second copy of this IIFE would
+  // double every interval, every lookup and every surface. First run wins.
+  if (window.__ym_animated_art_loaded__) return;
+  window.__ym_animated_art_loaded__ = true;
+
   const EXT_ID = "ytmod-animated-art";
   const STYLE_ID = "ym-aa-style";
   const API = "https://artwork.m8tec.top/api/v1/artwork/search";
@@ -570,6 +576,10 @@
   }
 
   function followPlayback() {
+    // The interval is never cleared (it has to survive a settings toggle), so
+    // this guard is what makes "disabled" stick: without it the 250ms tick kept
+    // calling present() and rebuilt the surface right after teardownAll().
+    if (!enabled) return;
     // Track boundary first, before anything is re-presented: drop the previous
     // cover the moment the song changes, so it cannot linger over the new art
     // while the lookup resolves.
@@ -651,17 +661,18 @@
         const hitsArt = overlay.querySelector(".ym-sl-fs-hits-artwrap");
         if (hitsArt) return hitsArt;
       }
-      if (overlay.classList.contains("ym-sl-fs-stage") ||
-          overlay.classList.contains("ym-sl-fs-has-video") ||
-          isFullscreen()) {
-        const pane = overlay.querySelector(".ym-sl-fs-media");
-        if (pane) return pane;
-      }
+      // The overlay's mere existence is the only test that matters here: every
+      // fullscreen layout keeps the media pane inside it, so the old
+      // stage/has-video clauses (and an isFullscreen() re-query of the same
+      // element) were all implied by `overlay`.
+      const pane = overlay.querySelector(".ym-sl-fs-media");
+      if (pane) return pane;
     }
     return document.querySelector("ytmusic-player-page #song-image");
   }
 
   function present(playlistUrl) {
+    if (!enabled) return;
     if (Date.now() < failAt) return;
     // The URL belongs to the track that resolved it. A music video's byline is
     // "artist • 704K views", which aaByline() rejects — without this guard the
@@ -741,6 +752,7 @@
 
   /* ---- host wiring ------------------------------------------------------- */
   window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
     if (data.type === "ytmod-settings" && data.id === EXT_ID) {

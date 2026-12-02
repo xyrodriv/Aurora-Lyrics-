@@ -10,6 +10,9 @@ export interface Atom<T> {
 export function atom<T>(initial: T): Atom<T> {
 	let value = initial;
 	const listeners = new Set<Listener<T>>();
+	// Deliberately naive: set() notifies even when the value is unchanged. The
+	// upstream renderer relies on that notification for a few "poke" writes, so
+	// this mirrors the real store rather than de-duplicating.
 	return {
 		get: () => value,
 		set(next) {
@@ -29,6 +32,9 @@ export function atom<T>(initial: T): Atom<T> {
 	};
 }
 
+// Signature-compatible with the upstream persistence API, but nothing is
+// written: the key is ignored and the renderer never restores state across
+// reloads. Intentional — the Aurora host owns persistence.
 export function persistAtom<T>(_key: string, initial: T): Atom<T> {
 	return atom(initial);
 }

@@ -34,9 +34,6 @@
       },
       createLetterSprings: createLetterSprings,
       createWordSprings: createWordSprings,
-      // The analytic spr spring itself, so a consumer with its own camera (the
-      // PiP) can run the SAME glide the panel uses instead of its own integrator.
-      Spring: Spring,
       blendSyllableAnimation: blendSyllableAnimation,
       blendVerticalAnimation: blendVerticalAnimation,
       storeNeedsAnimation: storeNeedsAnimation,
