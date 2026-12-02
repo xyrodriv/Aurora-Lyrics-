@@ -399,6 +399,7 @@
     document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
     fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
     stopFsStageAnimation();
+    stopFsVideoLayoutMotion();
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {

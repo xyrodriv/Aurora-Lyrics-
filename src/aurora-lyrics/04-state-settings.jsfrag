@@ -92,7 +92,6 @@
   // tell a real side composition apart from the very first paint on entry.
   let fsLayoutApplied = false;
   // Media host geometry transition used only while leaving Video Background.
-  let fsMediaLayoutAnimTimer = 0;
   // Cover-art side: which side the ARTWORK takes in the
   // cover-art side layout. "right" is the composition the overlay shipped
   // with (art left, words right); "left" mirrors it. Cover art only — the
@@ -114,7 +113,6 @@
   let fsHitsArtFlyTimer = 0;
   // The Video Background switch still gets a transform-only handoff (see 07),
   // so its geometry snaps once and this animation carries the visual move.
-  let fsLyricsFlipAnim = null;
   let fsCoverFlipTimer = 0; // drops the flip transition helper class
   let fsCoverShadeTimer = 0; // drops the shade's longer dissolve helper class
   let fsCoverShadeSideTimer = 0; // moves the shade to its new side once it is invisible

@@ -516,11 +516,6 @@
       window.clearTimeout(fsHitsArtFlyTimer);
       fsHitsArtFlyTimer = 0;
     }
-    if (fsLyricsFlipAnim) {
-      try { fsLyricsFlipAnim.cancel(); } catch (_) {}
-      fsLyricsFlipAnim = null;
-    }
-    if (fsLyricsHost) fsLyricsHost.style.translate = "";
     const fly = fsHitsArtFly;
     fsHitsArtFly = null;
     if (fly) {
@@ -531,8 +526,7 @@
     if (fsOverlay) {
       fsOverlay.classList.remove(
         "ym-sl-fs-hits-to-side",
-        "ym-sl-fs-side-to-hits",
-        "ym-sl-fs-lyrics-flip"
+        "ym-sl-fs-side-to-hits"
       );
     }
   }
@@ -657,51 +651,42 @@
     return rect;
   }
 
-  /* ---- canvas-switch chrome FLIP ------------------------------------------
-     Stage puts the play chip and the scrubber in a dock inside the picture;
-     Video Background lays them out across the bottom of the screen. Both are
-     absolutely positioned in one composition and flow children in the other,
-     so the browser teleports them the instant the mode class flips - measured
-     before this existed: chip left 38 -> 960 and scrubber left 38 -> 0 on the
-     same frame, then both drifted while their dock resized underneath them.
-     Nothing about that is interpolable, so measure both homes and animate the
-     difference with the independent `translate` property (it composes with
-     whatever transform each button already carries) plus an opacity dip that
-     covers the box-size change. */
-  function captureFsChromeFlip() {
-    if (!fsOverlay) return null;
-    const targets = [
-      fsOverlay.querySelector(".ym-sl-fs-play-chip"),
-      fsOverlay.querySelector(".ym-sl-fs-scrubber"),
-      fsOverlay.querySelector(".ym-sl-fs-title"),
-    ].filter(Boolean);
-    if (!targets.length) return null;
-    return targets.map((el) => ({ el, rect: el.getBoundingClientRect() }));
+  const FS_VIDEO_CONTROL_PARTS = ".ym-sl-fs-transport > button, .ym-sl-fs-time, .ym-sl-fs-player-seek, .ym-sl-fs-player-volume, .ym-sl-fs-volume-icon, .ym-sl-fs-title-inner";
+  let fsVideoLayoutTimer = 0;
+  let restoreFsVideoLayoutMedia = null;
+  let fsVideoControlAnimations = [];
+
+  function stopFsVideoLayoutMotion(keepTransition = false) {
+    if (fsVideoLayoutTimer) window.clearTimeout(fsVideoLayoutTimer);
+    fsVideoLayoutTimer = 0;
+    restoreFsVideoLayoutMedia?.();
+    restoreFsVideoLayoutMedia = null;
+    for (const animation of fsVideoControlAnimations) animation.cancel();
+    fsVideoControlAnimations = [];
+    if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-video-layout-motion");
   }
 
-  function animateFsChromeFlip(start) {
-    const animations = [];
-    for (const { el, rect } of start) {
-      if (!el.isConnected) continue;
-      const end = el.getBoundingClientRect();
-      // The title is hidden in Video Background (and a credit that is not on
-      // screen has no box): nothing to fly, and 0-size elements make a
-      // meaningless start frame.
-      if (!end.width || !end.height) continue;
-      const dx = rect.left - end.left;
-      const dy = rect.top - end.top;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+  function animateFsVideoControls(start) {
+    // Controls move between a flow dock and a fixed row. Move the visible
+    // parts from their old positions without fading or scaling the text.
+    const targets = start.map(({ el, rect }) => ({ el, rect, end: el.getBoundingClientRect() }));
+    for (const { el, rect, end } of targets) {
+      if (!rect.width || !rect.height || !end.width || !end.height) continue;
+      const isBar = el.matches(".ym-sl-fs-player-seek, .ym-sl-fs-player-volume");
+      const dx = rect.left + rect.width / 2 - end.left - end.width / 2;
+      const dy = rect.top + rect.height / 2 - end.top - end.height / 2;
+      const scaleX = isBar ? rect.width / end.width : 1;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scaleX - 1) < 0.001) continue;
       try {
-        animations.push(el.animate(
+        fsVideoControlAnimations.push(el.animate(
           [
-            { translate: dx + "px " + dy + "px", opacity: .25 },
-            { translate: "0px 0px", opacity: 1 },
+            { translate: dx + "px " + dy + "px", ...(isBar ? { scale: scaleX + " 1" } : {}) },
+            { translate: "0px 0px", ...(isBar ? { scale: "1 1" } : {}) },
           ],
-          { duration: 520, easing: "cubic-bezier(.22, .61, .36, 1)" }
+          { duration: FS_STAGE_ANIM_MS, easing: FS_STAGE_EASE }
         ));
       } catch (_) {}
     }
-    return animations;
   }
 
   function applyFullscreenLayout(mode, persist) {
@@ -709,13 +694,6 @@
     // A second switch can land while the card is still flying; finish/cancel
     // the previous handoff before choosing new geometry.
     cleanupFsHitsToSide();
-    // A fast switch back into Video Background must not leave the outgoing
-    // media transition class (or its timer) attached to the new layout.
-    if (fsMediaLayoutAnimTimer) {
-      window.clearTimeout(fsMediaLayoutAnimTimer);
-      fsMediaLayoutAnimTimer = 0;
-    }
-    fsOverlay.classList.remove("ym-sl-fs-media-layout-out");
     const video = hasFsVideo();
     // Saved "lyrics" (or any value this build no longer knows) falls through
     // to side-by-side: Apple Music for art, Video + Lyrics for a video.
@@ -749,8 +727,21 @@
     // Video Background (the immersive canvas) is the one switch that moves the
     // media from a side pane to full-bleed. Everything below is timed off it.
     const backgroundSwitch = wasBackground !== (mode === "background");
-    const reduceMotion = window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = !fsMotionOK();
+    const animateVideoLayout = video && backgroundSwitch && fsLayoutApplied &&
+      fsMediaHost && !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    const videoMediaStart = animateVideoLayout ? fsMediaHost.getBoundingClientRect() : null;
+    const videoControlsStart = animateVideoLayout
+      ? Array.from(fsOverlay.querySelectorAll(FS_VIDEO_CONTROL_PARTS), (el) => ({ el, rect: el.getBoundingClientRect() }))
+      : null;
+    // A rapid reversal starts from the visible video and control positions.
+    // Leave the CSS transition armed so the lyric pane can reverse in place.
+    stopFsVideoLayoutMotion(animateVideoLayout);
+    if (animateVideoLayout) {
+      stopFsStageAnimation();
+      fsOverlay.classList.add("ym-sl-fs-video-layout-motion");
+      void fsOverlay.offsetWidth;
+    }
     let hitsArtStart = null;
     let hitsArtSrc = "";
     let animateHitsToSide = false;
@@ -758,7 +749,6 @@
     let sideArtSrc = "";
     let hitsArtTarget = null;
     let animateSideToHits = false;
-    let lyricsFlipStart = null;
     if (wasHits && !video && mode === "side" && !reduceMotion &&
         fsHits && fsHits.art && fsHits.artWrap &&
         fsArtImg && fsArtImg.isConnected) {
@@ -791,17 +781,6 @@
       fsLyricsFinalDimmed = false;
       fsOverlay.classList.remove("ym-sl-fs-gap-dim", "ym-sl-fs-intro-dim", "ym-sl-fs-final-dim");
     }
-    // The Hits handoff moves the real lyrics box: left, width, top and the
-    // centring transform all transition, so the words belong to the layout
-    // instead of floating on a FLIP layer. Video Background still uses a
-    // compositor-only FLIP because its column box changes too and that switch
-    // was the one place the re-wrap was heavy enough to stutter.
-    if (!reduceMotion && backgroundSwitch &&
-        (fsLayoutApplied || wasBackground) &&
-        fsLyricsHost && !document.body.classList.contains("amll-active")) {
-      lyricsFlipStart = fsLyricsHost.getBoundingClientRect();
-      fsOverlay.classList.add("ym-sl-fs-lyrics-flip");
-    }
     if (animateHitsToSide || animateSideToHits) {
       fsOverlay.classList.add(
         animateHitsToSide ? "ym-sl-fs-hits-to-side" : "ym-sl-fs-side-to-hits"
@@ -811,22 +790,7 @@
       // No paint happens between this flush and the class flip below.
       void fsOverlay.offsetWidth;
     }
-    // Both directions of the Video Background switch slide. Leaving used to be
-    // the only one armed, so entering cut the media host straight to full-bleed
-    // in a single frame while exiting eased back. Arm the same geometry
-    // transition before the class flip either way.
-    const animateMediaLayout = backgroundSwitch && !reduceMotion &&
-      (fsLayoutApplied || wasBackground);
-    if (animateMediaLayout) {
-      fsOverlay.classList.add("ym-sl-fs-media-layout-out");
-      void fsOverlay.offsetWidth;
-    }
-    // The chip and the scrubber live in a dock on the left of the stage and
-    // are absolutely positioned across the bottom in Video Background: two
-    // different homes, and nothing about moving between them is interpolable.
-    // Measure them here (before the class flip) so they can FLIP.
-    const chromeFlipStart = animateMediaLayout ? captureFsChromeFlip() : null;
-    // The column's left/width are CSS-transitioned (no frost re-measure needed).
+    // Apply the new composition before measuring the video and controls.
     fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
     if (wasHits !== (fsLayoutMode === "hits")) setFsHitsPopoutOpen(false);
@@ -840,40 +804,6 @@
     }
     refreshFullscreenPlayerState();
     placeFsArtUi();
-    if (lyricsFlipStart && fsLyricsHost) {
-      // Hits positions the column from its measured header height. Make sure
-      // that height exists before measuring the final lyrics box, or the FLIP
-      // target would be the pre-header geometry.
-      if (fsLayoutMode === "hits") {
-        syncFsHitsCredits();
-        syncFsHitsGeometry();
-      }
-      const lyricsFlipEnd = fsLyricsHost.getBoundingClientRect();
-      const flipX = lyricsFlipStart.left - lyricsFlipEnd.left;
-      const flipY = lyricsFlipStart.top - lyricsFlipEnd.top;
-      if (Math.abs(flipX) > 0.5 || Math.abs(flipY) > 0.5) {
-        try {
-          fsLyricsFlipAnim = fsLyricsHost.animate(
-            [
-              { translate: flipX + "px " + flipY + "px" },
-              { translate: "0px 0px" },
-            ],
-            { duration: 550, easing: "cubic-bezier(.22, .61, .36, 1)" }
-          );
-          // The flip class turns the column's own transition off so the target
-          // geometry can snap before the transform animation starts. It has to
-          // come back OFF afterwards: left on, it would keep transition:none on
-          // the column for the rest of the session - including the canvas
-          // switch's own opacity fades. Idempotent if a later switch already
-          // cleaned it up.
-          fsLyricsFlipAnim.finished.then(() => {
-            if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-lyrics-flip");
-          }, () => {});
-        } catch (_) {
-          fsLyricsFlipAnim = null;
-        }
-      }
-    }
     // The flying card targets the side artwork's final box, measured after the
     // layout classes are in place. It keeps the real card hidden until landing.
     if (animateHitsToSide) startFsHitsToSide(hitsArtStart, hitsArtSrc);
@@ -888,9 +818,11 @@
     // fading side column (or the volume into the scrubber) would rearrange it
     // visibly mid-flight.
     if (!animateSideToHits) syncFsChromeStructure();
-    // Runs AFTER the chrome re-homing, so the measured end rect is the one the
-    // switch actually settles on.
-    if (chromeFlipStart) animateFsChromeFlip(chromeFlipStart);
+    if (animateVideoLayout) {
+      restoreFsVideoLayoutMedia = animateFsMediaGeometry(videoMediaStart, FS_STAGE_ANIM_MS);
+      animateFsVideoControls(videoControlsStart);
+      fsVideoLayoutTimer = window.setTimeout(stopFsVideoLayoutMotion, FS_STAGE_ANIM_MS + 80);
+    }
     if (fsLayoutSelect) {
       // Now a button rather than a <select>, so the mode rides on the dataset
       // instead of .value, and the tooltip is refreshed so the announced
@@ -936,14 +868,6 @@
       requestAnimationFrame(syncFsHitsGeometry);
     }
     fsLayoutApplied = true;
-    if (animateMediaLayout) {
-      // Outlives the .52s geometry transition (and the chrome FLIP it covers),
-      // so the class can never be pulled mid-animation.
-      fsMediaLayoutAnimTimer = window.setTimeout(() => {
-        fsMediaLayoutAnimTimer = 0;
-        if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-media-layout-out");
-      }, 620);
-    }
   }
 
   /* ---- cover-art side -----------------------------------
@@ -1062,6 +986,7 @@
 
   function stopFsStageAnimation() {
     restoreFsStageMedia?.();
+    restoreFsStageMedia = null;
     restoreFsStageControls?.();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
@@ -1081,6 +1006,7 @@
     const controlsStart = animate && fsPlayerControls
       ? fsPlayerControls.getBoundingClientRect()
       : null;
+    if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
     // are still computed. Adding this with the stage class in the same recalc
@@ -1104,12 +1030,13 @@
       if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-stage-anim");
     }, FS_STAGE_ANIM_MS + 100);
     void fsOverlay.offsetWidth;
-    animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
+    restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
     animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS);
   }
 
   function setFsVideoLayout(hasVideo) {
     if (hasVideo === hasFsVideo()) return;
+    stopFsVideoLayoutMotion();
     fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
     if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
   }
@@ -1181,9 +1108,10 @@
     } catch (_) {
       anim = null;
     }
+    let restored = false;
     const restore = () => {
-      if (restoreFsStageMedia !== restore) return;
-      restoreFsStageMedia = null;
+      if (restored) return;
+      restored = true;
       if (anim) { try { anim.cancel(); } catch (_) {} }
       for (const prop of FS_MEDIA_ANIM_PROPS) {
         const pair = saved[prop];
@@ -1191,9 +1119,9 @@
         else el.style.removeProperty(prop);
       }
     };
-    restoreFsStageMedia = restore;
     if (anim) anim.finished.then(restore, restore);
     else restore();
+    return restore;
   }
 
   /* The dock is ONE box. Tweening the chip, scrubber and title separately left

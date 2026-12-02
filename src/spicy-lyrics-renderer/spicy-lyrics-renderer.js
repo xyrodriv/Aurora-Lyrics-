@@ -4031,6 +4031,10 @@
     requestAnimationFrame(frame2);
   }
   if (scroller) {
+    new ResizeObserver(() => {
+      if (!lyricsLoaded || manualScrollActive || instantFollow || lastScrollTargetIndex < 0) return;
+      retargetSmoothScroll(lastScrollTargetIndex, !smoothActive);
+    }).observe(scroller);
     scroller.addEventListener("wheel", noteManualScroll, { passive: true });
     scroller.addEventListener("touchstart", noteManualScroll, { passive: true });
     scroller.addEventListener("pointerdown", noteManualScroll);

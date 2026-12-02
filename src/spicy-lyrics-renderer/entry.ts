@@ -822,6 +822,12 @@ function frame(now: number) {
 }
 
 if (scroller) {
+	// Keep the current line anchored while a fullscreen column re-wraps.
+	new ResizeObserver(() => {
+		if (!lyricsLoaded || manualScrollActive || instantFollow || lastScrollTargetIndex < 0) return;
+		retargetSmoothScroll(lastScrollTargetIndex, !smoothActive);
+	}).observe(scroller);
+
 	// The user owns the scroll while they browse. Without these listeners the
 	// next line retargets the spring back to the playhead mid-scroll, which reads
 	// as the panel fighting the wheel.
