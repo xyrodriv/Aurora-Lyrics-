@@ -4,6 +4,46 @@
      (verified in the next-up add-on: an array of playlistPanelVideoRenderer
      entries; the playing row carries `selected`). Logic copied from that add-on. */
   const FS_NEXTUP_COUNT = 4;
+  let fsNextUpMove = null;
+
+  function stopFsNextUpMove() {
+    const animation = fsNextUpMove;
+    fsNextUpMove = null;
+    animation?.cancel();
+    fsNextUp?.classList.remove("ym-sl-fs-nextup-moving");
+  }
+
+  function captureFsNextUpPosition() {
+    const visible = fsLayoutApplied && fsNextUp?.classList.contains("ym-sl-fs-nextup-in") &&
+      fsOverlay && !fsOverlay.matches(".ym-sl-fs-idle, .ym-sl-fs-no-anim");
+    const start = visible && fsMotionOK() ? fsNextUp.getBoundingClientRect() : null;
+    stopFsNextUpMove();
+    if (!start?.width || !start.height) return null;
+    fsNextUp.classList.add("ym-sl-fs-nextup-moving");
+    return start;
+  }
+
+  function moveFsNextUpFrom(start) {
+    if (!start || !fsNextUp) return;
+    // Positions are measured with the live queue so top and bottom anchors
+    // also work when the list is expanded or a move is reversed mid-flight.
+    const end = fsNextUp.getBoundingClientRect();
+    const dx = start.left - end.left;
+    const dy = start.top - end.top;
+    if (!end.width || !end.height || (Math.abs(dx) < .5 && Math.abs(dy) < .5)) {
+      stopFsNextUpMove();
+      return;
+    }
+    const move = fsNextUp.animate(
+      [{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }],
+      { duration: FS_STAGE_ANIM_MS, easing: FS_STAGE_EASE }
+    );
+    fsNextUpMove = move;
+    const clear = () => {
+      if (fsNextUpMove === move) stopFsNextUpMove();
+    };
+    move.finished.then(clear, clear);
+  }
 
   function fsQueueText(node) {
     if (!node) return "";
@@ -48,6 +88,7 @@
     if (!fsNextUp) return;
     const items = fsNextUpItems();
     if (!items.length) {
+      stopFsNextUpMove();
       fsNextUp.replaceChildren();
       fsNextUp.__ymKey = "";
       fsNextUp.classList.remove("ym-sl-fs-nextup-in");

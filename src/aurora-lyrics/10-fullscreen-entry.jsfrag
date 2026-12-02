@@ -400,6 +400,7 @@
     fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
     stopFsStageAnimation();
     stopFsVideoLayoutMotion();
+    stopFsNextUpMove();
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {

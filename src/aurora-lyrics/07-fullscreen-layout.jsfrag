@@ -728,6 +728,8 @@
     // media from a side pane to full-bleed. Everything below is timed off it.
     const backgroundSwitch = wasBackground !== (mode === "background");
     const reduceMotion = !fsMotionOK();
+    const nextUpStart = backgroundSwitch || wasHits !== (mode === "hits")
+      ? captureFsNextUpPosition() : null;
     const animateVideoLayout = video && backgroundSwitch && fsLayoutApplied &&
       fsMediaHost && !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
     const videoMediaStart = animateVideoLayout ? fsMediaHost.getBoundingClientRect() : null;
@@ -823,6 +825,7 @@
       animateFsVideoControls(videoControlsStart);
       fsVideoLayoutTimer = window.setTimeout(stopFsVideoLayoutMotion, FS_STAGE_ANIM_MS + 80);
     }
+    moveFsNextUpFrom(nextUpStart);
     if (fsLayoutSelect) {
       // Now a button rather than a <select>, so the mode rides on the dataset
       // instead of .value, and the tooltip is refreshed so the announced
@@ -1000,6 +1003,7 @@
       (hasFsVideo() || !fsOverlay?.classList.contains("ym-sl-fs-no-lyrics"));
     const next = available && fsStagePreferred;
     const changed = next !== fsStage;
+    const nextUpStart = changed ? captureFsNextUpPosition() : null;
     const animate = animateChange && changed && fsOverlay &&
       fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
@@ -1017,6 +1021,7 @@
     }
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
+    moveFsNextUpFrom(nextUpStart);
     const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
       fsStageBtn.disabled = !available;
@@ -1036,8 +1041,10 @@
 
   function setFsVideoLayout(hasVideo) {
     if (hasVideo === hasFsVideo()) return;
+    const nextUpStart = fsLayoutMode === "background" ? captureFsNextUpPosition() : null;
     stopFsVideoLayoutMotion();
     fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
+    moveFsNextUpFrom(nextUpStart);
     if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
   }
 
@@ -1319,7 +1326,8 @@
         applyFullscreenLayout("side", true);
       }
     });
-    const ui = h("div", { class: "ym-sl-fs-art-ui" }, btn, stageBtn, like);
+    const layoutButtons = h("div", { class: "ym-sl-fs-art-layout-buttons" }, btn, stageBtn);
+    const ui = h("div", { class: "ym-sl-fs-art-ui" }, layoutButtons, like);
     fsMediaHost.appendChild(ui);
     fsCoverSwitch = { ui, btn, stageBtn };
     syncFsCoverSwitch();
@@ -1347,6 +1355,7 @@
   function applyFsCoverSide(side, animate) {
     if (!fsOverlay) return;
     const next = side === "left" ? "left" : "right";
+    const nextUpStart = animate && next !== fsCoverSide ? captureFsNextUpPosition() : null;
     // The helper class is what gives the chrome column its left transition; it
     // is only present for the length of the move, so a mode change or the entry
     // paint can never animate a column it is restructuring.
@@ -1355,11 +1364,8 @@
     const snap = !!animate && !canAnimate;
     fsOverlay.classList.remove("ym-sl-fs-side-snap");
     if (canAnimate) {
-      // Remove-then-add, with a reflow in between: on a rapid second click the
-      // helper classes are still there, and a class that never left does not
-      // restart the shade's dissolve - the flip would land without it.
-      // Removing them first also republishes the panes' start values.
-      fsOverlay.classList.remove("ym-sl-fs-flipping", "ym-sl-fs-shade-swap");
+      // Replay the dissolve without resetting the panes' in-flight transitions.
+      fsOverlay.classList.remove("ym-sl-fs-shade-swap");
       // Commit the transition's start value before the flip classes move the
       // column, or the first frame jumps instead of gliding.
       void fsOverlay.offsetWidth;
@@ -1370,6 +1376,7 @@
     }
     fsCoverSide = next;
     fsOverlay.classList.toggle("ym-sl-fs-cover-left", next === "left");
+    moveFsNextUpFrom(nextUpStart);
     syncFsCoverSwitch();
     try { localStorage.setItem(FS_COVER_SIDE_KEY, next); } catch (_) {}
     // Clear any pending side change first: on a rapid second click the timer

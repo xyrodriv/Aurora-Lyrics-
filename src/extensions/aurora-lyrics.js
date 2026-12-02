@@ -2261,6 +2261,7 @@
     @property --ym-sl-fs-feather-side-c { syntax: "<number>"; inherits: true; initial-value: 1; }
     @property --ym-sl-fs-feather-side-d { syntax: "<number>"; inherits: true; initial-value: 1; }
     @property --ym-sl-fs-feather-side-e { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-feather-mirror { syntax: "<number>"; inherits: true; initial-value: 0; }
     @property --ym-sl-fs-feather-top-a { syntax: "<number>"; inherits: true; initial-value: 1; }
     @property --ym-sl-fs-feather-top-b { syntax: "<number>"; inherits: true; initial-value: 1; }
     @property --ym-sl-fs-feather-top-c { syntax: "<number>"; inherits: true; initial-value: 1; }
@@ -5235,6 +5236,12 @@
     .ym-sl-fs-nextup:hover .ym-sl-fs-nextup-meta {
       transform: translateX(0);
     }
+    .ym-sl-fs-nextup-moving {
+      pointer-events: none;
+    }
+    .ym-sl-fs-nextup-moving :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
+      transition: transform .6s cubic-bezier(.4, 0, .2, 1);
+    }
     .ym-sl-fs-nextup-row {
       display: flex;
       align-items: center;
@@ -7128,12 +7135,13 @@
        fullscreen browser chrome and YTM player bar cannot cover them. */
     .ym-sl-fs-controls {
       top: max(18px, env(safe-area-inset-top, 0px));
-      right: max(18px, env(safe-area-inset-right, 0px));
+      --ym-sl-fs-toolbar-inset: max(18px, env(safe-area-inset-right, 0px));
+      right: var(--ym-sl-fs-toolbar-inset);
     }
     @media (max-height: 700px) {
       .ym-sl-fs-controls {
         top: max(8px, env(safe-area-inset-top, 0px));
-        right: max(8px, env(safe-area-inset-right, 0px));
+        --ym-sl-fs-toolbar-inset: max(8px, env(safe-area-inset-right, 0px));
         transform: translateY(-8px) scale(.92);
         transform-origin: top right;
       }
@@ -7147,7 +7155,7 @@
         gap: 4px;
         padding: 5px 6px;
         top: max(4px, env(safe-area-inset-top, 0px));
-        right: max(4px, env(safe-area-inset-right, 0px));
+        --ym-sl-fs-toolbar-inset: max(4px, env(safe-area-inset-right, 0px));
         transform: translateY(-4px) scale(.82);
       }
       .ym-sl-fs-overlay:hover .ym-sl-fs-controls,
@@ -9996,6 +10004,7 @@
        turns the art into a corner card the side swap does not apply to, so the
        button is not rendered there at all. */
     .ym-sl-fs-art-ui { display: none; }
+    .ym-sl-fs-art-layout-buttons { display: contents; }
     @media (min-aspect-ratio: 1 / 1) {
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui {
         display: flex;
@@ -10244,7 +10253,8 @@
     .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       transition:
         opacity .25s ease,
-        left .6s cubic-bezier(.4, 0, .2, 1);
+        left .6s cubic-bezier(.4, 0, .2, 1),
+        --ym-sl-fs-feather-mirror .6s cubic-bezier(.4, 0, .2, 1);
     }
     /* Reduced motion still mirrors the layout, but every part of it has to
        arrive on the same frame. The helper class is held for two frames while
@@ -10270,7 +10280,7 @@
        back on their new side. The target is .LyricsContainer, not the panel:
        the Search sheet is a child of the panel and must stay readable if someone
        swaps layouts while it is open. */
-    .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics .LyricsContainer {
+    .ym-sl-fs-overlay.ym-sl-fs-flipping:where(.ym-sl-fs-shade-swap):not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics .LyricsContainer {
       animation: ym-sl-fs-side-words .6s cubic-bezier(.4, 0, .2, 1) both;
     }
     @keyframes ym-sl-fs-side-words {
@@ -12763,40 +12773,30 @@
       --ym-sl-fs-feather-side-c: 1;
       --ym-sl-fs-feather-side-d: 1;
       --ym-sl-fs-feather-side-e: 1;
+      --ym-sl-fs-feather-mirror: 0;
+      --ym-sl-fs-feather-original: calc(1 - var(--ym-sl-fs-feather-mirror));
+      --ym-sl-fs-feather-solid: var(--ym-sl-fs-feather-side-a);
       --ym-sl-fs-feather-top-a: 1;
       --ym-sl-fs-feather-top-b: 1;
       --ym-sl-fs-feather-top-c: 1;
       --ym-sl-fs-veil-opacity: 0;
-      -webkit-mask-image: linear-gradient(to right,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
-      mask-image: linear-gradient(to right,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
+      /* Keep the gradient direction fixed and transfer the feather between
+         edges, using the same alpha stops as the Stage toggle. */
+      --ym-sl-fs-feather-mask: linear-gradient(to right,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-original) + var(--ym-sl-fs-feather-side-e) * var(--ym-sl-fs-feather-mirror))) 0%,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-original) + var(--ym-sl-fs-feather-side-d) * var(--ym-sl-fs-feather-mirror))) 8%,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-original) + var(--ym-sl-fs-feather-side-c) * var(--ym-sl-fs-feather-mirror))) 18%,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-original) + var(--ym-sl-fs-feather-side-b) * var(--ym-sl-fs-feather-mirror))) 30%,
+        rgba(0,0,0,var(--ym-sl-fs-feather-solid)) 42% 58%,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-mirror) + var(--ym-sl-fs-feather-side-b) * var(--ym-sl-fs-feather-original))) 70%,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-mirror) + var(--ym-sl-fs-feather-side-c) * var(--ym-sl-fs-feather-original))) 82%,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-mirror) + var(--ym-sl-fs-feather-side-d) * var(--ym-sl-fs-feather-original))) 92%,
+        rgba(0,0,0,calc(var(--ym-sl-fs-feather-solid) * var(--ym-sl-fs-feather-mirror) + var(--ym-sl-fs-feather-side-e) * var(--ym-sl-fs-feather-original))) 100%);
+      -webkit-mask-image: var(--ym-sl-fs-feather-mask);
+      mask-image: var(--ym-sl-fs-feather-mask);
     }
     .ym-sl-fs-overlay.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media {
-      -webkit-mask-image: linear-gradient(to left,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
-      mask-image: linear-gradient(to left,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 0%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-a)) 58%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-b)) 70%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-c)) 82%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-d)) 92%,
-        rgba(0,0,0,var(--ym-sl-fs-feather-side-e)) 100%);
+      --ym-sl-fs-feather-mirror: 1;
     }
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art,
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-aa-host,
@@ -12819,11 +12819,11 @@
       inset: 0;
       z-index: 3;
       pointer-events: none;
-      background: linear-gradient(to right, rgba(0,0,0,.20) 0%, rgba(0,0,0,.34) 48%, rgba(0,0,0,.12) 100%);
+      background: linear-gradient(to right,
+        rgba(0,0,0,calc(.20 - .08 * var(--ym-sl-fs-feather-mirror))) 0%,
+        rgba(0,0,0,.34) calc(48% + 4% * var(--ym-sl-fs-feather-mirror)),
+        rgba(0,0,0,calc(.12 + .08 * var(--ym-sl-fs-feather-mirror))) 100%);
       opacity: var(--ym-sl-fs-veil-opacity);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
-      background: linear-gradient(to left, rgba(0,0,0,.20) 0%, rgba(0,0,0,.34) 48%, rgba(0,0,0,.12) 100%);
     }
     /* ---- stage layout (07-fullscreen-layout) -----------------------------
        Cover art stops being a card: it fills the overlay's full height on its
@@ -12991,6 +12991,22 @@
       left: max(18px, env(safe-area-inset-left, 0px));
       right: auto;
     }
+    /* Anchor the toolbar by its outer edge so both corners interpolate even
+       when the toolbar's width changes with its visible buttons. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+      left: calc(100% - var(--ym-sl-fs-toolbar-inset));
+      right: auto;
+      width: max-content;
+      translate: -100% 0;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+      left: max(18px, env(safe-area-inset-left, 0px));
+      translate: 0 0;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+      transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1),
+        opacity .18s ease, background-color .3s ease, transform .35s cubic-bezier(.22,.61,.36,1);
+    }
     /* Mirror image: the cluster follows the picture to its outer edge (screen
        right) instead of hugging the pane's left edge, which put it mid-screen
        under the lyrics column. */
@@ -12998,6 +13014,22 @@
       justify-content: flex-end;
       padding-left: 0;
       padding-right: 10px;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      width: max-content;
+      display: flex;
+      gap: inherit;
+      translate: 0 0;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
+      left: calc(100% - 10px);
+      translate: -100% 0;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
+      transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1);
     }
     .ym-sl-fs-stage-frame {
       fill: none;
@@ -13031,17 +13063,13 @@
        on the NowBar: title, scrubber, chip, volume reading bottom-up inside the
        picture instead of spread across the full frame. */
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
+      --ym-sl-fs-cover-dock-inset: clamp(16px, 3vw, 44px);
+      --ym-sl-fs-cover-dock-width: min(820px, calc(44vw - 64px));
       top: auto;
       bottom: clamp(16px, 3vh, 40px);
-      left: clamp(16px, 3vw, 44px);
+      left: var(--ym-sl-fs-cover-dock-inset);
       right: auto;
-      /* Stretched past the old 620px cap so the progress bar, title and volume
-         span the artwork column instead of stopping mid-picture. The max-width
-         is the guard the request asked for: the lyric column starts at 44% here,
-         so the dock stops 64px before it (dock inset + breathing room) and can
-         never sit under the words at any viewport width. */
-      width: min(46vw, 820px);
-      max-width: calc(44vw - 64px);
+      width: var(--ym-sl-fs-cover-dock-width);
       height: auto;
     }
     /* ---- stage + music video ------------------------------------------------
@@ -13120,6 +13148,7 @@
       transition:
         opacity .25s ease,
         left .45s cubic-bezier(.22, .61, .36, 1),
+        --ym-sl-fs-feather-mirror .6s cubic-bezier(.4, 0, .2, 1),
         border-radius .6s cubic-bezier(.4, 0, .2, 1),
         --ym-sl-fs-feather-side-a .6s cubic-bezier(.4, 0, .2, 1),
         --ym-sl-fs-feather-side-b .6s cubic-bezier(.4, 0, .2, 1),
@@ -13192,8 +13221,7 @@
       }
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
-      left: auto;
-      right: clamp(16px, 3vw, 44px);
+      left: calc(100% - var(--ym-sl-fs-cover-dock-inset) - var(--ym-sl-fs-cover-dock-width));
     }
 
     /* Fade the Studio picture into the existing backdrop on both sides.
@@ -15162,6 +15190,8 @@
     // media from a side pane to full-bleed. Everything below is timed off it.
     const backgroundSwitch = wasBackground !== (mode === "background");
     const reduceMotion = !fsMotionOK();
+    const nextUpStart = backgroundSwitch || wasHits !== (mode === "hits")
+      ? captureFsNextUpPosition() : null;
     const animateVideoLayout = video && backgroundSwitch && fsLayoutApplied &&
       fsMediaHost && !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
     const videoMediaStart = animateVideoLayout ? fsMediaHost.getBoundingClientRect() : null;
@@ -15257,6 +15287,7 @@
       animateFsVideoControls(videoControlsStart);
       fsVideoLayoutTimer = window.setTimeout(stopFsVideoLayoutMotion, FS_STAGE_ANIM_MS + 80);
     }
+    moveFsNextUpFrom(nextUpStart);
     if (fsLayoutSelect) {
       // Now a button rather than a <select>, so the mode rides on the dataset
       // instead of .value, and the tooltip is refreshed so the announced
@@ -15434,6 +15465,7 @@
       (hasFsVideo() || !fsOverlay?.classList.contains("ym-sl-fs-no-lyrics"));
     const next = available && fsStagePreferred;
     const changed = next !== fsStage;
+    const nextUpStart = changed ? captureFsNextUpPosition() : null;
     const animate = animateChange && changed && fsOverlay &&
       fsLayoutApplied && fsMediaHost && fsMotionOK();
     const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
@@ -15451,6 +15483,7 @@
     }
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
+    moveFsNextUpFrom(nextUpStart);
     const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
       fsStageBtn.disabled = !available;
@@ -15470,8 +15503,10 @@
 
   function setFsVideoLayout(hasVideo) {
     if (hasVideo === hasFsVideo()) return;
+    const nextUpStart = fsLayoutMode === "background" ? captureFsNextUpPosition() : null;
     stopFsVideoLayoutMotion();
     fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
+    moveFsNextUpFrom(nextUpStart);
     if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
   }
 
@@ -15753,7 +15788,8 @@
         applyFullscreenLayout("side", true);
       }
     });
-    const ui = h("div", { class: "ym-sl-fs-art-ui" }, btn, stageBtn, like);
+    const layoutButtons = h("div", { class: "ym-sl-fs-art-layout-buttons" }, btn, stageBtn);
+    const ui = h("div", { class: "ym-sl-fs-art-ui" }, layoutButtons, like);
     fsMediaHost.appendChild(ui);
     fsCoverSwitch = { ui, btn, stageBtn };
     syncFsCoverSwitch();
@@ -15781,6 +15817,7 @@
   function applyFsCoverSide(side, animate) {
     if (!fsOverlay) return;
     const next = side === "left" ? "left" : "right";
+    const nextUpStart = animate && next !== fsCoverSide ? captureFsNextUpPosition() : null;
     // The helper class is what gives the chrome column its left transition; it
     // is only present for the length of the move, so a mode change or the entry
     // paint can never animate a column it is restructuring.
@@ -15789,11 +15826,8 @@
     const snap = !!animate && !canAnimate;
     fsOverlay.classList.remove("ym-sl-fs-side-snap");
     if (canAnimate) {
-      // Remove-then-add, with a reflow in between: on a rapid second click the
-      // helper classes are still there, and a class that never left does not
-      // restart the shade's dissolve - the flip would land without it.
-      // Removing them first also republishes the panes' start values.
-      fsOverlay.classList.remove("ym-sl-fs-flipping", "ym-sl-fs-shade-swap");
+      // Replay the dissolve without resetting the panes' in-flight transitions.
+      fsOverlay.classList.remove("ym-sl-fs-shade-swap");
       // Commit the transition's start value before the flip classes move the
       // column, or the first frame jumps instead of gliding.
       void fsOverlay.offsetWidth;
@@ -15804,6 +15838,7 @@
     }
     fsCoverSide = next;
     fsOverlay.classList.toggle("ym-sl-fs-cover-left", next === "left");
+    moveFsNextUpFrom(nextUpStart);
     syncFsCoverSwitch();
     try { localStorage.setItem(FS_COVER_SIDE_KEY, next); } catch (_) {}
     // Clear any pending side change first: on a rapid second click the timer
@@ -19610,6 +19645,7 @@
     fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
     stopFsStageAnimation();
     stopFsVideoLayoutMotion();
+    stopFsNextUpMove();
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -20242,6 +20278,46 @@
      (verified in the next-up add-on: an array of playlistPanelVideoRenderer
      entries; the playing row carries `selected`). Logic copied from that add-on. */
   const FS_NEXTUP_COUNT = 4;
+  let fsNextUpMove = null;
+
+  function stopFsNextUpMove() {
+    const animation = fsNextUpMove;
+    fsNextUpMove = null;
+    animation?.cancel();
+    fsNextUp?.classList.remove("ym-sl-fs-nextup-moving");
+  }
+
+  function captureFsNextUpPosition() {
+    const visible = fsLayoutApplied && fsNextUp?.classList.contains("ym-sl-fs-nextup-in") &&
+      fsOverlay && !fsOverlay.matches(".ym-sl-fs-idle, .ym-sl-fs-no-anim");
+    const start = visible && fsMotionOK() ? fsNextUp.getBoundingClientRect() : null;
+    stopFsNextUpMove();
+    if (!start?.width || !start.height) return null;
+    fsNextUp.classList.add("ym-sl-fs-nextup-moving");
+    return start;
+  }
+
+  function moveFsNextUpFrom(start) {
+    if (!start || !fsNextUp) return;
+    // Positions are measured with the live queue so top and bottom anchors
+    // also work when the list is expanded or a move is reversed mid-flight.
+    const end = fsNextUp.getBoundingClientRect();
+    const dx = start.left - end.left;
+    const dy = start.top - end.top;
+    if (!end.width || !end.height || (Math.abs(dx) < .5 && Math.abs(dy) < .5)) {
+      stopFsNextUpMove();
+      return;
+    }
+    const move = fsNextUp.animate(
+      [{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }],
+      { duration: FS_STAGE_ANIM_MS, easing: FS_STAGE_EASE }
+    );
+    fsNextUpMove = move;
+    const clear = () => {
+      if (fsNextUpMove === move) stopFsNextUpMove();
+    };
+    move.finished.then(clear, clear);
+  }
 
   function fsQueueText(node) {
     if (!node) return "";
@@ -20286,6 +20362,7 @@
     if (!fsNextUp) return;
     const items = fsNextUpItems();
     if (!items.length) {
+      stopFsNextUpMove();
       fsNextUp.replaceChildren();
       fsNextUp.__ymKey = "";
       fsNextUp.classList.remove("ym-sl-fs-nextup-in");
