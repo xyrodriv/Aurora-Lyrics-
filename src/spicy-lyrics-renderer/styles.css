@@ -799,15 +799,17 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
 	margin-block: 0.36em !important;
 }
 
-/* Interpolating blur on several rows competes with the fade and scroll.
-   Keep the outgoing line sharp until the opacity fade finishes. */
 body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line {
 	--spicy-line-fade-time: 0.24s;
-	transition: opacity var(--spicy-line-fade-time) ease-out !important;
+	transition:
+		opacity var(--spicy-line-fade-time) ease-out,
+		filter var(--spicy-depth-blur-time, 0s) ease-out !important;
 }
 
-body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Active {
-	filter: none !important;
+@media (prefers-reduced-motion: no-preference) {
+	body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.spicy-depth-transition {
+		--spicy-depth-blur-time: 0.16s;
+	}
 }
 
 /* Keep the finished glyphs at their fully sung fill. The row's opacity
@@ -817,9 +819,6 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
 	--spicy-sung-fill: 0.85;
 	--spicy-sung-opacity: var(--Vocal-Sung-opacity);
 	opacity: calc(0.32 * var(--spicy-sung-opacity) / var(--spicy-sung-fill)) !important;
-	transition:
-		opacity var(--spicy-line-fade-time) ease-out,
-		filter 0s var(--spicy-line-fade-time) !important;
 	text-shadow: 0 0 var(--BlurAmount)
 		rgb(255 255 255 / calc(var(--spicy-sung-fill) * var(--Vocal-Sung-opacity)));
 }
@@ -841,7 +840,7 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
 body.spicy-renderer-embed:not(.spicy-renderer-fade-previous) #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Sung:not(.static, .musical-line) {
 	transition:
 		opacity var(--spicy-line-fade-time) ease-out,
-		filter 0s var(--spicy-line-fade-time),
+		filter var(--spicy-depth-blur-time, 0s) ease-out,
 		scale 0.2s cubic-bezier(0.37, 0, 0.63, 1) !important;
 }
 
@@ -890,6 +889,7 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .Ly
 	body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer .LyricsContent [data-lyrics-type="Line"] .line.Active:not(.static, .musical-line) {
 		transition:
 			opacity var(--spicy-line-fade-time) ease-out,
+			filter var(--spicy-depth-blur-time, 0s) ease-out,
 			scale 0.2s cubic-bezier(0.37, 0, 0.63, 1),
 			--spicy-line-entry 0.18s ease-out !important;
 	}

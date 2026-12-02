@@ -3351,6 +3351,8 @@
   var instantFollow = false;
   var lyricsLoaded = false;
   var nextDepthBlurAt = -1;
+  var depthAnchorIndex = -1;
+  var depthFocusedLines = /* @__PURE__ */ new WeakSet();
   var manualScrollActive = false;
   var ACTIVE_LINE_LIFT = 0.14;
   var ACTIVE_LINE_LIFT_MAX_PX = 96;
@@ -3494,7 +3496,7 @@
   function lineIndexAt(ms) {
     const lines = activeLines();
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].BGLine) continue;
+      if (lines[i].BGLine || lines[i].DotLine) continue;
       if (ms >= lines[i].StartTime && ms < lines[i].EndTime) return i;
     }
     return -1;
@@ -3567,7 +3569,7 @@
     setSmoothFraction(fraction);
     if (settled) stopSmoothScroll();
   }
-  var applyDepthBlur = (lines, active) => {
+  var applyDepthBlur = (lines, active, animate) => {
     let nextBoundary = Infinity;
     let leadIndex = -1;
     for (let i = 0; i < lines.length; i++) {
@@ -3580,13 +3582,20 @@
       const isBackground = !!(line.BGLine || el.classList.contains("bg-line"));
       if (!isBackground && !musical) leadIndex = i;
       const screening = position2 >= line.StartTime && position2 < line.EndTime;
-      const leadActive = isBackground && leadIndex === active;
+      const leadActive = active >= 0 && isBackground && leadIndex === active;
       const anchor = isBackground && leadIndex >= 0 ? leadIndex : i;
       const inFocus = i === active || screening || leadActive || musical;
-      const distance = Math.abs(anchor - active);
+      const distance = Math.abs(anchor - depthAnchorIndex);
       const blur = inFocus || distance > DEPTH_BLUR_RANGE ? 0 : Math.min(DEPTH_BLUR_MAX_PX, 1 + distance);
       const value = blur > 0 ? `blur(${blur}px)` : "none";
-      if (el.style.filter !== value) el.style.filter = value;
+      const wasInFocus = depthFocusedLines.has(el);
+      if (inFocus) depthFocusedLines.add(el);
+      else depthFocusedLines.delete(el);
+      const blurChanged = el.style.filter !== value;
+      if (blurChanged || !animate) {
+        el.classList.toggle("spicy-depth-transition", animate && distance <= DEPTH_BLUR_RANGE && wasInFocus !== inFocus);
+        if (blurChanged) el.style.filter = value;
+      }
     }
     nextDepthBlurAt = nextBoundary;
   };
@@ -3602,13 +3611,14 @@
     if (!activeChanged && !blurDue && !scrollTargetChanged && !instant) return;
     if (activeChanged) lastActiveIndex = active;
     if (scrollTargetChanged) lastScrollTargetIndex = scrollTarget;
+    if (activeChanged || blurDue || instant) {
+      if (active >= 0) depthAnchorIndex = active;
+      if (depthAnchorIndex >= 0) applyDepthBlur(lines, active, !instant);
+      else nextDepthBlurAt = Infinity;
+    }
     if (manualScrollActive) {
       if (smoothActive) stopSmoothScroll();
       return;
-    }
-    if (activeChanged || blurDue) {
-      if (active >= 0) applyDepthBlur(lines, active);
-      else nextDepthBlurAt = Infinity;
     }
     if (scrollTargetChanged || instant) retargetSmoothScroll(scrollTarget, instant);
   };
@@ -3714,7 +3724,8 @@
       footer.classList.add("ym-sl-credits--apple", "ym-sl-credits--lrclib");
     }
     if (provider === "Spicy Lyrics" && credits.providerBanner) {
-      footer.style.setProperty("--ym-sl-spicy-banner-image", `url("${credits.providerBanner}")`);
+      const banner = String(credits.providerBanner).replace(/["\\\n\r]/g, (ch) => "\\" + ch);
+      footer.style.setProperty("--ym-sl-spicy-banner-image", `url("${banner}")`);
     }
     if (artist) {
       const box = creditBox("ym-sl-credit-artist");
@@ -3974,8 +3985,10 @@
       }, "*");
     }
   };
+  var HOST_ORIGIN = "https://music.youtube.com";
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent) return;
+    if (event.origin && event.origin !== HOST_ORIGIN) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
     if (data.type === "aurora-spicy:load") {

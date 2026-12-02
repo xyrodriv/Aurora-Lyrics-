@@ -44,6 +44,8 @@ let lastScrollTargetIndex = -2;
 let instantFollow = false;
 let lyricsLoaded = false;
 let nextDepthBlurAt = -1;
+let depthAnchorIndex = -1;
+const depthFocusedLines = new WeakSet<HTMLElement>();
 let manualScrollActive = false;
 
 const ACTIVE_LINE_LIFT = 0.14;
@@ -308,7 +310,7 @@ function stepSmoothScroll(now: number) {
 	if (settled) stopSmoothScroll();
 }
 
-const applyDepthBlur = (lines, active: number) => {
+const applyDepthBlur = (lines, active: number, animate: boolean) => {
 	let nextBoundary = Infinity;
 	let leadIndex = -1;
 	for (let i = 0; i < lines.length; i++) {
@@ -325,15 +327,25 @@ const applyDepthBlur = (lines, active: number) => {
 		// A background row belongs to the lead above it: keep it crisp while that
 		// lead is active, and rank its depth by the lead rather than by the extra
 		// DOM row it occupies.
-		const leadActive = isBackground && leadIndex === active;
+		const leadActive = active >= 0 && isBackground && leadIndex === active;
 		const anchor = isBackground && leadIndex >= 0 ? leadIndex : i;
 		const inFocus = i === active || screening || leadActive || musical;
-		const distance = Math.abs(anchor - active);
+		const distance = Math.abs(anchor - depthAnchorIndex);
 		const blur = inFocus || distance > DEPTH_BLUR_RANGE
 			? 0
 			: Math.min(DEPTH_BLUR_MAX_PX, 1 + distance);
 		const value = blur > 0 ? `blur(${blur}px)` : "none";
-		if (el.style.filter !== value) el.style.filter = value;
+		const wasInFocus = depthFocusedLines.has(el);
+		if (inFocus) depthFocusedLines.add(el);
+		else depthFocusedLines.delete(el);
+
+		const blurChanged = el.style.filter !== value;
+		if (blurChanged || !animate) {
+			// Interpolate focus changes only. Re-ranking nearby rows as the
+			// lyric stack scrolls can otherwise animate several filters at once.
+			el.classList.toggle("spicy-depth-transition", animate && distance <= DEPTH_BLUR_RANGE && wasInFocus !== inFocus);
+			if (blurChanged) el.style.filter = value;
+		}
 	}
 	nextDepthBlurAt = nextBoundary;
 };
@@ -353,19 +365,17 @@ const followActiveLine = () => {
 	if (!activeChanged && !blurDue && !scrollTargetChanged && !instant) return;
 	if (activeChanged) lastActiveIndex = active;
 	if (scrollTargetChanged) lastScrollTargetIndex = scrollTarget;
+	// Keep the last lead as the depth anchor through a gap, but let finished
+	// lines fall out of focus as soon as their own timing ends.
+	if (activeChanged || blurDue || instant) {
+		if (active >= 0) depthAnchorIndex = active;
+		if (depthAnchorIndex >= 0) applyDepthBlur(lines, active, !instant);
+		else nextDepthBlurAt = Infinity;
+	}
 	// The user owns the scroll position until they press Jump to current.
-	// Keeping the active-line classes/blur live above means the view still reads
-	// correctly while the camera is parked where they left it.
 	if (manualScrollActive) {
 		if (smoothActive) stopSmoothScroll();
 		return;
-	}
-	// Blur follows the line being sung, never the early-scroll target. In a gap
-	// between lines there is no active row; keep the previous depth map instead
-	// of clearing every filter, then re-rank when the next line starts.
-	if (activeChanged || blurDue) {
-		if (active >= 0) applyDepthBlur(lines, active);
-		else nextDepthBlurAt = Infinity;
 	}
 	if (scrollTargetChanged || instant) retargetSmoothScroll(scrollTarget, instant);
 };

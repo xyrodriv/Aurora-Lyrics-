@@ -679,7 +679,8 @@
   transform-origin: left center;
   transition:
     scale 0.2s cubic-bezier(0.37, 0, 0.63, 1),
-    opacity 0.2s cubic-bezier(0.37, 0, 0.63, 1) !important;
+    opacity 0.2s cubic-bezier(0.37, 0, 0.63, 1),
+    filter var(--spicy-depth-blur-time, 0s) ease-out !important;
   margin: var(--SpicyLyrics-LineSpacing, 2cqw 0);
   /*   text-shadow: 0 0 var(--text-shadow-blur-radius) rgba(255,255,255,var(--text-shadow-opacity)); */
 }
