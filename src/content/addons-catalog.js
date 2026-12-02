@@ -43,7 +43,8 @@ const AVAILABLE = [
       { key: "intensity", label: "Snowfall intensity", min: 0, max: 1, step: 0.01, default: 0.5, display: "percent" },
       { key: "wind", label: "Wind", min: 0, max: 1, step: 0.01, default: 0.2, display: "percent" },
       { type: "header", label: "Lyrics" },
-      { key: "coldLyrics", label: "Cold Lyrics", note: "Gives Spicy Lyrics an icy blue glow on Christmas songs.", type: "toggle", default: true },
+      { key: "coldLyrics", label: "Cold Lyrics", note: "Gives Spicy Lyrics an icy blue glow. Applies to Christmas songs by default.", type: "toggle", default: true },
+      { key: "coldLyricsAllSongs", label: "Show Cold Lyrics for all songs", type: "toggle", default: false, childOf: "coldLyrics" },
       { type: "header", label: "Garland" },
       { key: "lights", label: "Garland lights", type: "select", default: "redgreen", options: [
         { value: "warm", label: "Warm" },

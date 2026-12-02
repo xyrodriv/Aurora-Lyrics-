@@ -30,7 +30,12 @@ body.spicy-renderer-cold-lyrics {
 
 body.spicy-renderer-cold-lyrics #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer)
 	.LyricsContainer [data-lyrics-type="Line"] .line.Active:not(.static, .musical-line) {
-	text-shadow: 0 0 0.28em rgb(var(--spicy-lyric-glow) / 0.6);
+	/* Spicy already writes the line's playback progress as a percentage.
+	   Use that progress to ease up to the midpoint and back down at the end. */
+	--spicy-line-glow-progress: clamp(0%, var(--gradient-position, 0%), 100%);
+	--spicy-line-glow-color: rgb(var(--spicy-lyric-glow) / var(--spicy-line-glow-progress));
+	text-shadow: 0 0 0.28em rgb(from var(--spicy-line-glow-color) r g b /
+		calc(0.3 * (1 - cos(2 * pi * alpha))));
 }
 
 /* The fill is clipped from the glyph's background. A text-shadow paints over

@@ -33116,7 +33116,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   let spicyLiveToken = 0;
   let spicyLiveStyleAdded = false;
   let spicyLiveTranslationTimer = 0;
-  let spicyWinterGlowEnabled = false;
+  let spicyWinterGlowMode = "off";
   let spicyLiveColdGlow = false;
   let stopSpicyWinterGlow = null;
 
@@ -33163,15 +33163,16 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function spicyLiveRefreshWinterGlow(track) {
-    const next = spicyWinterGlowEnabled && isChristmasTrack(track);
+    const next = spicyWinterGlowMode === "all" ||
+      (spicyWinterGlowMode === "christmas" && isChristmasTrack(track));
     if (next === spicyLiveColdGlow) return;
     spicyLiveColdGlow = next;
     spicyLiveSyncSettings();
   }
 
   function spicyLiveBindWinterGlow() {
-    stopSpicyWinterGlow = window.YTMod?.bus?.on("winter:cold-lyrics", (enabled) => {
-      spicyWinterGlowEnabled = enabled === true;
+    stopSpicyWinterGlow = window.YTMod?.bus?.on("winter:cold-lyrics", (mode) => {
+      spicyWinterGlowMode = mode;
       spicyLiveRefreshWinterGlow(getCurrentTrack());
     }, { replay: true });
   }

@@ -24,6 +24,7 @@
     intensity: 0.5,
     wind: 0.2,
     coldLyrics: true,
+    coldLyricsAllSongs: false,
     performanceMode: "balanced",
   };
   // Match the regular panel's 14px blur and 56px feather in panel.css.
@@ -45,7 +46,7 @@
   let settingsReady = false;
   let settingsTimer = 0;
   let settings = Object.assign({}, DEFAULTS);
-  let coldLyricsActive = false;
+  let coldLyricsMode = "off";
   let reduceMotion = !!(motionPreference && motionPreference.matches);
 
   let overlay = null;
@@ -82,6 +83,7 @@
       intensity: unit(source.intensity, DEFAULTS.intensity),
       wind: unit(source.wind, DEFAULTS.wind),
       coldLyrics: boolValue(source.coldLyrics, DEFAULTS.coldLyrics),
+      coldLyricsAllSongs: boolValue(source.coldLyricsAllSongs, DEFAULTS.coldLyricsAllSongs),
       performanceMode: typeof source.performanceMode === "string" ? source.performanceMode : DEFAULTS.performanceMode,
     };
   };
@@ -583,9 +585,10 @@
 
   function syncColdLyrics() {
     const bus = window.YTMod?.bus;
-    const next = enabled && settings.coldLyrics;
-    if (!bus || next === coldLyricsActive) return;
-    coldLyricsActive = next;
+    let next = "off";
+    if (enabled && settings.coldLyrics) next = settings.coldLyricsAllSongs ? "all" : "christmas";
+    if (!bus || next === coldLyricsMode) return;
+    coldLyricsMode = next;
     bus.emit("winter:cold-lyrics", next);
   }
 
