@@ -10,6 +10,7 @@
     // by the time the first track resolves — otherwise the very first lookup
     // pays a storage round-trip on the critical path.
     loadSpicyCache().then(() => sweepSpicyCache(Date.now())).catch(() => {});
+    spicyLiveBindWinterGlow();
     buildUI();
     // YTM's own video fullscreen button now opens OUR fullscreen instead, so
     // the control feels native. Registered after buildUI() because the redirect

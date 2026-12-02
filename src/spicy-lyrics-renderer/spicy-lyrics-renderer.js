@@ -3348,6 +3348,7 @@
   var lyricsSize = 1;
   var fadeClassOn = false;
   var portraitFullscreen = false;
+  var coldGlow = false;
   var lastActiveIndex = -2;
   var lastScrollTargetIndex = -2;
   var instantFollow = false;
@@ -3439,6 +3440,10 @@
       portraitFullscreen = data.portraitFullscreen;
       document.body.classList.toggle("spicy-renderer-portrait", portraitFullscreen);
       instantFollow = true;
+    }
+    if (typeof data.coldGlow === "boolean" && data.coldGlow !== coldGlow) {
+      coldGlow = data.coldGlow;
+      document.body.classList.toggle("spicy-renderer-cold-lyrics", coldGlow);
     }
     if (typeof data.scrollLeadEnabled === "boolean" && data.scrollLeadEnabled !== scrollLeadEnabled) {
       scrollLeadEnabled = data.scrollLeadEnabled;

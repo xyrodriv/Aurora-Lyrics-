@@ -24,6 +24,24 @@ body {
 	overflow: hidden;
 }
 
+body.spicy-renderer-cold-lyrics {
+	--spicy-lyric-glow: 133 201 255;
+}
+
+body.spicy-renderer-cold-lyrics #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer)
+	.LyricsContainer [data-lyrics-type="Line"] .line.Active:not(.static, .musical-line) {
+	text-shadow: 0 0 0.28em rgb(var(--spicy-lyric-glow) / 0.6);
+}
+
+/* The fill is clipped from the glyph's background. A text-shadow paints over
+   that fill, so use an alpha-based shadow behind the rendered glyph. */
+body.spicy-renderer-cold-lyrics #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent
+	.line:is(.Active, .Settling) :is(.word:not(.dot, .letterGroup), .letter:not(.SpaceLetter)) {
+	text-shadow: none;
+	filter: drop-shadow(0 0 calc(var(--text-shadow-blur-radius, 4px) / 2)
+		rgb(var(--spicy-lyric-glow) / calc(var(--text-shadow-opacity, 0%) * var(--SLR_LetterLit, 1))));
+}
+
 #SpicyLyricsPage {
 	position: fixed;
 	inset: 0;

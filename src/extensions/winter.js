@@ -23,6 +23,7 @@
     pageSnow: true,
     intensity: 0.5,
     wind: 0.2,
+    coldLyrics: true,
     performanceMode: "balanced",
   };
   // Match the regular panel's 14px blur and 56px feather in panel.css.
@@ -44,6 +45,7 @@
   let settingsReady = false;
   let settingsTimer = 0;
   let settings = Object.assign({}, DEFAULTS);
+  let coldLyricsActive = false;
   let reduceMotion = !!(motionPreference && motionPreference.matches);
 
   let overlay = null;
@@ -79,6 +81,7 @@
       pageSnow: boolValue(source.pageSnow, DEFAULTS.pageSnow),
       intensity: unit(source.intensity, DEFAULTS.intensity),
       wind: unit(source.wind, DEFAULTS.wind),
+      coldLyrics: boolValue(source.coldLyrics, DEFAULTS.coldLyrics),
       performanceMode: typeof source.performanceMode === "string" ? source.performanceMode : DEFAULTS.performanceMode,
     };
   };
@@ -578,10 +581,19 @@
     settingsTimer = 0;
   }
 
+  function syncColdLyrics() {
+    const bus = window.YTMod?.bus;
+    const next = enabled && settings.coldLyrics;
+    if (!bus || next === coldLyricsActive) return;
+    coldLyricsActive = next;
+    bus.emit("winter:cold-lyrics", next);
+  }
+
   function applySettings(raw) {
     settings = normalize(raw);
     settingsReady = true;
     clearSettingsTimer();
+    syncColdLyrics();
     // Page snow exists even when content.js has not built #ym-market yet (and
     // stays alive after the panel closes).
     syncPageSnow();
@@ -595,9 +607,8 @@
     settingsTimer = window.setTimeout(() => {
       settingsTimer = 0;
       if (settingsReady) return;
-      // content.js did not answer. Use the default snow settings.
-      settingsReady = true;
-      sync();
+      // content.js did not answer. Use the Winter defaults.
+      applySettings(DEFAULTS);
     }, SETTINGS_FALLBACK_MS);
   }
 
@@ -651,6 +662,7 @@
 
   function teardown() {
     enabled = false;
+    syncColdLyrics();
     settingsReady = false;
     clearSettingsTimer();
     if (pageHostFrame) {

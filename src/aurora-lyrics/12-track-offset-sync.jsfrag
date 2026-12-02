@@ -1,5 +1,6 @@
   function refreshTrack() {
     const track = getCurrentTrack();
+    spicyLiveRefreshWinterGlow(track);
     const label = track ? track.title + (track.artist ? " — " + track.artist : "") : "Synced Lyrics";
     const trackEl = document.getElementById("ym-sl-track");
     if (trackEl) trackEl.textContent = label;

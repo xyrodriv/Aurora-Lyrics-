@@ -1803,7 +1803,7 @@ body.SpicyLyrics_LegacyNav.SpicyLyrics_LegacyNav #SpicyLyricsPage.Fullscreen.Min
 }
 #SpicyLyricsPage.SpicyRenderer.BloomRenderer .LyricsContainer .SpicyLyricsScrollContainer[data-lyrics-type=Line] .line:not(.musical-line) {
   background-image: none !important;
-  text-shadow: 0 0 var(--BlurAmount, 0) rgba(255, 255, 255, var(--SLR_SungAlpha)) !important;
+  text-shadow: 0 0 var(--BlurAmount, 0) rgb(var(--spicy-lyric-glow, 255 255 255) / var(--SLR_SungAlpha)) !important;
 }
 #SpicyLyricsPage.SpicyRenderer.BloomRenderer:is(:not(.Fullscreen.MinimalLyricsMode), .CompactMode) .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer[data-lyrics-type=Line] .line:not(.musical-line, .static) {
   transition:
@@ -1851,6 +1851,16 @@ body {
 }
 body {
   overflow: hidden;
+}
+body.spicy-renderer-cold-lyrics {
+  --spicy-lyric-glow: 133 201 255;
+}
+body.spicy-renderer-cold-lyrics #SpicyLyricsPage.SpicyRenderer:not(.BloomRenderer) .LyricsContainer [data-lyrics-type=Line] .line.Active:not(.static, .musical-line) {
+  text-shadow: 0 0 0.28em rgb(var(--spicy-lyric-glow) / 0.6);
+}
+body.spicy-renderer-cold-lyrics #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line:is(.Active, .Settling) :is(.word:not(.dot, .letterGroup), .letter:not(.SpaceLetter)) {
+  text-shadow: none;
+  filter: drop-shadow(0 0 calc(var(--text-shadow-blur-radius, 4px) / 2) rgb(var(--spicy-lyric-glow) / calc(var(--text-shadow-opacity, 0%) * var(--SLR_LetterLit, 1))));
 }
 #SpicyLyricsPage {
   position: fixed;

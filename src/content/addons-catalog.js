@@ -42,6 +42,8 @@ const AVAILABLE = [
       { key: "pageSnow", label: "Snow on the page", note: "Falls behind YouTube Music and in fullscreen, with a soft blur behind the lyrics so they stay readable.", type: "toggle", default: true },
       { key: "intensity", label: "Snowfall intensity", min: 0, max: 1, step: 0.01, default: 0.5, display: "percent" },
       { key: "wind", label: "Wind", min: 0, max: 1, step: 0.01, default: 0.2, display: "percent" },
+      { type: "header", label: "Lyrics" },
+      { key: "coldLyrics", label: "Cold Lyrics", note: "Gives Spicy Lyrics an icy blue glow on Christmas songs.", type: "toggle", default: true },
       { type: "header", label: "Garland" },
       { key: "lights", label: "Garland lights", type: "select", default: "redgreen", options: [
         { value: "warm", label: "Warm" },

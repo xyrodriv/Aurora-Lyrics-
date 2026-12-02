@@ -1553,7 +1553,7 @@
   .SpicyLyricsScrollContainer[data-lyrics-type="Line"]
   .line:not(.musical-line) {
   background-image: none !important;
-  text-shadow: 0 0 var(--BlurAmount, 0) rgba(255, 255, 255, var(--SLR_SungAlpha)) !important;
+  text-shadow: 0 0 var(--BlurAmount, 0) rgb(var(--spicy-lyric-glow, 255 255 255) / var(--SLR_SungAlpha)) !important;
 }
 
 #SpicyLyricsPage.SpicyRenderer.BloomRenderer:is(:not(.Fullscreen.MinimalLyricsMode), .CompactMode)

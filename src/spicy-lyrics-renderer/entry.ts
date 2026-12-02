@@ -41,6 +41,7 @@ let scrollLeadMs = 0;
 let lyricsSize = 1;
 let fadeClassOn = false;
 let portraitFullscreen = false;
+let coldGlow = false;
 let lastActiveIndex = -2;
 let lastScrollTargetIndex = -2;
 let instantFollow = false;
@@ -154,6 +155,10 @@ const applyHostSettings = (data: any) => {
 		portraitFullscreen = data.portraitFullscreen;
 		document.body.classList.toggle("spicy-renderer-portrait", portraitFullscreen);
 		instantFollow = true;
+	}
+	if (typeof data.coldGlow === "boolean" && data.coldGlow !== coldGlow) {
+		coldGlow = data.coldGlow;
+		document.body.classList.toggle("spicy-renderer-cold-lyrics", coldGlow);
 	}
 	if (typeof data.scrollLeadEnabled === "boolean" && data.scrollLeadEnabled !== scrollLeadEnabled) {
 		scrollLeadEnabled = data.scrollLeadEnabled;
