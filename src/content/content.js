@@ -2573,8 +2573,6 @@
     // arrive here, and Low mode must refuse all three.
     if (lowModeBlocks(id)) { toast(lowModeNotice(id)); return; }
     const reg = await getReg();
-    // Most add-ons start working when installed. Winter is seasonal and starts
-    // off; its card's switch enables the snow.
     const enabled = defaultEnabledFor(ext);
     reg[id] = { enabled, version: ext.version || "?", installedAt: Date.now() };
     await setReg(reg);
@@ -2582,8 +2580,7 @@
       await makeThemeExclusive(id);
       applyExtension(id, true);
     } else {
-      // A reinstall can happen without a page reload. If an old Winter script is
-      // still attached, turn it off now instead of leaving snow on an Off row.
+      // Clear any script still attached from a previous installation.
       applyExtension(id, false);
     }
     toast((ext.name || id) + (enabled ? " installed" : " installed (off)"));
@@ -6233,76 +6230,6 @@
     if (garland.dataset.lightMode !== mode) garland.dataset.lightMode = mode;
   }
 
-  // Winter's preview is part of the detail page rather than something the
-  // page-world add-on injects: it should be there before the theme is installed,
-  // so the card has something to preview. winter.js only attaches the snow
-  // canvas and the live state; the markup is Trusted-Types-safe DOM here.
-  function winterFlakeIcon() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 16 16");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.25");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", "M8 1.4v13.2M2.3 4.7l11.4 6.6M13.7 4.7 2.3 11.3M5.1 2.9 8 5.8l2.9-2.9M5.1 13.1 8 10.2l2.9 2.9M2.6 7.1l3.2 1.9-3.2 1.9M13.4 7.1l-3.2 1.9 3.2 1.9");
-    svg.appendChild(path);
-    return svg;
-  }
-
-  function winterPines() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 640 110");
-    svg.setAttribute("preserveAspectRatio", "none");
-    svg.setAttribute("aria-hidden", "true");
-    svg.classList.add("ym-winter-preview-pines");
-    const far = document.createElementNS(NS, "path");
-    far.setAttribute("d", "M0 110V92h18V78h9v14h12V66l13 12v14h11V60l11 22v10h15V54l9 18v20h13V72l10 12v8h17V62l14 18v12h12V56l11 20v16h14V74l9 10v8h17V58l12 20v14h12V68l10 14v10h19V50l13 26v16h13V72l10 12v8h15V60l12 18v14h13V70l9 10v12h20V56l12 20v16h12V74l10 8v10h19V62l12 16v14h13V70l9 12v10h22V60l13 18v14h12V72l9 10v10h21V54l12 22v16h13V70l9 12v10h20V60l12 18v14h12V74l10 8v10h20V64l12 16v12h14V70l9 12v10h24V58l12 20v14h12V74l9 8v10h18V62l11 16v14h13V72l9 10v10h25v18H0z");
-    far.setAttribute("fill", "#08131f");
-    far.setAttribute("opacity", ".82");
-    const near = document.createElementNS(NS, "path");
-    near.setAttribute("d", "M0 110V100h25V88h12v12h18V78l14 10v12h16V84l11 8v8h22V76l13 12v12h18V86l10 6v8h24V80l12 8v12h16V88l10 6v6h21V78l13 10v12h17V88l10 6v6h22V74l14 12v14h16V86l10 8v6h24V80l12 8v12h17V88l10 6v6h21V76l13 12v12h17V86l10 6v8h22V72l14 14v14h15V86l10 8v6h23V80l12 8v12h18V88l10 6v6h21V76l14 12v12h16V86l10 8v6h21v10H0z");
-    near.setAttribute("fill", "#040c15");
-    svg.append(far, near);
-    return svg;
-  }
-
-  function mkWinterPreview(live) {
-    const preview = h("section", {
-      class: "ym-winter-preview",
-      "data-winter-preview": "",
-      "aria-label": "Winter theme preview",
-    });
-    preview.appendChild(h("div", { class: "ym-winter-preview-sky", "aria-hidden": "true" }));
-    preview.appendChild(winterPines());
-    preview.appendChild(h("canvas", { class: "ym-winter-preview-snow", "aria-hidden": "true" }));
-    const top = h("div", { class: "ym-winter-preview-top" });
-    top.appendChild(h("span", { class: "ym-winter-preview-eyebrow" }, winterFlakeIcon(), h("span", { text: "Winter theme" })));
-    top.appendChild(h("span", {
-      class: "ym-winter-preview-live",
-      text: live ? "Live preview" : "Preview",
-      "data-winter-preview-live": "",
-    }));
-    preview.appendChild(top);
-    preview.appendChild(h("p", { class: "ym-winter-preview-lyric", text: "the street is still wet" }));
-    const player = h("div", { class: "ym-winter-preview-player", "aria-hidden": "true" });
-    player.appendChild(h("span", { class: "ym-winter-preview-art" }, winterFlakeIcon()));
-    player.appendChild(h("span", { class: "ym-winter-preview-track" },
-      h("strong", { text: "Snow on the window" }),
-      h("span", { text: "Aurora Lyrics · Winter" })
-    ));
-    const controls = h("span", { class: "ym-winter-preview-controls" });
-    controls.appendChild(svgIcon("M5 3h3v10H5zM11 3h3v10h-3z"));
-    controls.appendChild(svgIcon("M5 3.2v9.6L12.8 8 5 3.2zM13.2 3.2h1.8v9.6h-1.8z"));
-    player.appendChild(controls);
-    preview.appendChild(player);
-    preview.appendChild(h("div", { class: "ym-winter-preview-bar", "aria-hidden": "true" }, h("span")));
-    return preview;
-  }
-
   async function mkRenderDetail(reg, quiet) {
     if (!mkDetail) return;
     // Anything that is not a sheet page closes the sheet.
@@ -6422,9 +6349,6 @@
       wrap.appendChild(actions);
     }
     wrap.appendChild(h("p", { class: "ym-mk-lead", text: ext.description || "" }));
-    if (ext.id === "ytmod-winter") {
-      wrap.appendChild(mkWinterPreview(installed && !!(mkRegCache[ext.id] && mkRegCache[ext.id].enabled)));
-    }
     if (ext.id === "ytmod-spicy-lyrics") wrap.appendChild(mkProviderStrip());
     // Settings are built BEFORE the pane is attached. They used to be appended
     // after this await, on the theory that attaching early avoided a stall — but

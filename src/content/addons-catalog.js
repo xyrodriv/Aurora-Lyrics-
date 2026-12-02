@@ -34,9 +34,6 @@ const AVAILABLE = [
     version: "0.2.5",
     lastUpdated: "2026-12-02",
     jsUrl: chrome.runtime.getURL("src/extensions/winter.js"),
-    // Seasonal theme: install it off so a new or reinstalled profile never gets
-    // snow before choosing the theme. The user turns it on from its card.
-    defaultEnabled: false,
     settings: [
       { type: "header", label: "Snow" },
       { key: "pageSnow", label: "Snow on the page", note: "Falls behind YouTube Music and in fullscreen, with a soft blur behind the lyrics so they stay readable.", type: "toggle", default: true },
@@ -423,9 +420,7 @@ const AVAILABLE = [
   },
 ];
 
-// The one policy for whether a freshly installed add-on starts on. Undefined
-// means the historical default (on); only entries that opt out, like Winter,
-// arrive installed-but-off.
+// Add-ons start enabled on install unless the catalog opts out.
 const defaultEnabledFor = (ext) => !ext || ext.defaultEnabled !== false;
 
 window.AURORA_ADDONS = { APPLE_THEME_ID, APPLE_THEME_NAME, AVAILABLE, defaultEnabledFor };

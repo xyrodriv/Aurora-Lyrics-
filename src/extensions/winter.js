@@ -3,7 +3,7 @@
    A seasonal layer for YouTube Music. The snow lives on a page-wide background
    layer underneath the app (and inside the fullscreen lyrics overlay), like the
    Kawarp backdrop, so it is present whether or not the add-ons panel is open.
-   The add-ons panel owns the garland. Winter manages snow and its preview.
+   The add-ons panel owns the garland. Winter manages the page snow.
 
    winter.js is page-world: content.js loads it from the catalog and sends the
    usual ytmod-settings / ytmod-ext messages. All DOM is built with createElement
@@ -49,9 +49,6 @@
   let coldLyricsMode = "off";
   let reduceMotion = !!(motionPreference && motionPreference.matches);
 
-  let overlay = null;
-  let panelObserver = null;
-  let documentObserver = null;
   let pageHost = null;
   let pageHostObserver = null;
   let fullscreenListener = false;
@@ -62,8 +59,6 @@
   let lyricsFrostFrame = 0;
   let lyricsFrostResize = null;
   let lyricsFrostObserver = null;
-  let previewCanvas = null;
-  let previewSnow = null;
   let motionListener = null;
 
   const boolValue = (value, fallback) => {
@@ -318,16 +313,6 @@
     }
   }
 
-  /* ------------------------------------------------------------------
-     Panel wiring
-     ------------------------------------------------------------------ */
-
-  const panelOpen = () => !!(overlay && !overlay.classList.contains("hidden"));
-
-  // The panel observer watches class attributes. classList.add/remove can touch
-  // the attribute even when the token is already in (or absent from) the list,
-  // and that write retriggered sync forever in the first integration pass.
-  // Only touch the class list when the state actually changes.
   function addClass(node, name) {
     if (node && !node.classList.contains(name)) node.classList.add(name);
   }
@@ -523,60 +508,6 @@
     ensurePageSnow();
   }
 
-  function ensurePreview() {
-    if (!overlay) return;
-    const canvas = overlay.querySelector(".ym-winter-preview-snow");
-    if (!canvas) {
-      if (previewSnow) {
-        previewSnow.destroy();
-        previewSnow = null;
-        previewCanvas = null;
-      }
-      return;
-    }
-    if (previewCanvas !== canvas || !previewCanvas || !previewCanvas.isConnected) {
-      if (previewSnow) previewSnow.destroy();
-      previewCanvas = canvas;
-      previewSnow = new Snowfall(canvas, 76);
-      previewSnow.setStill(reduceMotion);
-    }
-    previewSnow.setIntensity(settings.intensity);
-    previewSnow.setWind(settings.wind);
-    previewSnow.setDensityScale(settings.performanceMode === "low" ? 0.55 : 1);
-    const live = overlay.querySelector("[data-winter-preview-live]");
-    const label = enabled ? "Live preview" : "Preview";
-    if (live && live.textContent !== label) live.textContent = label;
-  }
-
-  function applyPreviewSnow() {
-    if (!previewSnow) return;
-    previewSnow.setEnabled(panelOpen());
-  }
-
-  function applySnowValues() {
-    for (const engine of [pageSnow, previewSnow]) {
-      if (!engine) continue;
-      engine.setIntensity(settings.intensity);
-      engine.setWind(settings.wind);
-      engine.setDensityScale(settings.performanceMode === "low" ? 0.55 : 1);
-    }
-  }
-
-  function sync() {
-    if (!enabled || !settingsReady) return;
-    // Page snow is independent of the panel: keep it alive while the panel is
-    // closed. The preview runs only while the panel is open.
-    syncPageSnow();
-    if (!overlay || !overlay.isConnected) return;
-    addClass(overlay, "ym-winter-on");
-    if (!panelOpen()) {
-      if (previewSnow) previewSnow.setEnabled(false);
-      return;
-    }
-    ensurePreview();
-    applyPreviewSnow();
-  }
-
   function clearSettingsTimer() {
     if (!settingsTimer) return;
     window.clearTimeout(settingsTimer);
@@ -597,12 +528,7 @@
     settingsReady = true;
     clearSettingsTimer();
     syncColdLyrics();
-    // Page snow exists even when content.js has not built #ym-market yet (and
-    // stays alive after the panel closes).
     syncPageSnow();
-    if (!overlay) return;
-    applySnowValues();
-    sync();
   }
 
   function waitForSettings() {
@@ -614,50 +540,6 @@
       applySettings(DEFAULTS);
     }, SETTINGS_FALLBACK_MS);
   }
-
-  function bindPanel(node) {
-    overlay = node;
-    if (panelObserver) panelObserver.disconnect();
-    // Slider glyphs and other detail changes do not affect the snow preview.
-    panelObserver = new MutationObserver((records) => {
-      if (!enabled) return;
-      const panelChanged = records.some((record) => record.type === "attributes");
-      const previewChanged = panelOpen() &&
-        overlay.querySelector(".ym-winter-preview-snow") !== previewCanvas;
-      if (panelChanged || previewChanged) sync();
-    });
-    panelObserver.observe(overlay, { attributes: true, attributeFilter: ["class"] });
-    const detail = overlay.querySelector(".ym-mk-detail");
-    if (detail) panelObserver.observe(detail, { childList: true, subtree: true });
-    if (settingsReady) sync();
-    else waitForSettings();
-  }
-
-  function findPanel() {
-    const node = document.getElementById("ym-market");
-    if (node) {
-      if (documentObserver) {
-        documentObserver.disconnect();
-        documentObserver = null;
-      }
-      bindPanel(node);
-      return true;
-    }
-    return false;
-  }
-
-  function boot() {
-    if (findPanel()) return;
-    // findPanel() disconnects and clears documentObserver on success. Calling
-    // disconnect here after it has already been cleared threw on every page
-    // where the panel appeared after boot.
-    documentObserver = new MutationObserver(() => {
-      findPanel();
-    });
-    documentObserver.observe(document.documentElement, { childList: true, subtree: true });
-  }
-
-
 
   /* ------------------------------------------------------------------
      Teardown
@@ -682,30 +564,11 @@
       else if (motionPreference.removeListener) motionPreference.removeListener(motionListener);
       motionListener = null;
     }
-    if (panelObserver) {
-      panelObserver.disconnect();
-      panelObserver = null;
-    }
-    if (documentObserver) {
-      documentObserver.disconnect();
-      documentObserver = null;
-    }
     if (pageHostObserver) {
       pageHostObserver.disconnect();
       pageHostObserver = null;
     }
     removePageSnow();
-    if (previewSnow) {
-      previewSnow.destroy();
-      previewSnow = null;
-    }
-    previewCanvas = null;
-    if (overlay) {
-      overlay.classList.remove("ym-winter-on");
-      const live = overlay.querySelector("[data-winter-preview-live]");
-      if (live) live.textContent = "Preview";
-    }
-    overlay = null;
     window.__ym_winter_loaded__ = false;
   }
 
@@ -724,15 +587,14 @@
     }
     if (data.action === "enable") {
       enabled = true;
-      if (!overlay) boot();
-      else sync();
+      if (settingsReady) syncPageSnow();
+      else waitForSettings();
     }
   }
 
   function onMotion(event) {
     reduceMotion = event.matches;
     if (pageSnow) pageSnow.setStill(reduceMotion);
-    if (previewSnow) previewSnow.setStill(reduceMotion);
   }
 
   if (motionPreference) {
@@ -742,7 +604,6 @@
   }
 
   window.addEventListener("message", onMessage);
-  boot();
   waitForSettings();
   try {
     window.postMessage({ type: "ytmod-settings-request", id: EXT_ID }, "*");
