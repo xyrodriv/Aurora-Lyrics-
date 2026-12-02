@@ -1,53 +1,2235 @@
-// rolldown-runtime-D7D4PA-g.mjs
-var __defProp = Object.defineProperty;
-var __exportAll = (all, no_symbols) => {
-  let target = {};
-  for (var name in all) __defProp(target, name, {
-    get: all[name],
-    enumerable: true
-  });
-  if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
-  return target;
-};
+// @applemusic-like-lyrics/core 0.7.2 (AGPL-3.0-only). See amll-core.LICENSE.txt.
+// node_modules/gl-matrix/dist/esm/common.js
+var EPSILON = 1e-6;
+var DEG_TO_RAD = Math.PI / 180;
+var RAD_TO_DEG = 180 / Math.PI;
 
-// stub.js
-function makeStub() {
-  const target = function() {
-  };
-  return new Proxy(target, {
-    get(_t, prop) {
-      if (prop === "then") return void 0;
-      if (prop === Symbol.toPrimitive) return () => 0;
-      if (prop === "length") return 0;
-      if (prop === "nodeType") return 1;
-      if (prop === "style") return makeStub();
-      if (prop === "prototype") return makeStub();
-      return makeStub();
-    },
-    set() {
-      return true;
-    },
-    apply() {
-      return makeStub();
-    },
-    construct() {
-      return makeStub();
+// node_modules/gl-matrix/dist/esm/mat4.js
+var IDENTITY_4X4 = new Float32Array([
+  1,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  0,
+  1
+]);
+var Mat4 = class _Mat4 extends Float32Array {
+  /**
+   * The number of bytes in a {@link Mat4}.
+   */
+  static BYTE_LENGTH = 16 * Float32Array.BYTES_PER_ELEMENT;
+  /**
+   * Create a {@link Mat4}.
+   */
+  constructor(...values) {
+    switch (values.length) {
+      case 16:
+        super(values);
+        break;
+      case 2:
+        super(values[0], values[1], 16);
+        break;
+      case 1:
+        const v = values[0];
+        if (typeof v === "number") {
+          super([
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v,
+            v
+          ]);
+        } else {
+          super(v, 0, 16);
+        }
+        break;
+      default:
+        super(IDENTITY_4X4);
+        break;
     }
-  });
-}
-var Mat4 = makeStub();
-var Vec2 = makeStub();
-var Vec3 = makeStub();
-var Vec4 = makeStub();
-var Application = makeStub();
-var Texture = makeStub();
-var utils = makeStub();
-var Container = makeStub();
-var BlurFilter = makeStub();
-var BulgePinchFilter = makeStub();
-var ColorMatrixFilter = makeStub();
-var Sprite = makeStub();
-var stub_default = makeStub();
+  }
+  //============
+  // Attributes
+  //============
+  /**
+   * A string representation of `this`
+   * Equivalent to `Mat4.str(this);`
+   */
+  get str() {
+    return _Mat4.str(this);
+  }
+  //===================
+  // Instance methods
+  //===================
+  /**
+   * Copy the values from another {@link Mat4} into `this`.
+   *
+   * @param a the source vector
+   * @returns `this`
+   */
+  copy(a) {
+    this.set(a);
+    return this;
+  }
+  /**
+   * Set `this` to the identity matrix
+   * Equivalent to Mat4.identity(this)
+   *
+   * @returns `this`
+   */
+  identity() {
+    this.set(IDENTITY_4X4);
+    return this;
+  }
+  /**
+   * Multiplies this {@link Mat4} against another one
+   * Equivalent to `Mat4.multiply(this, this, b);`
+   *
+   * @param out - The receiving Matrix
+   * @param a - The first operand
+   * @param b - The second operand
+   * @returns `this`
+   */
+  multiply(b) {
+    return _Mat4.multiply(this, this, b);
+  }
+  /**
+   * Alias for {@link Mat4.multiply}
+   */
+  mul(b) {
+    return this;
+  }
+  /**
+   * Transpose this {@link Mat4}
+   * Equivalent to `Mat4.transpose(this, this);`
+   *
+   * @returns `this`
+   */
+  transpose() {
+    return _Mat4.transpose(this, this);
+  }
+  /**
+   * Inverts this {@link Mat4}
+   * Equivalent to `Mat4.invert(this, this);`
+   *
+   * @returns `this`
+   */
+  invert() {
+    return _Mat4.invert(this, this);
+  }
+  /**
+   * Translate this {@link Mat4} by the given vector
+   * Equivalent to `Mat4.translate(this, this, v);`
+   *
+   * @param v - The {@link Vec3} to translate by
+   * @returns `this`
+   */
+  translate(v) {
+    return _Mat4.translate(this, this, v);
+  }
+  /**
+   * Rotates this {@link Mat4} by the given angle around the given axis
+   * Equivalent to `Mat4.rotate(this, this, rad, axis);`
+   *
+   * @param rad - the angle to rotate the matrix by
+   * @param axis - the axis to rotate around
+   * @returns `out`
+   */
+  rotate(rad, axis) {
+    return _Mat4.rotate(this, this, rad, axis);
+  }
+  /**
+   * Scales this {@link Mat4} by the dimensions in the given vec3 not using vectorization
+   * Equivalent to `Mat4.scale(this, this, v);`
+   *
+   * @param v - The {@link Vec3} to scale the matrix by
+   * @returns `this`
+   */
+  scale(v) {
+    return _Mat4.scale(this, this, v);
+  }
+  /**
+   * Rotates this {@link Mat4} by the given angle around the X axis
+   * Equivalent to `Mat4.rotateX(this, this, rad);`
+   *
+   * @param rad - the angle to rotate the matrix by
+   * @returns `this`
+   */
+  rotateX(rad) {
+    return _Mat4.rotateX(this, this, rad);
+  }
+  /**
+   * Rotates this {@link Mat4} by the given angle around the Y axis
+   * Equivalent to `Mat4.rotateY(this, this, rad);`
+   *
+   * @param rad - the angle to rotate the matrix by
+   * @returns `this`
+   */
+  rotateY(rad) {
+    return _Mat4.rotateY(this, this, rad);
+  }
+  /**
+   * Rotates this {@link Mat4} by the given angle around the Z axis
+   * Equivalent to `Mat4.rotateZ(this, this, rad);`
+   *
+   * @param rad - the angle to rotate the matrix by
+   * @returns `this`
+   */
+  rotateZ(rad) {
+    return _Mat4.rotateZ(this, this, rad);
+  }
+  /**
+   * Generates a perspective projection matrix with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [-1, 1],
+   * which matches WebGL/OpenGL's clip volume.
+   * Passing null/undefined/no value for far will generate infinite projection matrix.
+   * Equivalent to `Mat4.perspectiveNO(this, fovy, aspect, near, far);`
+   *
+   * @param fovy - Vertical field of view in radians
+   * @param aspect - Aspect ratio. typically viewport width/height
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum, can be null or Infinity
+   * @returns `this`
+   */
+  perspectiveNO(fovy, aspect, near, far) {
+    return _Mat4.perspectiveNO(this, fovy, aspect, near, far);
+  }
+  /**
+   * Generates a perspective projection matrix suitable for WebGPU with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [0, 1],
+   * which matches WebGPU/Vulkan/DirectX/Metal's clip volume.
+   * Passing null/undefined/no value for far will generate infinite projection matrix.
+   * Equivalent to `Mat4.perspectiveZO(this, fovy, aspect, near, far);`
+   *
+   * @param fovy - Vertical field of view in radians
+   * @param aspect - Aspect ratio. typically viewport width/height
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum, can be null or Infinity
+   * @returns `this`
+   */
+  perspectiveZO(fovy, aspect, near, far) {
+    return _Mat4.perspectiveZO(this, fovy, aspect, near, far);
+  }
+  /**
+   * Generates a orthogonal projection matrix with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [-1, 1],
+   * which matches WebGL/OpenGL's clip volume.
+   * Equivalent to `Mat4.orthoNO(this, left, right, bottom, top, near, far);`
+   *
+   * @param left - Left bound of the frustum
+   * @param right - Right bound of the frustum
+   * @param bottom - Bottom bound of the frustum
+   * @param top - Top bound of the frustum
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum
+   * @returns `this`
+   */
+  orthoNO(left, right, bottom, top, near, far) {
+    return _Mat4.orthoNO(this, left, right, bottom, top, near, far);
+  }
+  /**
+   * Generates a orthogonal projection matrix with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [0, 1],
+   * which matches WebGPU/Vulkan/DirectX/Metal's clip volume.
+   * Equivalent to `Mat4.orthoZO(this, left, right, bottom, top, near, far);`
+   *
+   * @param left - Left bound of the frustum
+   * @param right - Right bound of the frustum
+   * @param bottom - Bottom bound of the frustum
+   * @param top - Top bound of the frustum
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum
+   * @returns `this`
+   */
+  orthoZO(left, right, bottom, top, near, far) {
+    return _Mat4.orthoZO(this, left, right, bottom, top, near, far);
+  }
+  //================
+  // Static methods
+  //================
+  /**
+   * Creates a new, identity {@link Mat4}
+   * @category Static
+   *
+   * @returns A new {@link Mat4}
+   */
+  static create() {
+    return new _Mat4();
+  }
+  /**
+   * Creates a new {@link Mat4} initialized with values from an existing matrix
+   * @category Static
+   *
+   * @param a - Matrix to clone
+   * @returns A new {@link Mat4}
+   */
+  static clone(a) {
+    return new _Mat4(a);
+  }
+  /**
+   * Copy the values from one {@link Mat4} to another
+   * @category Static
+   *
+   * @param out - The receiving Matrix
+   * @param a - Matrix to copy
+   * @returns `out`
+   */
+  static copy(out, a) {
+    out[0] = a[0];
+    out[1] = a[1];
+    out[2] = a[2];
+    out[3] = a[3];
+    out[4] = a[4];
+    out[5] = a[5];
+    out[6] = a[6];
+    out[7] = a[7];
+    out[8] = a[8];
+    out[9] = a[9];
+    out[10] = a[10];
+    out[11] = a[11];
+    out[12] = a[12];
+    out[13] = a[13];
+    out[14] = a[14];
+    out[15] = a[15];
+    return out;
+  }
+  /**
+   * Create a new mat4 with the given values
+   * @category Static
+   *
+   * @param values - Matrix components
+   * @returns A new {@link Mat4}
+   */
+  static fromValues(...values) {
+    return new _Mat4(...values);
+  }
+  /**
+   * Set the components of a mat4 to the given values
+   * @category Static
+   *
+   * @param out - The receiving matrix
+   * @param values - Matrix components
+   * @returns `out`
+   */
+  static set(out, ...values) {
+    out[0] = values[0];
+    out[1] = values[1];
+    out[2] = values[2];
+    out[3] = values[3];
+    out[4] = values[4];
+    out[5] = values[5];
+    out[6] = values[6];
+    out[7] = values[7];
+    out[8] = values[8];
+    out[9] = values[9];
+    out[10] = values[10];
+    out[11] = values[11];
+    out[12] = values[12];
+    out[13] = values[13];
+    out[14] = values[14];
+    out[15] = values[15];
+    return out;
+  }
+  /**
+   * Set a {@link Mat4} to the identity matrix
+   * @category Static
+   *
+   * @param out - The receiving Matrix
+   * @returns `out`
+   */
+  static identity(out) {
+    out[0] = 1;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = 1;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[10] = 1;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Transpose the values of a {@link Mat4}
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the source matrix
+   * @returns `out`
+   */
+  static transpose(out, a) {
+    if (out === a) {
+      const a01 = a[1], a02 = a[2], a03 = a[3];
+      const a12 = a[6], a13 = a[7];
+      const a23 = a[11];
+      out[1] = a[4];
+      out[2] = a[8];
+      out[3] = a[12];
+      out[4] = a01;
+      out[6] = a[9];
+      out[7] = a[13];
+      out[8] = a02;
+      out[9] = a12;
+      out[11] = a[14];
+      out[12] = a03;
+      out[13] = a13;
+      out[14] = a23;
+    } else {
+      out[0] = a[0];
+      out[1] = a[4];
+      out[2] = a[8];
+      out[3] = a[12];
+      out[4] = a[1];
+      out[5] = a[5];
+      out[6] = a[9];
+      out[7] = a[13];
+      out[8] = a[2];
+      out[9] = a[6];
+      out[10] = a[10];
+      out[11] = a[14];
+      out[12] = a[3];
+      out[13] = a[7];
+      out[14] = a[11];
+      out[15] = a[15];
+    }
+    return out;
+  }
+  /**
+   * Inverts a {@link Mat4}
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the source matrix
+   * @returns `out` or `null` if the matrix is not invertable
+   */
+  static invert(out, a) {
+    const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+    const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+    const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+    const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+    const b00 = a00 * a11 - a01 * a10;
+    const b01 = a00 * a12 - a02 * a10;
+    const b02 = a00 * a13 - a03 * a10;
+    const b03 = a01 * a12 - a02 * a11;
+    const b04 = a01 * a13 - a03 * a11;
+    const b05 = a02 * a13 - a03 * a12;
+    const b06 = a20 * a31 - a21 * a30;
+    const b07 = a20 * a32 - a22 * a30;
+    const b08 = a20 * a33 - a23 * a30;
+    const b09 = a21 * a32 - a22 * a31;
+    const b10 = a21 * a33 - a23 * a31;
+    const b11 = a22 * a33 - a23 * a32;
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (!det) {
+      return null;
+    }
+    det = 1 / det;
+    out[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det;
+    out[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+    out[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det;
+    out[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+    out[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det;
+    out[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+    out[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det;
+    out[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+    out[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det;
+    out[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+    out[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det;
+    out[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+    out[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det;
+    out[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
+    out[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det;
+    out[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+    return out;
+  }
+  /**
+   * Calculates the adjugate of a {@link Mat4}
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the source matrix
+   * @returns `out`
+   */
+  static adjoint(out, a) {
+    const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+    const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+    const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+    const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+    const b00 = a00 * a11 - a01 * a10;
+    const b01 = a00 * a12 - a02 * a10;
+    const b02 = a00 * a13 - a03 * a10;
+    const b03 = a01 * a12 - a02 * a11;
+    const b04 = a01 * a13 - a03 * a11;
+    const b05 = a02 * a13 - a03 * a12;
+    const b06 = a20 * a31 - a21 * a30;
+    const b07 = a20 * a32 - a22 * a30;
+    const b08 = a20 * a33 - a23 * a30;
+    const b09 = a21 * a32 - a22 * a31;
+    const b10 = a21 * a33 - a23 * a31;
+    const b11 = a22 * a33 - a23 * a32;
+    out[0] = a11 * b11 - a12 * b10 + a13 * b09;
+    out[1] = a02 * b10 - a01 * b11 - a03 * b09;
+    out[2] = a31 * b05 - a32 * b04 + a33 * b03;
+    out[3] = a22 * b04 - a21 * b05 - a23 * b03;
+    out[4] = a12 * b08 - a10 * b11 - a13 * b07;
+    out[5] = a00 * b11 - a02 * b08 + a03 * b07;
+    out[6] = a32 * b02 - a30 * b05 - a33 * b01;
+    out[7] = a20 * b05 - a22 * b02 + a23 * b01;
+    out[8] = a10 * b10 - a11 * b08 + a13 * b06;
+    out[9] = a01 * b08 - a00 * b10 - a03 * b06;
+    out[10] = a30 * b04 - a31 * b02 + a33 * b00;
+    out[11] = a21 * b02 - a20 * b04 - a23 * b00;
+    out[12] = a11 * b07 - a10 * b09 - a12 * b06;
+    out[13] = a00 * b09 - a01 * b07 + a02 * b06;
+    out[14] = a31 * b01 - a30 * b03 - a32 * b00;
+    out[15] = a20 * b03 - a21 * b01 + a22 * b00;
+    return out;
+  }
+  /**
+   * Calculates the determinant of a {@link Mat4}
+   * @category Static
+   *
+   * @param a - the source matrix
+   * @returns determinant of a
+   */
+  static determinant(a) {
+    const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+    const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+    const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+    const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+    const b0 = a00 * a11 - a01 * a10;
+    const b1 = a00 * a12 - a02 * a10;
+    const b2 = a01 * a12 - a02 * a11;
+    const b3 = a20 * a31 - a21 * a30;
+    const b4 = a20 * a32 - a22 * a30;
+    const b5 = a21 * a32 - a22 * a31;
+    const b6 = a00 * b5 - a01 * b4 + a02 * b3;
+    const b7 = a10 * b5 - a11 * b4 + a12 * b3;
+    const b8 = a20 * b2 - a21 * b1 + a22 * b0;
+    const b9 = a30 * b2 - a31 * b1 + a32 * b0;
+    return a13 * b6 - a03 * b7 + a33 * b8 - a23 * b9;
+  }
+  /**
+   * Multiplies two {@link Mat4}s
+   * @category Static
+   *
+   * @param out - The receiving Matrix
+   * @param a - The first operand
+   * @param b - The second operand
+   * @returns `out`
+   */
+  static multiply(out, a, b) {
+    const a00 = a[0];
+    const a01 = a[1];
+    const a02 = a[2];
+    const a03 = a[3];
+    const a10 = a[4];
+    const a11 = a[5];
+    const a12 = a[6];
+    const a13 = a[7];
+    const a20 = a[8];
+    const a21 = a[9];
+    const a22 = a[10];
+    const a23 = a[11];
+    const a30 = a[12];
+    const a31 = a[13];
+    const a32 = a[14];
+    const a33 = a[15];
+    let b0 = b[0];
+    let b1 = b[1];
+    let b2 = b[2];
+    let b3 = b[3];
+    out[0] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+    out[1] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+    out[2] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+    out[3] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+    b0 = b[4];
+    b1 = b[5];
+    b2 = b[6];
+    b3 = b[7];
+    out[4] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+    out[5] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+    out[6] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+    out[7] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+    b0 = b[8];
+    b1 = b[9];
+    b2 = b[10];
+    b3 = b[11];
+    out[8] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+    out[9] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+    out[10] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+    out[11] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+    b0 = b[12];
+    b1 = b[13];
+    b2 = b[14];
+    b3 = b[15];
+    out[12] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+    out[13] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+    out[14] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+    out[15] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+    return out;
+  }
+  /**
+   * Alias for {@link Mat4.multiply}
+   * @category Static
+   */
+  static mul(out, a, b) {
+    return out;
+  }
+  /**
+   * Translate a {@link Mat4} by the given vector
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the matrix to translate
+   * @param v - vector to translate by
+   * @returns `out`
+   */
+  static translate(out, a, v) {
+    const x = v[0];
+    const y = v[1];
+    const z = v[2];
+    if (a === out) {
+      out[12] = a[0] * x + a[4] * y + a[8] * z + a[12];
+      out[13] = a[1] * x + a[5] * y + a[9] * z + a[13];
+      out[14] = a[2] * x + a[6] * y + a[10] * z + a[14];
+      out[15] = a[3] * x + a[7] * y + a[11] * z + a[15];
+    } else {
+      const a00 = a[0];
+      const a01 = a[1];
+      const a02 = a[2];
+      const a03 = a[3];
+      const a10 = a[4];
+      const a11 = a[5];
+      const a12 = a[6];
+      const a13 = a[7];
+      const a20 = a[8];
+      const a21 = a[9];
+      const a22 = a[10];
+      const a23 = a[11];
+      out[0] = a00;
+      out[1] = a01;
+      out[2] = a02;
+      out[3] = a03;
+      out[4] = a10;
+      out[5] = a11;
+      out[6] = a12;
+      out[7] = a13;
+      out[8] = a20;
+      out[9] = a21;
+      out[10] = a22;
+      out[11] = a23;
+      out[12] = a00 * x + a10 * y + a20 * z + a[12];
+      out[13] = a01 * x + a11 * y + a21 * z + a[13];
+      out[14] = a02 * x + a12 * y + a22 * z + a[14];
+      out[15] = a03 * x + a13 * y + a23 * z + a[15];
+    }
+    return out;
+  }
+  /**
+   * Scales the {@link Mat4} by the dimensions in the given {@link Vec3} not using vectorization
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the matrix to scale
+   * @param v - the {@link Vec3} to scale the matrix by
+   * @returns `out`
+   **/
+  static scale(out, a, v) {
+    const x = v[0];
+    const y = v[1];
+    const z = v[2];
+    out[0] = a[0] * x;
+    out[1] = a[1] * x;
+    out[2] = a[2] * x;
+    out[3] = a[3] * x;
+    out[4] = a[4] * y;
+    out[5] = a[5] * y;
+    out[6] = a[6] * y;
+    out[7] = a[7] * y;
+    out[8] = a[8] * z;
+    out[9] = a[9] * z;
+    out[10] = a[10] * z;
+    out[11] = a[11] * z;
+    out[12] = a[12];
+    out[13] = a[13];
+    out[14] = a[14];
+    out[15] = a[15];
+    return out;
+  }
+  /**
+   * Rotates a {@link Mat4} by the given angle around the given axis
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the matrix to rotate
+   * @param rad - the angle to rotate the matrix by
+   * @param axis - the axis to rotate around
+   * @returns `out` or `null` if axis has a length of 0
+   */
+  static rotate(out, a, rad, axis) {
+    let x = axis[0];
+    let y = axis[1];
+    let z = axis[2];
+    let len = Math.sqrt(x * x + y * y + z * z);
+    if (len < EPSILON) {
+      return null;
+    }
+    len = 1 / len;
+    x *= len;
+    y *= len;
+    z *= len;
+    const s = Math.sin(rad);
+    const c = Math.cos(rad);
+    const t = 1 - c;
+    const a00 = a[0];
+    const a01 = a[1];
+    const a02 = a[2];
+    const a03 = a[3];
+    const a10 = a[4];
+    const a11 = a[5];
+    const a12 = a[6];
+    const a13 = a[7];
+    const a20 = a[8];
+    const a21 = a[9];
+    const a22 = a[10];
+    const a23 = a[11];
+    const b00 = x * x * t + c;
+    const b01 = y * x * t + z * s;
+    const b02 = z * x * t - y * s;
+    const b10 = x * y * t - z * s;
+    const b11 = y * y * t + c;
+    const b12 = z * y * t + x * s;
+    const b20 = x * z * t + y * s;
+    const b21 = y * z * t - x * s;
+    const b22 = z * z * t + c;
+    out[0] = a00 * b00 + a10 * b01 + a20 * b02;
+    out[1] = a01 * b00 + a11 * b01 + a21 * b02;
+    out[2] = a02 * b00 + a12 * b01 + a22 * b02;
+    out[3] = a03 * b00 + a13 * b01 + a23 * b02;
+    out[4] = a00 * b10 + a10 * b11 + a20 * b12;
+    out[5] = a01 * b10 + a11 * b11 + a21 * b12;
+    out[6] = a02 * b10 + a12 * b11 + a22 * b12;
+    out[7] = a03 * b10 + a13 * b11 + a23 * b12;
+    out[8] = a00 * b20 + a10 * b21 + a20 * b22;
+    out[9] = a01 * b20 + a11 * b21 + a21 * b22;
+    out[10] = a02 * b20 + a12 * b21 + a22 * b22;
+    out[11] = a03 * b20 + a13 * b21 + a23 * b22;
+    if (a !== out) {
+      out[12] = a[12];
+      out[13] = a[13];
+      out[14] = a[14];
+      out[15] = a[15];
+    }
+    return out;
+  }
+  /**
+   * Rotates a matrix by the given angle around the X axis
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the matrix to rotate
+   * @param rad - the angle to rotate the matrix by
+   * @returns `out`
+   */
+  static rotateX(out, a, rad) {
+    let s = Math.sin(rad);
+    let c = Math.cos(rad);
+    let a10 = a[4];
+    let a11 = a[5];
+    let a12 = a[6];
+    let a13 = a[7];
+    let a20 = a[8];
+    let a21 = a[9];
+    let a22 = a[10];
+    let a23 = a[11];
+    if (a !== out) {
+      out[0] = a[0];
+      out[1] = a[1];
+      out[2] = a[2];
+      out[3] = a[3];
+      out[12] = a[12];
+      out[13] = a[13];
+      out[14] = a[14];
+      out[15] = a[15];
+    }
+    out[4] = a10 * c + a20 * s;
+    out[5] = a11 * c + a21 * s;
+    out[6] = a12 * c + a22 * s;
+    out[7] = a13 * c + a23 * s;
+    out[8] = a20 * c - a10 * s;
+    out[9] = a21 * c - a11 * s;
+    out[10] = a22 * c - a12 * s;
+    out[11] = a23 * c - a13 * s;
+    return out;
+  }
+  /**
+   * Rotates a matrix by the given angle around the Y axis
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the matrix to rotate
+   * @param rad - the angle to rotate the matrix by
+   * @returns `out`
+   */
+  static rotateY(out, a, rad) {
+    let s = Math.sin(rad);
+    let c = Math.cos(rad);
+    let a00 = a[0];
+    let a01 = a[1];
+    let a02 = a[2];
+    let a03 = a[3];
+    let a20 = a[8];
+    let a21 = a[9];
+    let a22 = a[10];
+    let a23 = a[11];
+    if (a !== out) {
+      out[4] = a[4];
+      out[5] = a[5];
+      out[6] = a[6];
+      out[7] = a[7];
+      out[12] = a[12];
+      out[13] = a[13];
+      out[14] = a[14];
+      out[15] = a[15];
+    }
+    out[0] = a00 * c - a20 * s;
+    out[1] = a01 * c - a21 * s;
+    out[2] = a02 * c - a22 * s;
+    out[3] = a03 * c - a23 * s;
+    out[8] = a00 * s + a20 * c;
+    out[9] = a01 * s + a21 * c;
+    out[10] = a02 * s + a22 * c;
+    out[11] = a03 * s + a23 * c;
+    return out;
+  }
+  /**
+   * Rotates a matrix by the given angle around the Z axis
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the matrix to rotate
+   * @param rad - the angle to rotate the matrix by
+   * @returns `out`
+   */
+  static rotateZ(out, a, rad) {
+    let s = Math.sin(rad);
+    let c = Math.cos(rad);
+    let a00 = a[0];
+    let a01 = a[1];
+    let a02 = a[2];
+    let a03 = a[3];
+    let a10 = a[4];
+    let a11 = a[5];
+    let a12 = a[6];
+    let a13 = a[7];
+    if (a !== out) {
+      out[8] = a[8];
+      out[9] = a[9];
+      out[10] = a[10];
+      out[11] = a[11];
+      out[12] = a[12];
+      out[13] = a[13];
+      out[14] = a[14];
+      out[15] = a[15];
+    }
+    out[0] = a00 * c + a10 * s;
+    out[1] = a01 * c + a11 * s;
+    out[2] = a02 * c + a12 * s;
+    out[3] = a03 * c + a13 * s;
+    out[4] = a10 * c - a00 * s;
+    out[5] = a11 * c - a01 * s;
+    out[6] = a12 * c - a02 * s;
+    out[7] = a13 * c - a03 * s;
+    return out;
+  }
+  /**
+   * Creates a {@link Mat4} from a vector translation
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.translate(dest, dest, vec);
+   * @category Static
+   *
+   * @param out - {@link Mat4} receiving operation result
+   * @param v - Translation vector
+   * @returns `out`
+   */
+  static fromTranslation(out, v) {
+    out[0] = 1;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = 1;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[10] = 1;
+    out[11] = 0;
+    out[12] = v[0];
+    out[13] = v[1];
+    out[14] = v[2];
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Creates a {@link Mat4} from a vector scaling
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.scale(dest, dest, vec);
+   * @category Static
+   *
+   * @param out - {@link Mat4} receiving operation result
+   * @param v - Scaling vector
+   * @returns `out`
+   */
+  static fromScaling(out, v) {
+    out[0] = v[0];
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = v[1];
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[10] = v[2];
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Creates a {@link Mat4} from a given angle around a given axis
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.rotate(dest, dest, rad, axis);
+   * @category Static
+   *
+   * @param out - {@link Mat4} receiving operation result
+   * @param rad - the angle to rotate the matrix by
+   * @param axis - the axis to rotate around
+   * @returns `out` or `null` if `axis` has a length of 0
+   */
+  static fromRotation(out, rad, axis) {
+    let x = axis[0];
+    let y = axis[1];
+    let z = axis[2];
+    let len = Math.sqrt(x * x + y * y + z * z);
+    if (len < EPSILON) {
+      return null;
+    }
+    len = 1 / len;
+    x *= len;
+    y *= len;
+    z *= len;
+    const s = Math.sin(rad);
+    const c = Math.cos(rad);
+    const t = 1 - c;
+    out[0] = x * x * t + c;
+    out[1] = y * x * t + z * s;
+    out[2] = z * x * t - y * s;
+    out[3] = 0;
+    out[4] = x * y * t - z * s;
+    out[5] = y * y * t + c;
+    out[6] = z * y * t + x * s;
+    out[7] = 0;
+    out[8] = x * z * t + y * s;
+    out[9] = y * z * t - x * s;
+    out[10] = z * z * t + c;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Creates a matrix from the given angle around the X axis
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.rotateX(dest, dest, rad);
+   * @category Static
+   *
+   * @param out - mat4 receiving operation result
+   * @param rad - the angle to rotate the matrix by
+   * @returns `out`
+   */
+  static fromXRotation(out, rad) {
+    let s = Math.sin(rad);
+    let c = Math.cos(rad);
+    out[0] = 1;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = c;
+    out[6] = s;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = -s;
+    out[10] = c;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Creates a matrix from the given angle around the Y axis
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.rotateY(dest, dest, rad);
+   * @category Static
+   *
+   * @param out - mat4 receiving operation result
+   * @param rad - the angle to rotate the matrix by
+   * @returns `out`
+   */
+  static fromYRotation(out, rad) {
+    let s = Math.sin(rad);
+    let c = Math.cos(rad);
+    out[0] = c;
+    out[1] = 0;
+    out[2] = -s;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = 1;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = s;
+    out[9] = 0;
+    out[10] = c;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Creates a matrix from the given angle around the Z axis
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.rotateZ(dest, dest, rad);
+   * @category Static
+   *
+   * @param out - mat4 receiving operation result
+   * @param rad - the angle to rotate the matrix by
+   * @returns `out`
+   */
+  static fromZRotation(out, rad) {
+    const s = Math.sin(rad);
+    const c = Math.cos(rad);
+    out[0] = c;
+    out[1] = s;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = -s;
+    out[5] = c;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[10] = 1;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Creates a matrix from a quaternion rotation and vector translation
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.translate(dest, vec);
+   *     let quatMat = mat4.create();
+   *     quat4.toMat4(quat, quatMat);
+   *     mat4.multiply(dest, quatMat);
+   * @category Static
+   *
+   * @param out - mat4 receiving operation result
+   * @param q - Rotation quaternion
+   * @param v - Translation vector
+   * @returns `out`
+   */
+  static fromRotationTranslation(out, q, v) {
+    const x = q[0];
+    const y = q[1];
+    const z = q[2];
+    const w = q[3];
+    const x2 = x + x;
+    const y2 = y + y;
+    const z2 = z + z;
+    const xx = x * x2;
+    const xy = x * y2;
+    const xz = x * z2;
+    const yy = y * y2;
+    const yz = y * z2;
+    const zz = z * z2;
+    const wx = w * x2;
+    const wy = w * y2;
+    const wz = w * z2;
+    out[0] = 1 - (yy + zz);
+    out[1] = xy + wz;
+    out[2] = xz - wy;
+    out[3] = 0;
+    out[4] = xy - wz;
+    out[5] = 1 - (xx + zz);
+    out[6] = yz + wx;
+    out[7] = 0;
+    out[8] = xz + wy;
+    out[9] = yz - wx;
+    out[10] = 1 - (xx + yy);
+    out[11] = 0;
+    out[12] = v[0];
+    out[13] = v[1];
+    out[14] = v[2];
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Sets a {@link Mat4} from a {@link Quat2}.
+   * @category Static
+   *
+   * @param out - Matrix
+   * @param a - Dual Quaternion
+   * @returns `out`
+   */
+  static fromQuat2(out, a) {
+    const bx = -a[0];
+    const by = -a[1];
+    const bz = -a[2];
+    const bw = a[3];
+    const ax = a[4];
+    const ay = a[5];
+    const az = a[6];
+    const aw = a[7];
+    let magnitude = bx * bx + by * by + bz * bz + bw * bw;
+    if (magnitude > 0) {
+      tmpVec3[0] = (ax * bw + aw * bx + ay * bz - az * by) * 2 / magnitude;
+      tmpVec3[1] = (ay * bw + aw * by + az * bx - ax * bz) * 2 / magnitude;
+      tmpVec3[2] = (az * bw + aw * bz + ax * by - ay * bx) * 2 / magnitude;
+    } else {
+      tmpVec3[0] = (ax * bw + aw * bx + ay * bz - az * by) * 2;
+      tmpVec3[1] = (ay * bw + aw * by + az * bx - ax * bz) * 2;
+      tmpVec3[2] = (az * bw + aw * bz + ax * by - ay * bx) * 2;
+    }
+    _Mat4.fromRotationTranslation(out, a, tmpVec3);
+    return out;
+  }
+  /**
+   * Calculates a {@link Mat4} normal matrix (transpose inverse) from a {@link Mat4}
+   * @category Static
+   *
+   * @param out - Matrix receiving operation result
+   * @param a - Mat4 to derive the normal matrix from
+   * @returns `out` or `null` if the matrix is not invertable
+   */
+  static normalFromMat4(out, a) {
+    const a00 = a[0];
+    const a01 = a[1];
+    const a02 = a[2];
+    const a03 = a[3];
+    const a10 = a[4];
+    const a11 = a[5];
+    const a12 = a[6];
+    const a13 = a[7];
+    const a20 = a[8];
+    const a21 = a[9];
+    const a22 = a[10];
+    const a23 = a[11];
+    const a30 = a[12];
+    const a31 = a[13];
+    const a32 = a[14];
+    const a33 = a[15];
+    const b00 = a00 * a11 - a01 * a10;
+    const b01 = a00 * a12 - a02 * a10;
+    const b02 = a00 * a13 - a03 * a10;
+    const b03 = a01 * a12 - a02 * a11;
+    const b04 = a01 * a13 - a03 * a11;
+    const b05 = a02 * a13 - a03 * a12;
+    const b06 = a20 * a31 - a21 * a30;
+    const b07 = a20 * a32 - a22 * a30;
+    const b08 = a20 * a33 - a23 * a30;
+    const b09 = a21 * a32 - a22 * a31;
+    const b10 = a21 * a33 - a23 * a31;
+    const b11 = a22 * a33 - a23 * a32;
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (!det) {
+      return null;
+    }
+    det = 1 / det;
+    out[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det;
+    out[1] = (a12 * b08 - a10 * b11 - a13 * b07) * det;
+    out[2] = (a10 * b10 - a11 * b08 + a13 * b06) * det;
+    out[3] = 0;
+    out[4] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+    out[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+    out[6] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+    out[7] = 0;
+    out[8] = (a31 * b05 - a32 * b04 + a33 * b03) * det;
+    out[9] = (a32 * b02 - a30 * b05 - a33 * b01) * det;
+    out[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Calculates a {@link Mat4} normal matrix (transpose inverse) from a {@link Mat4}
+   * This version omits the calculation of the constant factor (1/determinant), so
+   * any normals transformed with it will need to be renormalized.
+   * From https://stackoverflow.com/a/27616419/25968
+   * @category Static
+   *
+   * @param out - Matrix receiving operation result
+   * @param a - Mat4 to derive the normal matrix from
+   * @returns `out`
+   */
+  static normalFromMat4Fast(out, a) {
+    const ax = a[0];
+    const ay = a[1];
+    const az = a[2];
+    const bx = a[4];
+    const by = a[5];
+    const bz = a[6];
+    const cx = a[8];
+    const cy = a[9];
+    const cz = a[10];
+    out[0] = by * cz - cz * cy;
+    out[1] = bz * cx - cx * cz;
+    out[2] = bx * cy - cy * cx;
+    out[3] = 0;
+    out[4] = cy * az - cz * ay;
+    out[5] = cz * ax - cx * az;
+    out[6] = cx * ay - cy * ax;
+    out[7] = 0;
+    out[8] = ay * bz - az * by;
+    out[9] = az * bx - ax * bz;
+    out[10] = ax * by - ay * bx;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Returns the translation vector component of a transformation
+   * matrix. If a matrix is built with fromRotationTranslation,
+   * the returned vector will be the same as the translation vector
+   * originally supplied.
+   * @category Static
+   *
+   * @param  {vec3} out Vector to receive translation component
+   * @param  {ReadonlyMat4} mat Matrix to be decomposed (input)
+   * @return {vec3} out
+   */
+  static getTranslation(out, mat) {
+    out[0] = mat[12];
+    out[1] = mat[13];
+    out[2] = mat[14];
+    return out;
+  }
+  /**
+   * Returns the scaling factor component of a transformation
+   * matrix. If a matrix is built with fromRotationTranslationScale
+   * with a normalized Quaternion parameter, the returned vector will be
+   * the same as the scaling vector
+   * originally supplied.
+   * @category Static
+   *
+   * @param  {vec3} out Vector to receive scaling factor component
+   * @param  {ReadonlyMat4} mat Matrix to be decomposed (input)
+   * @return {vec3} out
+   */
+  static getScaling(out, mat) {
+    const m11 = mat[0];
+    const m12 = mat[1];
+    const m13 = mat[2];
+    const m21 = mat[4];
+    const m22 = mat[5];
+    const m23 = mat[6];
+    const m31 = mat[8];
+    const m32 = mat[9];
+    const m33 = mat[10];
+    out[0] = Math.sqrt(m11 * m11 + m12 * m12 + m13 * m13);
+    out[1] = Math.sqrt(m21 * m21 + m22 * m22 + m23 * m23);
+    out[2] = Math.sqrt(m31 * m31 + m32 * m32 + m33 * m33);
+    return out;
+  }
+  /**
+   * Returns a quaternion representing the rotational component
+   * of a transformation matrix. If a matrix is built with
+   * fromRotationTranslation, the returned quaternion will be the
+   * same as the quaternion originally supplied.
+   * @category Static
+   *
+   * @param out - Quaternion to receive the rotation component
+   * @param mat - Matrix to be decomposed (input)
+   * @return `out`
+   */
+  static getRotation(out, mat) {
+    _Mat4.getScaling(tmpVec3, mat);
+    const is1 = 1 / tmpVec3[0];
+    const is2 = 1 / tmpVec3[1];
+    const is3 = 1 / tmpVec3[2];
+    const sm11 = mat[0] * is1;
+    const sm12 = mat[1] * is2;
+    const sm13 = mat[2] * is3;
+    const sm21 = mat[4] * is1;
+    const sm22 = mat[5] * is2;
+    const sm23 = mat[6] * is3;
+    const sm31 = mat[8] * is1;
+    const sm32 = mat[9] * is2;
+    const sm33 = mat[10] * is3;
+    const trace = sm11 + sm22 + sm33;
+    let S = 0;
+    if (trace > 0) {
+      S = Math.sqrt(trace + 1) * 2;
+      out[3] = 0.25 * S;
+      out[0] = (sm23 - sm32) / S;
+      out[1] = (sm31 - sm13) / S;
+      out[2] = (sm12 - sm21) / S;
+    } else if (sm11 > sm22 && sm11 > sm33) {
+      S = Math.sqrt(1 + sm11 - sm22 - sm33) * 2;
+      out[3] = (sm23 - sm32) / S;
+      out[0] = 0.25 * S;
+      out[1] = (sm12 + sm21) / S;
+      out[2] = (sm31 + sm13) / S;
+    } else if (sm22 > sm33) {
+      S = Math.sqrt(1 + sm22 - sm11 - sm33) * 2;
+      out[3] = (sm31 - sm13) / S;
+      out[0] = (sm12 + sm21) / S;
+      out[1] = 0.25 * S;
+      out[2] = (sm23 + sm32) / S;
+    } else {
+      S = Math.sqrt(1 + sm33 - sm11 - sm22) * 2;
+      out[3] = (sm12 - sm21) / S;
+      out[0] = (sm31 + sm13) / S;
+      out[1] = (sm23 + sm32) / S;
+      out[2] = 0.25 * S;
+    }
+    return out;
+  }
+  /**
+   * Decomposes a transformation matrix into its rotation, translation
+   * and scale components. Returns only the rotation component
+   * @category Static
+   *
+   * @param out_r - Quaternion to receive the rotation component
+   * @param out_t - Vector to receive the translation vector
+   * @param out_s - Vector to receive the scaling factor
+   * @param mat - Matrix to be decomposed (input)
+   * @returns `out_r`
+   */
+  static decompose(out_r, out_t, out_s, mat) {
+    out_t[0] = mat[12];
+    out_t[1] = mat[13];
+    out_t[2] = mat[14];
+    const m11 = mat[0];
+    const m12 = mat[1];
+    const m13 = mat[2];
+    const m21 = mat[4];
+    const m22 = mat[5];
+    const m23 = mat[6];
+    const m31 = mat[8];
+    const m32 = mat[9];
+    const m33 = mat[10];
+    out_s[0] = Math.sqrt(m11 * m11 + m12 * m12 + m13 * m13);
+    out_s[1] = Math.sqrt(m21 * m21 + m22 * m22 + m23 * m23);
+    out_s[2] = Math.sqrt(m31 * m31 + m32 * m32 + m33 * m33);
+    const is1 = 1 / out_s[0];
+    const is2 = 1 / out_s[1];
+    const is3 = 1 / out_s[2];
+    const sm11 = m11 * is1;
+    const sm12 = m12 * is2;
+    const sm13 = m13 * is3;
+    const sm21 = m21 * is1;
+    const sm22 = m22 * is2;
+    const sm23 = m23 * is3;
+    const sm31 = m31 * is1;
+    const sm32 = m32 * is2;
+    const sm33 = m33 * is3;
+    const trace = sm11 + sm22 + sm33;
+    let S = 0;
+    if (trace > 0) {
+      S = Math.sqrt(trace + 1) * 2;
+      out_r[3] = 0.25 * S;
+      out_r[0] = (sm23 - sm32) / S;
+      out_r[1] = (sm31 - sm13) / S;
+      out_r[2] = (sm12 - sm21) / S;
+    } else if (sm11 > sm22 && sm11 > sm33) {
+      S = Math.sqrt(1 + sm11 - sm22 - sm33) * 2;
+      out_r[3] = (sm23 - sm32) / S;
+      out_r[0] = 0.25 * S;
+      out_r[1] = (sm12 + sm21) / S;
+      out_r[2] = (sm31 + sm13) / S;
+    } else if (sm22 > sm33) {
+      S = Math.sqrt(1 + sm22 - sm11 - sm33) * 2;
+      out_r[3] = (sm31 - sm13) / S;
+      out_r[0] = (sm12 + sm21) / S;
+      out_r[1] = 0.25 * S;
+      out_r[2] = (sm23 + sm32) / S;
+    } else {
+      S = Math.sqrt(1 + sm33 - sm11 - sm22) * 2;
+      out_r[3] = (sm12 - sm21) / S;
+      out_r[0] = (sm31 + sm13) / S;
+      out_r[1] = (sm23 + sm32) / S;
+      out_r[2] = 0.25 * S;
+    }
+    return out_r;
+  }
+  /**
+   * Creates a matrix from a quaternion rotation, vector translation and vector scale
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.translate(dest, vec);
+   *     let quatMat = mat4.create();
+   *     quat4.toMat4(quat, quatMat);
+   *     mat4.multiply(dest, quatMat);
+   *     mat4.scale(dest, scale);
+   * @category Static
+   *
+   * @param out - mat4 receiving operation result
+   * @param q - Rotation quaternion
+   * @param v - Translation vector
+   * @param s - Scaling vector
+   * @returns `out`
+   */
+  static fromRotationTranslationScale(out, q, v, s) {
+    const x = q[0];
+    const y = q[1];
+    const z = q[2];
+    const w = q[3];
+    const x2 = x + x;
+    const y2 = y + y;
+    const z2 = z + z;
+    const xx = x * x2;
+    const xy = x * y2;
+    const xz = x * z2;
+    const yy = y * y2;
+    const yz = y * z2;
+    const zz = z * z2;
+    const wx = w * x2;
+    const wy = w * y2;
+    const wz = w * z2;
+    const sx = s[0];
+    const sy = s[1];
+    const sz = s[2];
+    out[0] = (1 - (yy + zz)) * sx;
+    out[1] = (xy + wz) * sx;
+    out[2] = (xz - wy) * sx;
+    out[3] = 0;
+    out[4] = (xy - wz) * sy;
+    out[5] = (1 - (xx + zz)) * sy;
+    out[6] = (yz + wx) * sy;
+    out[7] = 0;
+    out[8] = (xz + wy) * sz;
+    out[9] = (yz - wx) * sz;
+    out[10] = (1 - (xx + yy)) * sz;
+    out[11] = 0;
+    out[12] = v[0];
+    out[13] = v[1];
+    out[14] = v[2];
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Creates a matrix from a quaternion rotation, vector translation and vector scale, rotating and scaling around the given origin
+   * This is equivalent to (but much faster than):
+   *
+   *     mat4.identity(dest);
+   *     mat4.translate(dest, vec);
+   *     mat4.translate(dest, origin);
+   *     let quatMat = mat4.create();
+   *     quat4.toMat4(quat, quatMat);
+   *     mat4.multiply(dest, quatMat);
+   *     mat4.scale(dest, scale)
+   *     mat4.translate(dest, negativeOrigin);
+   * @category Static
+   *
+   * @param out - mat4 receiving operation result
+   * @param q - Rotation quaternion
+   * @param v - Translation vector
+   * @param s - Scaling vector
+   * @param o - The origin vector around which to scale and rotate
+   * @returns `out`
+   */
+  static fromRotationTranslationScaleOrigin(out, q, v, s, o) {
+    const x = q[0];
+    const y = q[1];
+    const z = q[2];
+    const w = q[3];
+    const x2 = x + x;
+    const y2 = y + y;
+    const z2 = z + z;
+    const xx = x * x2;
+    const xy = x * y2;
+    const xz = x * z2;
+    const yy = y * y2;
+    const yz = y * z2;
+    const zz = z * z2;
+    const wx = w * x2;
+    const wy = w * y2;
+    const wz = w * z2;
+    const sx = s[0];
+    const sy = s[1];
+    const sz = s[2];
+    const ox = o[0];
+    const oy = o[1];
+    const oz = o[2];
+    const out0 = (1 - (yy + zz)) * sx;
+    const out1 = (xy + wz) * sx;
+    const out2 = (xz - wy) * sx;
+    const out4 = (xy - wz) * sy;
+    const out5 = (1 - (xx + zz)) * sy;
+    const out6 = (yz + wx) * sy;
+    const out8 = (xz + wy) * sz;
+    const out9 = (yz - wx) * sz;
+    const out10 = (1 - (xx + yy)) * sz;
+    out[0] = out0;
+    out[1] = out1;
+    out[2] = out2;
+    out[3] = 0;
+    out[4] = out4;
+    out[5] = out5;
+    out[6] = out6;
+    out[7] = 0;
+    out[8] = out8;
+    out[9] = out9;
+    out[10] = out10;
+    out[11] = 0;
+    out[12] = v[0] + ox - (out0 * ox + out4 * oy + out8 * oz);
+    out[13] = v[1] + oy - (out1 * ox + out5 * oy + out9 * oz);
+    out[14] = v[2] + oz - (out2 * ox + out6 * oy + out10 * oz);
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Calculates a 4x4 matrix from the given quaternion
+   * @category Static
+   *
+   * @param out - mat4 receiving operation result
+   * @param q - Quaternion to create matrix from
+   * @returns `out`
+   */
+  static fromQuat(out, q) {
+    const x = q[0];
+    const y = q[1];
+    const z = q[2];
+    const w = q[3];
+    const x2 = x + x;
+    const y2 = y + y;
+    const z2 = z + z;
+    const xx = x * x2;
+    const yx = y * x2;
+    const yy = y * y2;
+    const zx = z * x2;
+    const zy = z * y2;
+    const zz = z * z2;
+    const wx = w * x2;
+    const wy = w * y2;
+    const wz = w * z2;
+    out[0] = 1 - yy - zz;
+    out[1] = yx + wz;
+    out[2] = zx - wy;
+    out[3] = 0;
+    out[4] = yx - wz;
+    out[5] = 1 - xx - zz;
+    out[6] = zy + wx;
+    out[7] = 0;
+    out[8] = zx + wy;
+    out[9] = zy - wx;
+    out[10] = 1 - xx - yy;
+    out[11] = 0;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = 0;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Generates a frustum matrix with the given bounds
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [-1, 1],
+   * which matches WebGL/OpenGL's clip volume.
+   * Passing null/undefined/no value for far will generate infinite projection matrix.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param left - Left bound of the frustum
+   * @param right - Right bound of the frustum
+   * @param bottom - Bottom bound of the frustum
+   * @param top - Top bound of the frustum
+   * @param near - Near bound of the frustum
+   * @param far -  Far bound of the frustum, can be null or Infinity
+   * @returns `out`
+   */
+  static frustumNO(out, left, right, bottom, top, near, far = Infinity) {
+    const rl = 1 / (right - left);
+    const tb = 1 / (top - bottom);
+    out[0] = near * 2 * rl;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = near * 2 * tb;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = (right + left) * rl;
+    out[9] = (top + bottom) * tb;
+    out[11] = -1;
+    out[12] = 0;
+    out[13] = 0;
+    out[15] = 0;
+    if (far != null && far !== Infinity) {
+      const nf = 1 / (near - far);
+      out[10] = (far + near) * nf;
+      out[14] = 2 * far * near * nf;
+    } else {
+      out[10] = -1;
+      out[14] = -2 * near;
+    }
+    return out;
+  }
+  /**
+   * Alias for {@link Mat4.frustumNO}
+   * @category Static
+   * @deprecated Use {@link Mat4.frustumNO} or {@link Mat4.frustumZO} explicitly
+   */
+  static frustum(out, left, right, bottom, top, near, far = Infinity) {
+    return out;
+  }
+  /**
+   * Generates a frustum matrix with the given bounds
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [0, 1],
+   * which matches WebGPU/Vulkan/DirectX/Metal's clip volume.
+   * Passing null/undefined/no value for far will generate infinite projection matrix.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param left - Left bound of the frustum
+   * @param right - Right bound of the frustum
+   * @param bottom - Bottom bound of the frustum
+   * @param top - Top bound of the frustum
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum, can be null or Infinity
+   * @returns `out`
+   */
+  static frustumZO(out, left, right, bottom, top, near, far = Infinity) {
+    const rl = 1 / (right - left);
+    const tb = 1 / (top - bottom);
+    out[0] = near * 2 * rl;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = near * 2 * tb;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = (right + left) * rl;
+    out[9] = (top + bottom) * tb;
+    out[11] = -1;
+    out[12] = 0;
+    out[13] = 0;
+    out[15] = 0;
+    if (far != null && far !== Infinity) {
+      const nf = 1 / (near - far);
+      out[10] = far * nf;
+      out[14] = far * near * nf;
+    } else {
+      out[10] = -1;
+      out[14] = -near;
+    }
+    return out;
+  }
+  /**
+   * Generates a perspective projection matrix with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [-1, 1],
+   * which matches WebGL/OpenGL's clip volume.
+   * Passing null/undefined/no value for far will generate infinite projection matrix.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param fovy - Vertical field of view in radians
+   * @param aspect - Aspect ratio. typically viewport width/height
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum, can be null or Infinity
+   * @returns `out`
+   */
+  static perspectiveNO(out, fovy, aspect, near, far = Infinity) {
+    const f = 1 / Math.tan(fovy / 2);
+    out[0] = f / aspect;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = f;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[11] = -1;
+    out[12] = 0;
+    out[13] = 0;
+    out[15] = 0;
+    if (far != null && far !== Infinity) {
+      const nf = 1 / (near - far);
+      out[10] = (far + near) * nf;
+      out[14] = 2 * far * near * nf;
+    } else {
+      out[10] = -1;
+      out[14] = -2 * near;
+    }
+    return out;
+  }
+  /**
+   * Alias for {@link Mat4.perspectiveNO}
+   * @category Static
+   * @deprecated Use {@link Mat4.perspectiveNO} or {@link Mat4.perspectiveZO} explicitly
+   */
+  static perspective(out, fovy, aspect, near, far = Infinity) {
+    return out;
+  }
+  /**
+   * Generates a perspective projection matrix suitable for WebGPU with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [0, 1],
+   * which matches WebGPU/Vulkan/DirectX/Metal's clip volume.
+   * Passing null/undefined/no value for far will generate infinite projection matrix.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param fovy - Vertical field of view in radians
+   * @param aspect - Aspect ratio. typically viewport width/height
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum, can be null or Infinity
+   * @returns `out`
+   */
+  static perspectiveZO(out, fovy, aspect, near, far = Infinity) {
+    const f = 1 / Math.tan(fovy / 2);
+    out[0] = f / aspect;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = f;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[11] = -1;
+    out[12] = 0;
+    out[13] = 0;
+    out[15] = 0;
+    if (far != null && far !== Infinity) {
+      const nf = 1 / (near - far);
+      out[10] = far * nf;
+      out[14] = far * near * nf;
+    } else {
+      out[10] = -1;
+      out[14] = -near;
+    }
+    return out;
+  }
+  /**
+   * Generates a perspective projection matrix with the given field of view.
+   * This is primarily useful for generating projection matrices to be used
+   * with the still experiemental WebVR API.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param fov - Object containing the following values: upDegrees, downDegrees, leftDegrees, rightDegrees
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum
+   * @returns `out`
+   * @deprecated
+   */
+  static perspectiveFromFieldOfView(out, fov, near, far) {
+    const upTan = Math.tan(fov.upDegrees * Math.PI / 180);
+    const downTan = Math.tan(fov.downDegrees * Math.PI / 180);
+    const leftTan = Math.tan(fov.leftDegrees * Math.PI / 180);
+    const rightTan = Math.tan(fov.rightDegrees * Math.PI / 180);
+    const xScale = 2 / (leftTan + rightTan);
+    const yScale = 2 / (upTan + downTan);
+    out[0] = xScale;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = yScale;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = -((leftTan - rightTan) * xScale * 0.5);
+    out[9] = (upTan - downTan) * yScale * 0.5;
+    out[10] = far / (near - far);
+    out[11] = -1;
+    out[12] = 0;
+    out[13] = 0;
+    out[14] = far * near / (near - far);
+    out[15] = 0;
+    return out;
+  }
+  /**
+   * Generates a orthogonal projection matrix with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [-1, 1],
+   * which matches WebGL/OpenGL's clip volume.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param left - Left bound of the frustum
+   * @param right - Right bound of the frustum
+   * @param bottom - Bottom bound of the frustum
+   * @param top - Top bound of the frustum
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum
+   * @returns `out`
+   */
+  static orthoNO(out, left, right, bottom, top, near, far) {
+    const lr = 1 / (left - right);
+    const bt = 1 / (bottom - top);
+    const nf = 1 / (near - far);
+    out[0] = -2 * lr;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = -2 * bt;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[10] = 2 * nf;
+    out[11] = 0;
+    out[12] = (left + right) * lr;
+    out[13] = (top + bottom) * bt;
+    out[14] = (far + near) * nf;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Alias for {@link Mat4.orthoNO}
+   * @category Static
+   * @deprecated Use {@link Mat4.orthoNO} or {@link Mat4.orthoZO} explicitly
+   */
+  static ortho(out, left, right, bottom, top, near, far) {
+    return out;
+  }
+  /**
+   * Generates a orthogonal projection matrix with the given bounds.
+   * The near/far clip planes correspond to a normalized device coordinate Z range of [0, 1],
+   * which matches WebGPU/Vulkan/DirectX/Metal's clip volume.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param left - Left bound of the frustum
+   * @param right - Right bound of the frustum
+   * @param bottom - Bottom bound of the frustum
+   * @param top - Top bound of the frustum
+   * @param near - Near bound of the frustum
+   * @param far - Far bound of the frustum
+   * @returns `out`
+   */
+  static orthoZO(out, left, right, bottom, top, near, far) {
+    const lr = 1 / (left - right);
+    const bt = 1 / (bottom - top);
+    const nf = 1 / (near - far);
+    out[0] = -2 * lr;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = -2 * bt;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[10] = nf;
+    out[11] = 0;
+    out[12] = (left + right) * lr;
+    out[13] = (top + bottom) * bt;
+    out[14] = near * nf;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Generates a look-at matrix with the given eye position, focal point, and up axis.
+   * If you want a matrix that actually makes an object look at another object, you should use targetTo instead.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param eye - Position of the viewer
+   * @param center - Point the viewer is looking at
+   * @param up - vec3 pointing up
+   * @returns `out`
+   */
+  static lookAt(out, eye, center, up) {
+    const eyex = eye[0];
+    const eyey = eye[1];
+    const eyez = eye[2];
+    const upx = up[0];
+    const upy = up[1];
+    const upz = up[2];
+    const centerx = center[0];
+    const centery = center[1];
+    const centerz = center[2];
+    if (Math.abs(eyex - centerx) < EPSILON && Math.abs(eyey - centery) < EPSILON && Math.abs(eyez - centerz) < EPSILON) {
+      return _Mat4.identity(out);
+    }
+    let z0 = eyex - centerx;
+    let z1 = eyey - centery;
+    let z2 = eyez - centerz;
+    let len = 1 / Math.sqrt(z0 * z0 + z1 * z1 + z2 * z2);
+    z0 *= len;
+    z1 *= len;
+    z2 *= len;
+    let x0 = upy * z2 - upz * z1;
+    let x1 = upz * z0 - upx * z2;
+    let x2 = upx * z1 - upy * z0;
+    len = Math.sqrt(x0 * x0 + x1 * x1 + x2 * x2);
+    if (!len) {
+      x0 = 0;
+      x1 = 0;
+      x2 = 0;
+    } else {
+      len = 1 / len;
+      x0 *= len;
+      x1 *= len;
+      x2 *= len;
+    }
+    let y0 = z1 * x2 - z2 * x1;
+    let y1 = z2 * x0 - z0 * x2;
+    let y2 = z0 * x1 - z1 * x0;
+    len = Math.sqrt(y0 * y0 + y1 * y1 + y2 * y2);
+    if (!len) {
+      y0 = 0;
+      y1 = 0;
+      y2 = 0;
+    } else {
+      len = 1 / len;
+      y0 *= len;
+      y1 *= len;
+      y2 *= len;
+    }
+    out[0] = x0;
+    out[1] = y0;
+    out[2] = z0;
+    out[3] = 0;
+    out[4] = x1;
+    out[5] = y1;
+    out[6] = z1;
+    out[7] = 0;
+    out[8] = x2;
+    out[9] = y2;
+    out[10] = z2;
+    out[11] = 0;
+    out[12] = -(x0 * eyex + x1 * eyey + x2 * eyez);
+    out[13] = -(y0 * eyex + y1 * eyey + y2 * eyez);
+    out[14] = -(z0 * eyex + z1 * eyey + z2 * eyez);
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Generates a matrix that makes something look at something else.
+   * @category Static
+   *
+   * @param out - mat4 frustum matrix will be written into
+   * @param eye - Position of the viewer
+   * @param target - Point the viewer is looking at
+   * @param up - vec3 pointing up
+   * @returns `out`
+   */
+  static targetTo(out, eye, target, up) {
+    const eyex = eye[0];
+    const eyey = eye[1];
+    const eyez = eye[2];
+    const upx = up[0];
+    const upy = up[1];
+    const upz = up[2];
+    let z0 = eyex - target[0];
+    let z1 = eyey - target[1];
+    let z2 = eyez - target[2];
+    let len = z0 * z0 + z1 * z1 + z2 * z2;
+    if (len > 0) {
+      len = 1 / Math.sqrt(len);
+      z0 *= len;
+      z1 *= len;
+      z2 *= len;
+    }
+    let x0 = upy * z2 - upz * z1;
+    let x1 = upz * z0 - upx * z2;
+    let x2 = upx * z1 - upy * z0;
+    len = x0 * x0 + x1 * x1 + x2 * x2;
+    if (len > 0) {
+      len = 1 / Math.sqrt(len);
+      x0 *= len;
+      x1 *= len;
+      x2 *= len;
+    }
+    out[0] = x0;
+    out[1] = x1;
+    out[2] = x2;
+    out[3] = 0;
+    out[4] = z1 * x2 - z2 * x1;
+    out[5] = z2 * x0 - z0 * x2;
+    out[6] = z0 * x1 - z1 * x0;
+    out[7] = 0;
+    out[8] = z0;
+    out[9] = z1;
+    out[10] = z2;
+    out[11] = 0;
+    out[12] = eyex;
+    out[13] = eyey;
+    out[14] = eyez;
+    out[15] = 1;
+    return out;
+  }
+  /**
+   * Returns Frobenius norm of a {@link Mat4}
+   * @category Static
+   *
+   * @param a - the matrix to calculate Frobenius norm of
+   * @returns Frobenius norm
+   */
+  static frob(a) {
+    return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2] + a[3] * a[3] + a[4] * a[4] + a[5] * a[5] + a[6] * a[6] + a[7] * a[7] + a[8] * a[8] + a[9] * a[9] + a[10] * a[10] + a[11] * a[11] + a[12] * a[12] + a[13] * a[13] + a[14] * a[14] + a[15] * a[15]);
+  }
+  /**
+   * Adds two {@link Mat4}'s
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the first operand
+   * @param b - the second operand
+   * @returns `out`
+   */
+  static add(out, a, b) {
+    out[0] = a[0] + b[0];
+    out[1] = a[1] + b[1];
+    out[2] = a[2] + b[2];
+    out[3] = a[3] + b[3];
+    out[4] = a[4] + b[4];
+    out[5] = a[5] + b[5];
+    out[6] = a[6] + b[6];
+    out[7] = a[7] + b[7];
+    out[8] = a[8] + b[8];
+    out[9] = a[9] + b[9];
+    out[10] = a[10] + b[10];
+    out[11] = a[11] + b[11];
+    out[12] = a[12] + b[12];
+    out[13] = a[13] + b[13];
+    out[14] = a[14] + b[14];
+    out[15] = a[15] + b[15];
+    return out;
+  }
+  /**
+   * Subtracts matrix b from matrix a
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the first operand
+   * @param b - the second operand
+   * @returns `out`
+   */
+  static subtract(out, a, b) {
+    out[0] = a[0] - b[0];
+    out[1] = a[1] - b[1];
+    out[2] = a[2] - b[2];
+    out[3] = a[3] - b[3];
+    out[4] = a[4] - b[4];
+    out[5] = a[5] - b[5];
+    out[6] = a[6] - b[6];
+    out[7] = a[7] - b[7];
+    out[8] = a[8] - b[8];
+    out[9] = a[9] - b[9];
+    out[10] = a[10] - b[10];
+    out[11] = a[11] - b[11];
+    out[12] = a[12] - b[12];
+    out[13] = a[13] - b[13];
+    out[14] = a[14] - b[14];
+    out[15] = a[15] - b[15];
+    return out;
+  }
+  /**
+   * Alias for {@link Mat4.subtract}
+   * @category Static
+   */
+  static sub(out, a, b) {
+    return out;
+  }
+  /**
+   * Multiply each element of the matrix by a scalar.
+   * @category Static
+   *
+   * @param out - the receiving matrix
+   * @param a - the matrix to scale
+   * @param b - amount to scale the matrix's elements by
+   * @returns `out`
+   */
+  static multiplyScalar(out, a, b) {
+    out[0] = a[0] * b;
+    out[1] = a[1] * b;
+    out[2] = a[2] * b;
+    out[3] = a[3] * b;
+    out[4] = a[4] * b;
+    out[5] = a[5] * b;
+    out[6] = a[6] * b;
+    out[7] = a[7] * b;
+    out[8] = a[8] * b;
+    out[9] = a[9] * b;
+    out[10] = a[10] * b;
+    out[11] = a[11] * b;
+    out[12] = a[12] * b;
+    out[13] = a[13] * b;
+    out[14] = a[14] * b;
+    out[15] = a[15] * b;
+    return out;
+  }
+  /**
+   * Adds two mat4's after multiplying each element of the second operand by a scalar value.
+   * @category Static
+   *
+   * @param out - the receiving vector
+   * @param a - the first operand
+   * @param b - the second operand
+   * @param scale - the amount to scale b's elements by before adding
+   * @returns `out`
+   */
+  static multiplyScalarAndAdd(out, a, b, scale) {
+    out[0] = a[0] + b[0] * scale;
+    out[1] = a[1] + b[1] * scale;
+    out[2] = a[2] + b[2] * scale;
+    out[3] = a[3] + b[3] * scale;
+    out[4] = a[4] + b[4] * scale;
+    out[5] = a[5] + b[5] * scale;
+    out[6] = a[6] + b[6] * scale;
+    out[7] = a[7] + b[7] * scale;
+    out[8] = a[8] + b[8] * scale;
+    out[9] = a[9] + b[9] * scale;
+    out[10] = a[10] + b[10] * scale;
+    out[11] = a[11] + b[11] * scale;
+    out[12] = a[12] + b[12] * scale;
+    out[13] = a[13] + b[13] * scale;
+    out[14] = a[14] + b[14] * scale;
+    out[15] = a[15] + b[15] * scale;
+    return out;
+  }
+  /**
+   * Returns whether or not two {@link Mat4}s have exactly the same elements in the same position (when compared with ===)
+   * @category Static
+   *
+   * @param a - The first matrix.
+   * @param b - The second matrix.
+   * @returns True if the matrices are equal, false otherwise.
+   */
+  static exactEquals(a, b) {
+    return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8] && a[9] === b[9] && a[10] === b[10] && a[11] === b[11] && a[12] === b[12] && a[13] === b[13] && a[14] === b[14] && a[15] === b[15];
+  }
+  /**
+   * Returns whether or not two {@link Mat4}s have approximately the same elements in the same position.
+   * @category Static
+   *
+   * @param a - The first matrix.
+   * @param b - The second matrix.
+   * @returns True if the matrices are equal, false otherwise.
+   */
+  static equals(a, b) {
+    const a0 = a[0];
+    const a1 = a[1];
+    const a2 = a[2];
+    const a3 = a[3];
+    const a4 = a[4];
+    const a5 = a[5];
+    const a6 = a[6];
+    const a7 = a[7];
+    const a8 = a[8];
+    const a9 = a[9];
+    const a10 = a[10];
+    const a11 = a[11];
+    const a12 = a[12];
+    const a13 = a[13];
+    const a14 = a[14];
+    const a15 = a[15];
+    const b0 = b[0];
+    const b1 = b[1];
+    const b2 = b[2];
+    const b3 = b[3];
+    const b4 = b[4];
+    const b5 = b[5];
+    const b6 = b[6];
+    const b7 = b[7];
+    const b8 = b[8];
+    const b9 = b[9];
+    const b10 = b[10];
+    const b11 = b[11];
+    const b12 = b[12];
+    const b13 = b[13];
+    const b14 = b[14];
+    const b15 = b[15];
+    return Math.abs(a0 - b0) <= EPSILON * Math.max(1, Math.abs(a0), Math.abs(b0)) && Math.abs(a1 - b1) <= EPSILON * Math.max(1, Math.abs(a1), Math.abs(b1)) && Math.abs(a2 - b2) <= EPSILON * Math.max(1, Math.abs(a2), Math.abs(b2)) && Math.abs(a3 - b3) <= EPSILON * Math.max(1, Math.abs(a3), Math.abs(b3)) && Math.abs(a4 - b4) <= EPSILON * Math.max(1, Math.abs(a4), Math.abs(b4)) && Math.abs(a5 - b5) <= EPSILON * Math.max(1, Math.abs(a5), Math.abs(b5)) && Math.abs(a6 - b6) <= EPSILON * Math.max(1, Math.abs(a6), Math.abs(b6)) && Math.abs(a7 - b7) <= EPSILON * Math.max(1, Math.abs(a7), Math.abs(b7)) && Math.abs(a8 - b8) <= EPSILON * Math.max(1, Math.abs(a8), Math.abs(b8)) && Math.abs(a9 - b9) <= EPSILON * Math.max(1, Math.abs(a9), Math.abs(b9)) && Math.abs(a10 - b10) <= EPSILON * Math.max(1, Math.abs(a10), Math.abs(b10)) && Math.abs(a11 - b11) <= EPSILON * Math.max(1, Math.abs(a11), Math.abs(b11)) && Math.abs(a12 - b12) <= EPSILON * Math.max(1, Math.abs(a12), Math.abs(b12)) && Math.abs(a13 - b13) <= EPSILON * Math.max(1, Math.abs(a13), Math.abs(b13)) && Math.abs(a14 - b14) <= EPSILON * Math.max(1, Math.abs(a14), Math.abs(b14)) && Math.abs(a15 - b15) <= EPSILON * Math.max(1, Math.abs(a15), Math.abs(b15));
+  }
+  /**
+   * Returns a string representation of a {@link Mat4}
+   * @category Static
+   *
+   * @param a - matrix to represent as a string
+   * @returns string representation of the matrix
+   */
+  static str(a) {
+    return `Mat4(${a.join(", ")})`;
+  }
+};
+var tmpVec3 = new Float32Array(3);
+Mat4.prototype.mul = Mat4.prototype.multiply;
+Mat4.sub = Mat4.subtract;
+Mat4.mul = Mat4.multiply;
+Mat4.frustum = Mat4.frustumNO;
+Mat4.perspective = Mat4.perspectiveNO;
+Mat4.ortho = Mat4.orthoNO;
 
 // node_modules/@ungap/structured-clone/esm/types.js
 var VOID = -1;
@@ -342,352 +2524,7 @@ function bezier(mX1, mY1, mX2, mY2) {
   };
 }
 
-// amll-core.mjs
-var AbstractBaseRenderer = class {
-};
-function clamp1(x) {
-  return Math.max(1, x);
-}
-var BaseRenderer = class extends AbstractBaseRenderer {
-  canvas;
-  observer;
-  flowSpeed = 1;
-  currerntRenderScale = 0.75;
-  constructor(canvas) {
-    super();
-    this.canvas = canvas;
-    this.observer = new ResizeObserver(() => {
-      const width = clamp1(canvas.clientWidth * window.devicePixelRatio * this.currerntRenderScale);
-      const height = clamp1(canvas.clientHeight * window.devicePixelRatio * this.currerntRenderScale);
-      this.onResize(width, height);
-    });
-    this.observer.observe(canvas);
-  }
-  setRenderScale(scale) {
-    this.currerntRenderScale = scale;
-    this.onResize(this.canvas.clientWidth * window.devicePixelRatio * this.currerntRenderScale, this.canvas.clientHeight * window.devicePixelRatio * this.currerntRenderScale);
-  }
-  /**
-  * 当画板元素大小发生变化时此函数会被调用
-  * 可以在此处重设和渲染器相关的尺寸设置
-  * 考虑到初始化的时候元素不一定在文档中或出于某些特殊样式状态，尺寸长宽有可能会为 0，请注意进行特判处理
-  * @param width 画板元素实际的物理像素宽度，有可能为 0
-  * @param height 画板元素实际的物理像素高度，有可能为 0
-  */
-  onResize(width, height) {
-    this.canvas.width = width;
-    this.canvas.height = height;
-  }
-  /**
-  * 修改背景的流动速度，数字越大越快，默认为 1
-  * @param speed 背景的流动速度，默认为 1
-  */
-  setFlowSpeed(speed) {
-    this.flowSpeed = speed;
-  }
-  /** 停止监听画板尺寸，供构造失败等尚未接管画板所有权的路径清理 */
-  disconnectResizeObserver() {
-    this.observer.disconnect();
-  }
-  dispose() {
-    this.disconnectResizeObserver();
-    this.canvas.remove();
-  }
-  getElement() {
-    return this.canvas;
-  }
-};
-var GLProgram = class {
-  label;
-  gl;
-  program;
-  vertexShader;
-  fragmentShader;
-  attrs;
-  uniformLocations = /* @__PURE__ */ new Map();
-  constructor(gl, vertexShaderSource, fragmentShaderSource, label = "unknown") {
-    this.label = label;
-    this.gl = gl;
-    const vertexShader = this.createShader(gl.VERTEX_SHADER, vertexShaderSource);
-    let fragmentShader;
-    try {
-      fragmentShader = this.createShader(gl.FRAGMENT_SHADER, fragmentShaderSource);
-      this.program = this.createProgram(vertexShader, fragmentShader);
-    } catch (error) {
-      gl.deleteShader(vertexShader);
-      if (fragmentShader) gl.deleteShader(fragmentShader);
-      throw error;
-    }
-    this.vertexShader = vertexShader;
-    this.fragmentShader = fragmentShader;
-    const num = gl.getProgramParameter(this.program, gl.ACTIVE_ATTRIBUTES);
-    const attrs = {};
-    for (let i = 0; i < num; i++) {
-      const info = gl.getActiveAttrib(this.program, i);
-      if (!info) continue;
-      const location = gl.getAttribLocation(this.program, info.name);
-      if (location === -1) continue;
-      attrs[info.name] = location;
-    }
-    this.attrs = attrs;
-  }
-  createShader(type, source) {
-    const gl = this.gl;
-    const shader = gl.createShader(type);
-    if (!shader) throw new Error("Failed to create shader");
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      const error = /* @__PURE__ */ new Error(`Failed to compile shader for type ${type} "${this.label}": ${gl.getShaderInfoLog(shader)}`);
-      gl.deleteShader(shader);
-      throw error;
-    }
-    return shader;
-  }
-  createProgram(vertexShader, fragmentShader) {
-    const gl = this.gl;
-    const program = gl.createProgram();
-    if (!program) throw new Error("Failed to create program");
-    gl.attachShader(program, vertexShader);
-    gl.attachShader(program, fragmentShader);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const errLog = gl.getProgramInfoLog(program);
-      gl.deleteProgram(program);
-      throw new Error(`Failed to link program "${this.label}": ${errLog}`);
-    }
-    return program;
-  }
-  use() {
-    this.gl.useProgram(this.program);
-  }
-  notFoundUniforms = /* @__PURE__ */ new Set();
-  warnUniformNotFound(name) {
-    if (this.notFoundUniforms.has(name)) return;
-    this.notFoundUniforms.add(name);
-    console.warn(`Failed to get uniform location for program "${this.label}": ${name}`);
-  }
-  /**
-  * 取 uniform 位置并缓存。逐帧设置几十个 uniform 时，省下的
-  * `getUniformLocation` 调用相当可观。
-  */
-  getUniformLocation(name) {
-    let location = this.uniformLocations.get(name);
-    if (location === void 0) {
-      location = this.gl.getUniformLocation(this.program, name);
-      this.uniformLocations.set(name, location);
-    }
-    if (location === null) this.warnUniformNotFound(name);
-    return location;
-  }
-  setUniform1f(name, value) {
-    const location = this.getUniformLocation(name);
-    if (location !== null) this.gl.uniform1f(location, value);
-  }
-  setUniform2f(name, value1, value2) {
-    const location = this.getUniformLocation(name);
-    if (location !== null) this.gl.uniform2f(location, value1, value2);
-  }
-  setUniform3f(name, value1, value2, value3) {
-    const location = this.getUniformLocation(name);
-    if (location !== null) this.gl.uniform3f(location, value1, value2, value3);
-  }
-  setUniform4f(name, value1, value2, value3, value4) {
-    const location = this.getUniformLocation(name);
-    if (location !== null) this.gl.uniform4f(location, value1, value2, value3, value4);
-  }
-  setUniform1i(name, value) {
-    const location = this.getUniformLocation(name);
-    if (location !== null) this.gl.uniform1i(location, value);
-  }
-  setUniform1fv(name, value) {
-    const location = this.getUniformLocation(name);
-    if (location !== null) this.gl.uniform1fv(location, value);
-  }
-  setUniform3fv(name, value) {
-    const location = this.getUniformLocation(name);
-    if (location !== null) this.gl.uniform3fv(location, value);
-  }
-  dispose() {
-    const gl = this.gl;
-    gl.deleteShader(this.vertexShader);
-    gl.deleteShader(this.fragmentShader);
-    gl.deleteProgram(this.program);
-    this.uniformLocations.clear();
-  }
-};
-function loadImage(imageUrl) {
-  return new Promise((resolve, reject) => {
-    const img = document.createElement("img");
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = imageUrl;
-    img.crossOrigin = "anonymous";
-    img.loading = "eager";
-  });
-}
-function loadVideo(videoUrl) {
-  return new Promise((resolve, reject) => {
-    const video = document.createElement("video");
-    let playing = false;
-    let timeupdate = false;
-    let rejected = false;
-    video.addEventListener("playing", () => {
-      playing = true;
-      checkReady();
-    }, true);
-    video.addEventListener("timeupdate", () => {
-      timeupdate = true;
-      checkReady();
-    }, true);
-    video.addEventListener("error", (err) => {
-      rejected = true;
-      reject(err);
-    }, true);
-    function checkReady() {
-      if (playing && timeupdate && !rejected) resolve(video);
-    }
-    video.src = videoUrl;
-    video.playsInline = true;
-    video.crossOrigin = "anonymous";
-    video.autoplay = true;
-    video.loop = true;
-    video.muted = true;
-    video.play();
-  });
-}
-function loadResourceFromUrl(url, isVideo = false) {
-  return isVideo ? loadVideo(url) : loadImage(url);
-}
-function loadResourceFromElement(element) {
-  return new Promise((resolve, reject) => {
-    if (element instanceof HTMLImageElement ? element.complete : element.readyState >= 3) resolve(element);
-    else {
-      element.onload = () => resolve(element);
-      element.onerror = reject;
-    }
-  });
-}
-function rgbToHsv(color) {
-  const [r, g, b] = color;
-  const max2 = Math.max(r, g, b);
-  const min2 = Math.min(r, g, b);
-  const v = max2 * 100 / 255;
-  if (max2 === min2) return {
-    h: 0,
-    s: 0,
-    v
-  };
-  const s = (max2 - min2) / max2 * 100;
-  let h = 0;
-  if (max2 === r) h = 60 * (g - b) / (max2 - min2);
-  else if (max2 === g) h = 60 * (2 + (b - r) / (max2 - min2));
-  else h = 60 * (4 + (r - g) / (max2 - min2));
-  if (h < 0) h += 360;
-  return {
-    h,
-    s,
-    v
-  };
-}
-function hsvToRgb(hsv) {
-  const h = hsv.h === 360 ? 0 : hsv.h;
-  const hi = Math.floor(h / 60) % 6;
-  const f = h / 60 - hi;
-  const p2 = hsv.v / 100 * (1 - hsv.s / 100) * 255;
-  const q = hsv.v / 100 * (1 - f * (hsv.s / 100)) * 255;
-  const t = hsv.v / 100 * (1 - (1 - f) * (hsv.s / 100)) * 255;
-  const v = hsv.v * 255 / 100;
-  return [
-    [
-      v,
-      t,
-      p2
-    ],
-    [
-      q,
-      v,
-      p2
-    ],
-    [
-      p2,
-      v,
-      t
-    ],
-    [
-      p2,
-      q,
-      v
-    ],
-    [
-      t,
-      p2,
-      v
-    ],
-    [
-      v,
-      p2,
-      q
-    ]
-  ][hi] ?? [
-    v,
-    p2,
-    q
-  ];
-}
-function rgbToXyz(rgb) {
-  const [red, green, blue] = rgb;
-  const r = red / 255;
-  const g = green / 255;
-  const b = blue / 255;
-  return [
-    r * 0.4124 + g * 0.3576 + b * 0.1805,
-    r * 0.2126 + g * 0.7152 + b * 0.0722,
-    r * 0.0193 + g * 0.1192 + b * 0.9505
-  ];
-}
-function xyzToRgb(xyz) {
-  const [x, y, z] = xyz;
-  return [
-    (x * 3.2406 - y * 1.5372 - z * 0.4986) * 255,
-    (-x * 0.9689 + y * 1.8758 + z * 0.0415) * 255,
-    (x * 0.0557 - y * 0.204 + z * 1.057) * 255
-  ];
-}
-var D65 = {
-  x: 0.95047,
-  y: 1,
-  z: 1.0883
-};
-function fxyz(t) {
-  return t > 8856e-6 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
-}
-function xyzToLab(xyz) {
-  const [x, y, z] = xyz;
-  return [
-    116 * fxyz(y / D65.y) - 16,
-    500 * (fxyz(x / D65.x) - fxyz(y / D65.y)),
-    200 * (fxyz(y / D65.y) - fxyz(z / D65.z))
-  ];
-}
-function labToXyz(lab) {
-  const delta = 6 / 29;
-  const [l, a, b] = lab;
-  const fy = (l + 16) / 116;
-  const fx = fy + a / 500;
-  const fz = fy - b / 200;
-  return [
-    fx > delta ? D65.x * fx * fx * fx : (fx - 16 / 116) * 3 * delta * delta * D65.x,
-    fy > delta ? D65.y * fy * fy * fy : (fy - 16 / 116) * 3 * delta * delta * D65.y,
-    fz > delta ? D65.z * fz * fz * fz : (fz - 16 / 116) * 3 * delta * delta * D65.z
-  ];
-}
-function rgbToLab(rgb) {
-  return xyzToLab(rgbToXyz(rgb));
-}
-function labToRgb(lab) {
-  return xyzToRgb(labToXyz(lab));
-}
+// node_modules/@applemusic-like-lyrics/core/dist/amll-core.mjs
 function channelToLinear(value) {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
@@ -705,583 +2542,8 @@ function srgbToOkLab(rgb) {
     0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
   ];
 }
-function yToLStar(y) {
-  if (y <= 216 / 24389) return y * (24389 / 27);
-  return Math.cbrt(y) * 116 - 16;
-}
-function lStar(rgb) {
-  const [r, g, b] = rgb;
-  return yToLStar(0.2126 * channelToLinear(r / 255) + 0.7152 * channelToLinear(g / 255) + 0.0722 * channelToLinear(b / 255));
-}
-function paletteRgbLStarIsDark(rgb) {
-  return lStar(rgb) <= 40;
-}
-function paletteRgbLStarIsLight(rgb) {
-  return lStar(rgb) >= 60;
-}
-function rgbLStarIsDark(rgb) {
-  return lStar(rgb) <= 50;
-}
-function distanceSquared(a, b) {
-  const [ax, ay, az] = a;
-  const [bx, by, bz] = b;
-  const dx = ax - bx;
-  const dy = ay - by;
-  const dz = az - bz;
-  return dx * dx + dy * dy + dz * dz;
-}
-function createRandom(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = state + 1831565813 >>> 0;
-    let t = state;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-function seedFromHistogram(entries) {
-  let hash = 2166136261;
-  for (const { color, count } of entries) for (const value of [...color, count]) {
-    hash ^= Math.round(value) & 65535;
-    hash = Math.imul(hash, 16777619) >>> 0;
-  }
-  return hash >>> 0;
-}
-function isNotNearWhite(color) {
-  return color.some((channel) => channel <= 250);
-}
-function filterOrFallback(entries, predicate) {
-  const filtered = entries.filter(predicate);
-  return filtered.length > 0 ? filtered : [...entries];
-}
-function clampRgb(color) {
-  return color.map((channel) => Math.min(255, Math.max(0, channel)));
-}
-function groupColors(entries) {
-  const grouped = /* @__PURE__ */ new Map();
-  for (const entry of entries) {
-    const key = `${entry.color[0]},${entry.color[1]},${entry.color[2]}`;
-    const existing = grouped.get(key);
-    if (existing) existing.count += entry.count;
-    else grouped.set(key, {
-      color: [...entry.color],
-      count: entry.count
-    });
-  }
-  return [...grouped.values()];
-}
-function toLabEntries(entries) {
-  return entries.map((entry) => ({
-    color: rgbToLab(entry.color),
-    count: entry.count
-  }));
-}
-function colorsEqual(a, b) {
-  return a.every((value, i) => value === b[i]);
-}
-function findNearestCenterIndex(color, centers) {
-  let nearestIndex = 0;
-  let minDist = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < centers.length; i++) {
-    const dist = distanceSquared(color, centers[i]);
-    if (dist < minDist) {
-      nearestIndex = i;
-      minDist = dist;
-    }
-  }
-  return nearestIndex;
-}
-function findFarthestColor(entries, centers) {
-  let farthest = [
-    0,
-    0,
-    0
-  ];
-  let maxDistance = Number.NEGATIVE_INFINITY;
-  for (const { color } of entries) {
-    let nearestDistance = Number.POSITIVE_INFINITY;
-    for (const center of centers) {
-      const dist = distanceSquared(color, center);
-      if (dist < nearestDistance) nearestDistance = dist;
-    }
-    if (nearestDistance > maxDistance) {
-      maxDistance = nearestDistance;
-      farthest = color;
-    }
-  }
-  return farthest;
-}
-function kMeansPlusPlusCenters(entries, clusterCount, random) {
-  const firstIndex = Math.floor(random() * entries.length);
-  const selectedIndices = /* @__PURE__ */ new Set([firstIndex]);
-  const centers = [entries[firstIndex].color];
-  for (let i = 1; i < clusterCount; i++) {
-    let accumulated = 0;
-    const accDistances = new Float64Array(entries.length);
-    for (let vectorId = 0; vectorId < entries.length; vectorId++) {
-      const target = entries[vectorId].color;
-      let minDistanceSquared = distanceSquared(centers[0], target);
-      for (let clusterIdx = 1; clusterIdx < i; clusterIdx++) {
-        const current = distanceSquared(centers[clusterIdx], target);
-        if (current < minDistanceSquared) minDistanceSquared = current;
-      }
-      accumulated += minDistanceSquared * entries[vectorId].count;
-      accDistances[vectorId] = accumulated;
-    }
-    if (accumulated <= Number.EPSILON) {
-      const nextIndex = entries.findIndex((_, index) => !selectedIndices.has(index));
-      if (nextIndex < 0) break;
-      selectedIndices.add(nextIndex);
-      centers.push(entries[nextIndex].color);
-      continue;
-    }
-    const targetPoint = random() * accumulated;
-    for (let vectorId = 0; vectorId < entries.length; vectorId++) if (!selectedIndices.has(vectorId) && accDistances[vectorId] >= targetPoint) {
-      selectedIndices.add(vectorId);
-      centers.push(entries[vectorId].color);
-      break;
-    }
-    if (centers.length === i) {
-      const nextIndex = entries.findIndex((_, index) => !selectedIndices.has(index));
-      if (nextIndex < 0) break;
-      selectedIndices.add(nextIndex);
-      centers.push(entries[nextIndex].color);
-    }
-  }
-  return centers;
-}
-function kMeansCluster(entries, numClusters, useKMeansPP, random) {
-  const clusterCount = Math.min(numClusters, entries.length);
-  if (clusterCount <= 0) return [];
-  let centers;
-  if (useKMeansPP) centers = kMeansPlusPlusCenters(entries, clusterCount, random);
-  else {
-    const shuffled = entries.map((entry) => entry.color);
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    centers = shuffled.slice(0, clusterCount);
-  }
-  const assignments = new Int32Array(entries.length);
-  let changed = true;
-  let iterations = 0;
-  while (changed && iterations < 250) {
-    changed = false;
-    iterations++;
-    for (let i = 0; i < entries.length; i++) assignments[i] = findNearestCenterIndex(entries[i].color, centers);
-    for (let i = 0; i < clusterCount; i++) {
-      let sumX = 0;
-      let sumY = 0;
-      let sumZ = 0;
-      let weight = 0;
-      for (let e = 0; e < entries.length; e++) {
-        if (assignments[e] !== i) continue;
-        const { color, count } = entries[e];
-        sumX += color[0] * count;
-        sumY += color[1] * count;
-        sumZ += color[2] * count;
-        weight += count;
-      }
-      if (weight === 0) {
-        centers[i] = findFarthestColor(entries, centers);
-        changed = true;
-        continue;
-      }
-      const newCenter = [
-        sumX / weight,
-        sumY / weight,
-        sumZ / weight
-      ];
-      if (!colorsEqual(newCenter, centers[i])) {
-        centers[i] = newCenter;
-        changed = true;
-      }
-    }
-  }
-  return centers;
-}
-function createThemeColor(sourceColors, ignoreWhite = false, toLab = false, random = createRandom(seedFromHistogram(sourceColors))) {
-  let entries = [...sourceColors];
-  if (ignoreWhite && entries.length > 1) entries = filterOrFallback(entries, (entry) => isNotNearWhite(entry.color));
-  if (toLab) entries = toLabEntries(entries);
-  entries = groupColors(entries);
-  const first = kMeansCluster(entries, 1, false, random)[0] ?? [
-    0,
-    0,
-    0
-  ];
-  const color = clampRgb(toLab ? labToRgb(first) : first);
-  return {
-    color,
-    colorIsDark: rgbLStarIsDark(color)
-  };
-}
-function createKMeansPalette(sourceColors, clusterCount, themeColor, ignoreWhite = false, toLab = false, useKMeansPP = false, intent = "accent", random = createRandom(seedFromHistogram(sourceColors))) {
-  let effectiveIgnoreWhite = ignoreWhite;
-  let effectiveUseKMeansPP = useKMeansPP;
-  if (sourceColors.length === 1) {
-    effectiveIgnoreWhite = false;
-    effectiveUseKMeansPP = false;
-  }
-  const colorIsDark = themeColor.colorIsDark;
-  let entries = filterOrFallback(sourceColors, (entry) => {
-    if (intent === "dominant") return !effectiveIgnoreWhite || isNotNearWhite(entry.color);
-    if (colorIsDark) return paletteRgbLStarIsDark(entry.color);
-    if (!effectiveIgnoreWhite) return paletteRgbLStarIsLight(entry.color);
-    return paletteRgbLStarIsLight(entry.color) && isNotNearWhite(entry.color);
-  });
-  if (toLab) entries = toLabEntries(entries);
-  entries = groupColors(entries);
-  const dominantColors = kMeansCluster(entries, clusterCount, effectiveUseKMeansPP, random).map((center) => clampRgb(toLab ? labToRgb(center) : center));
-  const palette = [];
-  for (let i = 0; i < clusterCount; i++) palette.push(dominantColors.length > 0 ? [...dominantColors[i % dominantColors.length]] : [
-    0,
-    0,
-    0
-  ]);
-  return {
-    palette,
-    paletteIsDark: colorIsDark,
-    themeColor
-  };
-}
-var MAX_COLOR_DEPTH = 8;
-var OctreeNode = class OctreeNode2 {
-  owner;
-  parentNode;
-  indexInParent;
-  children = [
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null
-  ];
-  childCount = 0;
-  leafNodeCount = 0;
-  sampleCount = 0;
-  redSum = 0;
-  greenSum = 0;
-  blueSum = 0;
-  constructor(owner, parentNode, indexInParent) {
-    this.owner = owner;
-    this.parentNode = parentNode;
-    this.indexInParent = indexInParent;
-  }
-  get averageColor() {
-    if (this.sampleCount === 0) return [
-      0,
-      0,
-      0
-    ];
-    return [
-      this.redSum / this.sampleCount,
-      this.greenSum / this.sampleCount,
-      this.blueSum / this.sampleCount
-    ];
-  }
-  addColor(red, green, blue, depth, sampleCount) {
-    this.sampleCount += sampleCount;
-    this.redSum += red * sampleCount;
-    this.greenSum += green * sampleCount;
-    this.blueSum += blue * sampleCount;
-    if (depth === MAX_COLOR_DEPTH) {
-      if (this.leafNodeCount === 0) this.leafNodeCount = 1;
-      return;
-    }
-    const bitShift = 7 - depth;
-    const childIndex = (red >> bitShift & 1) << 2 | (green >> bitShift & 1) << 1 | blue >> bitShift & 1;
-    let childNode = this.children[childIndex];
-    if (!childNode) {
-      childNode = new OctreeNode2(this.owner, this, childIndex);
-      this.children[childIndex] = childNode;
-      this.childCount++;
-      this.owner.registerNodeAtDepth(childNode, depth);
-    }
-    const previousLeafNodeCount = childNode.leafNodeCount;
-    childNode.addColor(red, green, blue, depth + 1, sampleCount);
-    this.leafNodeCount += childNode.leafNodeCount - previousLeafNodeCount;
-  }
-  collectPaletteColors(result) {
-    if (this.leafNodeCount === 0) return;
-    if (this.childCount === 0) {
-      result.push({
-        color: this.averageColor,
-        sampleCount: this.sampleCount
-      });
-      return;
-    }
-    for (const child of this.children) child?.collectPaletteColors(result);
-  }
-  mergeChildrenIntoThisNode() {
-    if (this.childCount === 0 || this.leafNodeCount <= 1) return;
-    const previousLeafNodeCount = this.leafNodeCount;
-    this.children.fill(null);
-    this.childCount = 0;
-    this.leafNodeCount = this.sampleCount > 0 ? 1 : 0;
-    const leafReduction = previousLeafNodeCount - this.leafNodeCount;
-    let parentNode = this.parentNode;
-    while (parentNode) {
-      parentNode.leafNodeCount -= leafReduction;
-      parentNode = parentNode.parentNode;
-    }
-  }
-  /** 合并会把整棵子树摘掉，被摘掉的节点仍留在深度索引里，需要显式排除。 */
-  isAttachedToRoot() {
-    let currentNode = this;
-    while (currentNode.parentNode) {
-      if (currentNode.parentNode.children[currentNode.indexInParent] !== currentNode) return false;
-      currentNode = currentNode.parentNode;
-    }
-    return true;
-  }
-};
-var OctreePaletteQuantizer = class {
-  rootNode = new OctreeNode(this, null, -1);
-  nodesByDepth = Array.from({ length: MAX_COLOR_DEPTH }, () => []);
-  registerNodeAtDepth(node, depth) {
-    this.nodesByDepth[depth].push(node);
-  }
-  addColor(color, sampleCount) {
-    if (sampleCount <= 0) return;
-    this.rootNode.addColor(color[0] & 255, color[1] & 255, color[2] & 255, 0, sampleCount);
-  }
-  getPalette(maxColorCount) {
-    if (maxColorCount <= 0 || this.rootNode.leafNodeCount === 0) return [];
-    const paletteColors = [];
-    this.rootNode.collectPaletteColors(paletteColors);
-    if (paletteColors.length <= maxColorCount) return paletteColors.map((entry) => entry.color);
-    paletteColors.sort((left, right) => {
-      const bySampleCount = right.sampleCount - left.sampleCount;
-      if (bySampleCount !== 0) return bySampleCount;
-      if (left.color[0] !== right.color[0]) return left.color[0] - right.color[0];
-      if (left.color[1] !== right.color[1]) return left.color[1] - right.color[1];
-      return left.color[2] - right.color[2];
-    });
-    return paletteColors.slice(0, Math.min(maxColorCount, paletteColors.length)).map((entry) => entry.color);
-  }
-  reduceToColorCount(targetColorCount) {
-    if (targetColorCount <= 0) return;
-    let remainingLeafReduction = this.rootNode.leafNodeCount - targetColorCount;
-    if (remainingLeafReduction <= 0) return;
-    for (let depth = 6; depth >= 0 && remainingLeafReduction > 0; depth--) {
-      const nodesAtDepth = this.nodesByDepth[depth];
-      nodesAtDepth.sort((left, right) => {
-        const byLeafCount = left.leafNodeCount - right.leafNodeCount;
-        if (byLeafCount !== 0) return byLeafCount;
-        return left.sampleCount - right.sampleCount;
-      });
-      for (let i = 0; i < nodesAtDepth.length && remainingLeafReduction > 0; i++) {
-        const candidate = nodesAtDepth[i];
-        if (candidate.childCount === 0) continue;
-        const leafReduction = candidate.leafNodeCount - 1;
-        if (leafReduction <= 0) continue;
-        if (leafReduction > remainingLeafReduction) continue;
-        remainingLeafReduction -= leafReduction;
-        candidate.mergeChildrenIntoThisNode();
-      }
-    }
-    while (this.rootNode.leafNodeCount > targetColorCount) {
-      const candidate = this.findBestMergeCandidate();
-      if (!candidate) break;
-      candidate.mergeChildrenIntoThisNode();
-    }
-  }
-  findBestMergeCandidate() {
-    let bestCandidate = null;
-    let bestLeafReduction = Number.POSITIVE_INFINITY;
-    let bestSampleCount = Number.POSITIVE_INFINITY;
-    for (let depth = 6; depth >= 0; depth--) for (const candidate of this.nodesByDepth[depth]) {
-      if (!candidate.isAttachedToRoot()) continue;
-      if (candidate.childCount === 0) continue;
-      const leafReduction = candidate.leafNodeCount - 1;
-      if (leafReduction <= 0) continue;
-      if (leafReduction < bestLeafReduction || leafReduction === bestLeafReduction && candidate.sampleCount < bestSampleCount) {
-        bestCandidate = candidate;
-        bestLeafReduction = leafReduction;
-        bestSampleCount = candidate.sampleCount;
-      }
-    }
-    return bestCandidate;
-  }
-};
-function createOctTreePalette(sourceColors, clusterCount, themeColor = createThemeColor(sourceColors, false, true), ignoreWhite = false, intent = "accent") {
-  const quantizer = new OctreePaletteQuantizer();
-  const effectiveIgnoreWhite = sourceColors.length === 1 ? false : ignoreWhite;
-  const filteredEntries = sourceColors.filter((entry) => {
-    const [r, g, b] = entry.color;
-    if (effectiveIgnoreWhite && r > 250 && g > 250 && b > 250) return false;
-    if (intent === "dominant") return true;
-    return themeColor.colorIsDark ? paletteRgbLStarIsDark(entry.color) : paletteRgbLStarIsLight(entry.color);
-  });
-  const entries = filteredEntries.length > 0 ? filteredEntries : sourceColors;
-  for (const entry of entries) quantizer.addColor(entry.color, entry.count);
-  quantizer.reduceToColorCount(clusterCount);
-  const quantizeResult = quantizer.getPalette(clusterCount);
-  let palette;
-  if (quantizeResult.length < clusterCount) {
-    palette = [];
-    for (let i = 0; i < clusterCount; i++) palette.push(quantizeResult.length > 0 ? [...quantizeResult[i % quantizeResult.length]] : [
-      0,
-      0,
-      0
-    ]);
-  } else palette = quantizeResult;
-  return {
-    palette,
-    paletteIsDark: themeColor.colorIsDark,
-    themeColor
-  };
-}
-function calculateSpatialDiversity(palette) {
-  if (palette.length === 0) return 0;
-  const labVectors = palette.map(rgbToLab);
-  let centroidL = 0;
-  let centroidA = 0;
-  let centroidB = 0;
-  for (const [l, a, b] of labVectors) {
-    centroidL += l;
-    centroidA += a;
-    centroidB += b;
-  }
-  centroidL /= labVectors.length;
-  centroidA /= labVectors.length;
-  centroidB /= labVectors.length;
-  let sumSquaredDistances = 0;
-  for (const [l, a, b] of labVectors) {
-    const dl = l - centroidL;
-    const da = a - centroidA;
-    const db = b - centroidB;
-    sumSquaredDistances += dl * dl + da * da + db * db;
-  }
-  return sumSquaredDistances / labVectors.length;
-}
-function countDistinctColors(palette) {
-  return new Set(palette.map((color) => color.join(","))).size;
-}
-function createAutoPalette(sourceColors, clusterCount, ignoreWhite = false, toLab = false, useKMeansPP = false, intent = "accent") {
-  const random = createRandom(seedFromHistogram(sourceColors));
-  const themeColor = createThemeColor(sourceColors, ignoreWhite, toLab, random);
-  const kmeansResult = createKMeansPalette(sourceColors, clusterCount, themeColor, ignoreWhite, toLab, useKMeansPP, intent, random);
-  const octTreeResult = createOctTreePalette(sourceColors, clusterCount, themeColor, ignoreWhite, intent);
-  const kMeansDistinct = countDistinctColors(kmeansResult.palette);
-  const octTreeDistinct = countDistinctColors(octTreeResult.palette);
-  if (kMeansDistinct !== octTreeDistinct) return kMeansDistinct > octTreeDistinct ? kmeansResult : octTreeResult;
-  const kMeansDiversity = calculateSpatialDiversity(kmeansResult.palette);
-  const octTreeDiversity = calculateSpatialDiversity(octTreeResult.palette);
-  if (intent === "dominant" || kmeansResult.paletteIsDark) return kMeansDiversity >= octTreeDiversity ? kmeansResult : octTreeResult;
-  return kMeansDiversity <= octTreeDiversity || octTreeDiversity === 0 ? kmeansResult : octTreeResult;
-}
-function createOffscreenCanvas(width, height) {
-  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
-}
-var DEFAULT_SAMPLE_SIZE = 64;
-function toImageData(source, sampleSize) {
-  if (source instanceof ImageData) return source;
-  const [sourceWidth, sourceHeight] = source instanceof HTMLVideoElement ? [source.videoWidth, source.videoHeight] : source instanceof HTMLImageElement ? [source.naturalWidth, source.naturalHeight] : [source.width, source.height];
-  if (sourceWidth <= 0 || sourceHeight <= 0) return null;
-  const scale = Math.min(1, Math.max(1, Math.floor(sampleSize)) / Math.max(sourceWidth, sourceHeight));
-  const width = Math.max(1, Math.round(sourceWidth * scale));
-  const height = Math.max(1, Math.round(sourceHeight * scale));
-  const ctx = createOffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
-  ctx.drawImage(source, 0, 0, width, height);
-  return ctx.getImageData(0, 0, width, height);
-}
-function buildColorHistogram(source, sampleSize = DEFAULT_SAMPLE_SIZE) {
-  const imageData = toImageData(source, sampleSize);
-  if (!imageData) return [];
-  const { data } = imageData;
-  const counts = /* @__PURE__ */ new Map();
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue;
-    const key = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return Array.from(counts, ([key, count]) => {
-    return {
-      color: [
-        key >> 16 & 255,
-        key >> 8 & 255,
-        key & 255
-      ],
-      count
-    };
-  });
-}
-function createPaletteFromImage(source, clusterCount, options = {}) {
-  const normalizedClusterCount = Math.max(0, Math.floor(clusterCount));
-  const { algorithm = "auto", ignoreWhite = false, toLab = false, useKMeansPP = false, intent = "accent", sampleSize } = options;
-  const entries = buildColorHistogram(source, sampleSize);
-  if (entries.length === 0) return {
-    palette: Array.from({ length: normalizedClusterCount }, () => [
-      0,
-      0,
-      0
-    ]),
-    paletteIsDark: true,
-    themeColor: {
-      color: [
-        0,
-        0,
-        0
-      ],
-      colorIsDark: true
-    }
-  };
-  switch (algorithm) {
-    case "kmeans":
-      return createKMeansPalette(entries, normalizedClusterCount, createThemeColor(entries, ignoreWhite, toLab), ignoreWhite, toLab, useKMeansPP, intent);
-    case "octtree":
-      return createOctTreePalette(entries, normalizedClusterCount, createThemeColor(entries, ignoreWhite, true), ignoreWhite, intent);
-    default:
-      return createAutoPalette(entries, normalizedClusterCount, ignoreWhite, toLab, useKMeansPP, intent);
-  }
-}
-var webgl1Support;
-var highpFragmentSupport;
-function withProbeContext(contextId, probe = () => true) {
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    const gl = canvas.getContext(contextId);
-    if (!gl) return false;
-    try {
-      return probe(gl);
-    } finally {
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-    }
-  } catch {
-    return false;
-  }
-}
-function isWebGL1Supported() {
-  if (webgl1Support === void 0) webgl1Support = withProbeContext("webgl");
-  return webgl1Support;
-}
-function isHighpFragmentSupported() {
-  if (highpFragmentSupport === void 0) highpFragmentSupport = withProbeContext("webgl", (gl) => {
-    return (gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ?? 0) > 0;
-  });
-  return highpFragmentSupport;
-}
-var isolation_frag_default = "// WebGL1 port of Storyteller-Studios/Cirrus' IsolationEffect.\n// The random values and flow parameters are re-rolled per album by\n// IsolationRenderer, so a cover gets a stable composition while different\n// covers do not share a layout.\n//\n// Everything that is constant for a whole draw call -- the sRGB to OkLab\n// conversion of the four colors, and the randomised flow parameters -- is\n// computed on the CPU and uploaded as uniforms instead of being recomputed per\n// fragment.\n//\n// highp is required rather than optional: u_time grows without bound and the\n// noise hash amplifies it by ~44000, which mediump's 10 significant bits cannot\n// carry. IsolationRenderer.isSupported() refuses environments without highp\n// fragment precision, so this shader simply fails to compile there instead of\n// silently rendering a broken picture.\nprecision highp float;\n\nuniform vec2 u_resolution;\nuniform float u_time;\n// The four gradient colors, already converted to OkLab by the CPU.\nuniform vec3 u_colors[4];\nuniform vec3 u_random;\n// x = ripple frequency, y = ripple amplitude divisor,\n// z = flow speed (sign carries the direction), w = gradient axis tilt in radians\nuniform vec4 u_flowParams;\n// Extra jitter added to the noise-driven gradient angle, in radians.\nuniform float u_angleJitter;\nuniform bool u_enableLightWave;\nuniform bool u_enableDithering;\n\nconst float PI = 3.141592653589793;\n\nvec2 rotatePoint(vec2 point, float angle) {\n	float sine = sin(angle);\n	float cosine = cos(angle);\n	return vec2(\n		point.x * cosine - point.y * sine,\n		point.x * sine + point.y * cosine\n	);\n}\n\nvec2 gradientHash(vec2 point) {\n	return fract(\n		sin(\n			vec2(\n				dot(point, vec2(127.1, 311.7)),\n				dot(point, vec2(269.5, 183.3))\n			)\n		) * 43758.5453\n	);\n}\n\nfloat gradientNoise(vec2 point) {\n	vec2 cell = floor(point);\n	vec2 offset = fract(point);\n	vec2 eased = offset * offset * (3.0 - 2.0 * offset);\n	float lower = mix(\n		dot(-1.0 + 2.0 * gradientHash(cell), offset),\n		dot(-1.0 + 2.0 * gradientHash(cell + vec2(1.0, 0.0)), offset - vec2(1.0, 0.0)),\n		eased.x\n	);\n	float upper = mix(\n		dot(-1.0 + 2.0 * gradientHash(cell + vec2(0.0, 1.0)), offset - vec2(0.0, 1.0)),\n		dot(-1.0 + 2.0 * gradientHash(cell + vec2(1.0, 1.0)), offset - vec2(1.0, 1.0)),\n		eased.x\n	);\n	return 0.5 + 0.5 * mix(lower, upper, eased.y);\n}\n\nfloat encodeSrgb(float channel) {\n	return channel <= 0.0031308\n		? 12.92 * channel\n		: 1.055 * pow(max(channel, 0.0), 1.0 / 2.4) - 0.055;\n}\n\nvec3 okLabToSrgb(vec3 color) {\n	float lRoot = color.x + 0.3963377774 * color.y + 0.2158037573 * color.z;\n	float mRoot = color.x - 0.1055613458 * color.y - 0.0638541728 * color.z;\n	float sRoot = color.x - 0.0894841775 * color.y - 1.2914855480 * color.z;\n	float l = lRoot * lRoot * lRoot;\n	float m = mRoot * mRoot * mRoot;\n	float s = sRoot * sRoot * sRoot;\n	vec3 linearColor = vec3(\n		4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,\n		-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,\n		-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s\n	);\n	return vec3(\n		encodeSrgb(linearColor.r),\n		encodeSrgb(linearColor.g),\n		encodeSrgb(linearColor.b)\n	);\n}\n\nvec3 applyLightWave(vec3 okLabColor, vec2 uv) {\n	vec2 point = -1.0 + 1.5 * uv;\n	float x = point.x;\n	float y = point.y;\n	float time = u_time * 0.2;\n	float yPhase = y / 0.3;\n	float xPhase = x / 0.2;\n	float timeWarp = cos(sin(time) * 2.0) * 0.1;\n	float movement = (x + y) * 0.001 + timeWarp + sin(x * 0.01);\n	float wave1 =\n		sin(yPhase + 2.0 * time + u_random.x) * 0.5 -\n		yPhase -\n		xPhase * 0.5;\n	float wave2 = cos(\n		wave1 +\n			sin(movement + time) +\n			sin(y * 0.025 + time) +\n			sin((x + y) * 0.01) * 3.0 +\n			u_random.y\n	);\n	float wave3 = abs(\n		sin(\n			wave2 +\n				cos(yPhase + time + xPhase + wave2) +\n				cos(xPhase) +\n				sin(x * 0.001) +\n				u_random.z\n		)\n	);\n	// \u53D6\u8272\u4E0D\u518D\u538B\u6697\uFF0C\u7EAF\u767D\u5C01\u9762\u7684 L \u80FD\u5230 1.0\uFF0C\u4E58\u5B8C\u5FC5\u987B\u94B3\u4F4F\uFF1A\u8BA9 L \u6EA2\u51FA\u518D\u9760\u672B\u5C3E\u7684\n	// RGB \u94B3\u4F4D\u6536\u573A\u4F1A\u9010\u901A\u9053\u524A\u9876\uFF0C\u628A\u8272\u76F8\u4E5F\u4E00\u8D77\u6539\u6389\n	okLabColor.x = clamp(okLabColor.x * (1.1 - 0.1 * wave3), 0.0, 1.0);\n	return okLabToSrgb(okLabColor);\n}\n\nfloat interleavedGradientNoise(vec2 position) {\n	return fract(\n		52.9829189 * fract(dot(position, vec2(0.06711056, 0.00583715)))\n	);\n}\n\nvec3 screenSpaceDither(vec2 screenPosition) {\n	vec2 position = screenPosition + u_random.xy * 97.0;\n	vec3 noise = vec3(\n		interleavedGradientNoise(position),\n		interleavedGradientNoise(position + vec2(17.0, 59.0)),\n		interleavedGradientNoise(position + vec2(71.0, 23.0))\n	);\n	return (noise - 0.5) / 255.0;\n}\n\nvoid main() {\n	vec2 uv = gl_FragCoord.xy / u_resolution;\n	vec2 gradientPoint = uv - 0.5;\n	float degree = gradientNoise(\n		vec2(\n			u_time * 0.1 + u_random.x * 0.07,\n			gradientPoint.x * gradientPoint.y + u_random.y * 0.07\n		)\n	);\n	float noiseAngle = ((degree - 0.5) * 720.0 + 180.0) * PI / 180.0;\n	gradientPoint = rotatePoint(gradientPoint, noiseAngle + u_angleJitter);\n\n	float frequency = u_flowParams.x;\n	float amplitude = u_flowParams.y;\n	float speed = u_time * u_flowParams.z;\n	gradientPoint.x += sin(gradientPoint.y * frequency + speed) / amplitude;\n	gradientPoint.y +=\n		sin(gradientPoint.x * frequency * 1.5 + speed) / (amplitude * 0.5);\n\n	float rotatedX = rotatePoint(gradientPoint, u_flowParams.w).x;\n	float horizontal = smoothstep(-0.3, 0.2, rotatedX);\n	vec3 okLabColor = mix(\n		mix(u_colors[0], u_colors[1], horizontal),\n		mix(u_colors[2], u_colors[3], horizontal),\n		1.0 - smoothstep(-0.3, 0.5, gradientPoint.y)\n	);\n	vec3 color = u_enableLightWave\n		? applyLightWave(okLabColor, uv)\n		: okLabToSrgb(okLabColor);\n\n	if (u_enableDithering) {\n		color += screenSpaceDither(gl_FragCoord.xy);\n	}\n\n	gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);\n}\n";
-var isolation_vert_default = "attribute vec2 a_position;\n\nvoid main() {\n	gl_Position = vec4(a_position, 0.0, 1.0);\n}\n";
-var PALETTE_TRANSITION_MS = 1e3;
-var TAU = Math.PI * 2;
-var DEG_TO_RAD = Math.PI / 180;
-var COLOR_COUNT = 4;
-var ALBUM_RETRY_TIMES = 5;
+var TAU$1 = Math.PI * 2;
+var DEG_TO_RAD2 = Math.PI / 180;
 var DEFAULT_COLORS = [
   [
     0.09,
@@ -1304,350 +2566,7 @@ var DEFAULT_COLORS = [
     0.13
   ]
 ];
-function lerp(from, to, amount) {
-  return from + (to - from) * amount;
-}
-var DEFAULT_OKLAB_COLORS = new Float32Array(DEFAULT_COLORS.flatMap(srgbToOkLab));
-var IsolationRenderer = class IsolationRenderer2 extends BaseRenderer {
-  /**
-  * 新建实例时采用的默认选项。
-  *
-  * 该对象也可作为配置界面的初始值；实例创建后的调整统一走
-  * {@link setOptions}。
-  */
-  static defaultOptions = {
-    lightWave: false,
-    dithering: true,
-    paletteAlgorithm: "auto"
-  };
-  /** 当前环境是否支持该渲染器，选择渲染器前应先问一句。 */
-  static isSupported() {
-    return isWebGL1Supported() && isHighpFragmentSupported();
-  }
-  gl;
-  program;
-  quadBuffer;
-  contextLost = false;
-  _disposed = false;
-  options = { ...IsolationRenderer2.defaultOptions };
-  tickHandle = 0;
-  lastTickTime = 0;
-  lastFrameTime = 0;
-  frameTime = 0;
-  maxFPS = 30;
-  paused = false;
-  staticMode = false;
-  targetWidth = 0;
-  targetHeight = 0;
-  currentWidth = 0;
-  currentHeight = 0;
-  albumRequestId = 0;
-  albumSource;
-  /**
-  * 调色板过渡已经过的毫秒数。
-  *
-  * 这里刻意不用 `performance.now()`：过渡必须和渲染时钟走同一套时间，否则
-  * 暂停、静态模式或限帧的时候过渡进度会和画面对不上。
-  */
-  paletteTransitionElapsed = PALETTE_TRANSITION_MS;
-  /** 过渡起点、终点与当前帧的颜色，均为 OkLab，四个颜色首尾相接。 */
-  fromColors = new Float32Array(DEFAULT_OKLAB_COLORS);
-  toColors = new Float32Array(DEFAULT_OKLAB_COLORS);
-  colorBuffer = new Float32Array(DEFAULT_OKLAB_COLORS);
-  /** 取色结果的暂存区，避免每次换封面都新建数组。 */
-  nextColors = /* @__PURE__ */ new Float32Array(12);
-  randomValues = /* @__PURE__ */ new Float32Array(3);
-  /**
-  * 渐变流动参数，依次是波纹频率、波纹幅度、流动速度（已含方向）与渐变轴倾角
-  * （弧度）。原实现是在片元着色器里用随机哈希现算的，但它们对整个 draw call
-  * 都是常量，挪到 CPU 上由 {@link rollRandomParameters} 随机一次即可 —— 这里
-  * 含随机量，若真的逐帧重算，画面会逐帧剧烈跳变。
-  */
-  flowParams = /* @__PURE__ */ new Float32Array(4);
-  /** 渐变轴叠加在噪声角度上的抖动，单位弧度，同样是整帧常量。 */
-  angleJitter = 0;
-  paletteOrder = new Uint8Array(COLOR_COUNT);
-  constructor(canvas) {
-    super(canvas);
-    const gl = canvas.getContext("webgl", {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      powerPreference: "low-power"
-    });
-    if (!gl) {
-      this.disconnectResizeObserver();
-      throw new Error("WebGL not supported");
-    }
-    this.gl = gl;
-    try {
-      this.rollRandomParameters();
-      this.initializeGLResources();
-    } catch (e) {
-      this.program?.dispose();
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-      this.disconnectResizeObserver();
-      throw e;
-    }
-    canvas.addEventListener("webglcontextlost", this.onContextLost);
-    canvas.addEventListener("webglcontextrestored", this.onContextRestored);
-    this.requestTick();
-  }
-  initializeGLResources() {
-    const gl = this.gl;
-    this.program = new GLProgram(gl, isolation_vert_default, isolation_frag_default, "isolation");
-    const buffer = gl.createBuffer();
-    if (!buffer) throw new Error("Failed to create quad buffer");
-    this.quadBuffer = buffer;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-      -1,
-      -1,
-      1,
-      -1,
-      -1,
-      1,
-      -1,
-      1,
-      1,
-      -1,
-      1,
-      1
-    ]), gl.STATIC_DRAW);
-    const position = this.program.attrs.a_position;
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  }
-  onContextLost = (event) => {
-    event.preventDefault();
-    this.contextLost = true;
-    if (this.tickHandle) {
-      cancelAnimationFrame(this.tickHandle);
-      this.tickHandle = 0;
-    }
-  };
-  onContextRestored = () => {
-    if (this._disposed) return;
-    try {
-      this.initializeGLResources();
-    } catch (e) {
-      this.program?.dispose();
-      console.error("Failed to restore WebGL resources", e);
-      return;
-    }
-    this.contextLost = false;
-    this.currentWidth = 0;
-    this.currentHeight = 0;
-    this.resetFrameClock();
-    this.requestTick();
-  };
-  /** 重掷整张封面期间保持不变的随机参数，避免画面逐帧跳变。 */
-  rollRandomParameters() {
-    for (let i = 0; i < this.randomValues.length; i++) this.randomValues[i] = Math.random() * TAU;
-    const direction = Math.random() < 0.5 ? -1 : 1;
-    this.flowParams[0] = lerp(4.5, 5.5, Math.random());
-    this.flowParams[1] = lerp(22, 29, Math.random());
-    this.flowParams[2] = lerp(0.65, 0.85, Math.random()) * direction;
-    this.flowParams[3] = (-5 + (Math.random() - 0.5) * 12) * DEG_TO_RAD;
-    this.angleJitter = (Math.random() - 0.5) * 0.3;
-    for (let i = 0; i < this.paletteOrder.length; i++) this.paletteOrder[i] = i;
-    for (let i = this.paletteOrder.length - 1; i > 0; i--) {
-      const swapIndex = Math.floor(Math.random() * (i + 1));
-      [this.paletteOrder[i], this.paletteOrder[swapIndex]] = [this.paletteOrder[swapIndex], this.paletteOrder[i]];
-    }
-  }
-  /** 调整渲染器选项，会立即生效。 */
-  setOptions(patch) {
-    const previous = this.options;
-    const next = {
-      lightWave: patch.lightWave ?? previous.lightWave,
-      dithering: patch.dithering ?? previous.dithering,
-      paletteAlgorithm: patch.paletteAlgorithm ?? previous.paletteAlgorithm
-    };
-    const algorithmChanged = next.paletteAlgorithm !== previous.paletteAlgorithm;
-    this.options = next;
-    if (algorithmChanged && this.albumSource) this.updatePaletteFromSource(this.albumSource, true);
-    this.requestTick();
-  }
-  updatePaletteFromSource(source, immediate = false) {
-    let palette;
-    try {
-      palette = createPaletteFromImage(source, COLOR_COUNT, {
-        algorithm: this.options.paletteAlgorithm,
-        intent: "dominant"
-      }).palette;
-    } catch (err) {
-      console.warn("Failed to extract palette from album", err);
-      return;
-    }
-    for (let i = 0; i < COLOR_COUNT; i++) {
-      const [red, green, blue] = palette[this.paletteOrder[i]];
-      this.nextColors.set(srgbToOkLab([
-        red / 255,
-        green / 255,
-        blue / 255
-      ]), i * 3);
-    }
-    this.transitionToColors(this.nextColors, immediate);
-    this.requestTick();
-  }
-  transitionToColors(next, immediate) {
-    if (immediate) this.fromColors.set(next);
-    else {
-      this.updateColorBuffer();
-      this.fromColors.set(this.colorBuffer);
-    }
-    this.toColors.set(next);
-    this.paletteTransitionElapsed = immediate ? PALETTE_TRANSITION_MS : 0;
-  }
-  /** 按当前过渡进度就地更新 {@link colorBuffer}，不产生任何中间数组。 */
-  updateColorBuffer() {
-    if (this.paletteTransitionElapsed >= PALETTE_TRANSITION_MS) {
-      this.colorBuffer.set(this.toColors);
-      return;
-    }
-    const progress = this.paletteTransitionElapsed / PALETTE_TRANSITION_MS;
-    const eased = progress * progress * (3 - 2 * progress);
-    for (let i = 0; i < this.colorBuffer.length; i++) this.colorBuffer[i] = lerp(this.fromColors[i], this.toColors[i], eased);
-  }
-  checkIfResize() {
-    if (this.targetWidth === this.currentWidth && this.targetHeight === this.currentHeight) return;
-    super.onResize(this.targetWidth, this.targetHeight);
-    this.currentWidth = this.targetWidth;
-    this.currentHeight = this.targetHeight;
-    this.gl.viewport(0, 0, this.targetWidth, this.targetHeight);
-  }
-  onRedraw(frameTime, frameDelta) {
-    this.checkIfResize();
-    if (this.currentWidth <= 0 || this.currentHeight <= 0) return false;
-    if (this.paletteTransitionElapsed < PALETTE_TRANSITION_MS) this.paletteTransitionElapsed += frameDelta;
-    this.updateColorBuffer();
-    this.program.use();
-    this.program.setUniform2f("u_resolution", this.currentWidth, this.currentHeight);
-    this.program.setUniform1f("u_time", frameTime / 1e3);
-    this.program.setUniform3fv("u_colors[0]", this.colorBuffer);
-    this.program.setUniform3fv("u_random", this.randomValues);
-    this.program.setUniform4f("u_flowParams", this.flowParams[0], this.flowParams[1], this.flowParams[2], this.flowParams[3]);
-    this.program.setUniform1f("u_angleJitter", this.angleJitter);
-    this.program.setUniform1i("u_enableLightWave", this.options.lightWave ? 1 : 0);
-    this.program.setUniform1i("u_enableDithering", this.options.dithering ? 1 : 0);
-    const gl = this.gl;
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    return this.paletteTransitionElapsed >= PALETTE_TRANSITION_MS;
-  }
-  onTick(tickTime) {
-    this.tickHandle = 0;
-    if (this.paused || this._disposed || this.contextLost) return;
-    const interval = 1e3 / this.maxFPS;
-    const delta = tickTime - this.lastTickTime;
-    if (delta < interval) {
-      this.requestTick();
-      return;
-    }
-    if (Number.isNaN(this.lastFrameTime)) this.lastFrameTime = tickTime;
-    const frameDelta = Math.min(tickTime - this.lastFrameTime, 250);
-    this.lastFrameTime = tickTime;
-    this.lastTickTime = tickTime - delta % interval;
-    this.frameTime += frameDelta * this.flowSpeed;
-    if (!(this.onRedraw(this.frameTime, frameDelta) && this.staticMode)) this.requestTick();
-    else this.lastFrameTime = NaN;
-  }
-  onTickBinded = this.onTick.bind(this);
-  requestTick() {
-    if (this._disposed || this.paused || this.contextLost) return;
-    if (!(this.maxFPS > 0)) return;
-    if (this.tickHandle === 0) this.tickHandle = requestAnimationFrame(this.onTickBinded);
-  }
-  onResize(width, height) {
-    this.targetWidth = Math.ceil(width);
-    this.targetHeight = Math.ceil(height);
-    this.requestTick();
-  }
-  setStaticMode(enable) {
-    this.staticMode = enable;
-    this.resetFrameClock();
-    this.requestTick();
-  }
-  setFPS(fps) {
-    this.maxFPS = fps;
-    this.resetFrameClock();
-    this.requestTick();
-  }
-  pause() {
-    if (this.tickHandle) {
-      cancelAnimationFrame(this.tickHandle);
-      this.tickHandle = 0;
-    }
-    this.paused = true;
-  }
-  resume() {
-    this.paused = false;
-    this.resetFrameClock();
-    this.requestTick();
-  }
-  resetFrameClock() {
-    const now = performance.now();
-    this.lastFrameTime = now;
-    this.lastTickTime = now;
-  }
-  /**
-  * 该次 `setAlbum` 是否还是最新的一次。
-  *
-  * 与 `MeshGradientRenderer` 不同，这里不看 `contextLost`：取色全在 CPU
-  * 上做，上下文丢了也照样能把调色板算完存着，等上下文恢复直接就能画。
-  */
-  isCurrentAlbumRequest(requestId) {
-    return !this._disposed && requestId === this.albumRequestId;
-  }
-  async setAlbum(albumSource, isVideo) {
-    const requestId = ++this.albumRequestId;
-    if (albumSource === void 0 || typeof albumSource === "string" && albumSource.trim().length === 0) {
-      this.albumSource = void 0;
-      this.transitionToColors(DEFAULT_OKLAB_COLORS, false);
-      this.requestTick();
-      return;
-    }
-    let source = null;
-    let remainRetryTimes = ALBUM_RETRY_TIMES;
-    while (!source && remainRetryTimes > 0) try {
-      source = typeof albumSource === "string" ? await loadResourceFromUrl(albumSource, isVideo) : await loadResourceFromElement(albumSource);
-    } catch (error) {
-      if (!this.isCurrentAlbumRequest(requestId)) return;
-      remainRetryTimes--;
-      console.warn(`failed on loading album resource, retrying (${remainRetryTimes})`, {
-        albumSource,
-        error
-      });
-    }
-    if (!this.isCurrentAlbumRequest(requestId)) return;
-    if (!source) {
-      console.error("Failed to load album resource", albumSource);
-      return;
-    }
-    this.albumSource = source;
-    this.rollRandomParameters();
-    this.updatePaletteFromSource(source);
-  }
-  setLowFreqVolume(_volume) {
-  }
-  setHasLyric(_hasLyric) {
-  }
-  dispose() {
-    if (this._disposed) return;
-    this._disposed = true;
-    if (this.tickHandle) {
-      cancelAnimationFrame(this.tickHandle);
-      this.tickHandle = 0;
-    }
-    this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
-    this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
-    this.program.dispose();
-    this.gl.deleteBuffer(this.quadBuffer);
-    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
-    super.dispose();
-  }
-};
+var DEFAULT_OKLAB_COLORS$1 = new Float32Array(DEFAULT_COLORS.flatMap(srgbToOkLab));
 function clamp(x, min2, max2) {
   return Math.min(Math.max(x, min2), max2);
 }
@@ -1656,102 +2575,6 @@ function clamp01(x) {
 }
 function clampPositive(x) {
   return Math.max(0, x);
-}
-function blurImage(imageData, radius, quality) {
-  const pixels = imageData.data;
-  const width = imageData.width;
-  const height = imageData.height;
-  let rsum;
-  let gsum;
-  let bsum;
-  let asum;
-  let x;
-  let y;
-  let i;
-  let p2;
-  let p1;
-  let p22;
-  let yp;
-  let yi;
-  let yw;
-  const wm = width - 1;
-  const hm = height - 1;
-  const rad1x = radius + 1;
-  const divx = radius + rad1x;
-  const rad1y = radius + 1;
-  const div2 = 1 / (divx * (radius + rad1y));
-  const r = [];
-  const g = [];
-  const b = [];
-  const a = [];
-  const vmin = [];
-  const vmax = [];
-  while (quality-- > 0) {
-    yw = yi = 0;
-    for (y = 0; y < height; y++) {
-      rsum = pixels[yw] * rad1x;
-      gsum = pixels[yw + 1] * rad1x;
-      bsum = pixels[yw + 2] * rad1x;
-      asum = pixels[yw + 3] * rad1x;
-      for (i = 1; i <= radius; i++) {
-        p2 = yw + ((i > wm ? wm : i) << 2);
-        rsum += pixels[p2++];
-        gsum += pixels[p2++];
-        bsum += pixels[p2++];
-        asum += pixels[p2];
-      }
-      for (x = 0; x < width; x++) {
-        r[yi] = rsum;
-        g[yi] = gsum;
-        b[yi] = bsum;
-        a[yi] = asum;
-        if (y === 0) {
-          vmin[x] = Math.min(x + rad1x, wm) << 2;
-          vmax[x] = Math.max(x - radius, 0) << 2;
-        }
-        p1 = yw + vmin[x];
-        p22 = yw + vmax[x];
-        rsum += pixels[p1++] - pixels[p22++];
-        gsum += pixels[p1++] - pixels[p22++];
-        bsum += pixels[p1++] - pixels[p22++];
-        asum += pixels[p1] - pixels[p22];
-        yi++;
-      }
-      yw += width << 2;
-    }
-    for (x = 0; x < width; x++) {
-      yp = x;
-      rsum = r[yp] * rad1y;
-      gsum = g[yp] * rad1y;
-      bsum = b[yp] * rad1y;
-      asum = a[yp] * rad1y;
-      for (i = 1; i <= radius; i++) {
-        yp += i > hm ? 0 : width;
-        rsum += r[yp];
-        gsum += g[yp];
-        bsum += b[yp];
-        asum += a[yp];
-      }
-      yi = x << 2;
-      for (y = 0; y < height; y++) {
-        pixels[yi] = rsum * div2 + 0.5 | 0;
-        pixels[yi + 1] = gsum * div2 + 0.5 | 0;
-        pixels[yi + 2] = bsum * div2 + 0.5 | 0;
-        pixels[yi + 3] = asum * div2 + 0.5 | 0;
-        if (x === 0) {
-          vmin[y] = Math.min(y + rad1y, hm) * width;
-          vmax[y] = Math.max(y - radius, 0) * width;
-        }
-        p1 = x + vmin[y];
-        p22 = x + vmax[y];
-        rsum += r[p1] - r[p22];
-        gsum += g[p1] - g[p22];
-        bsum += b[p1] - b[p22];
-        asum += a[p1] - a[p22];
-        yi += width << 2;
-      }
-    }
-  }
 }
 var p = (cx, cy, x, y, ur = 0, vr = 0, up = 1, vp = 1) => Object.freeze({
   cx,
@@ -1914,1309 +2737,31 @@ var CONTROL_POINT_PRESETS = [
     p(4, 4, 1, 1)
   ])
 ];
-var randomRange = (min2, max2) => Math.random() * (max2 - min2) + min2;
-function smoothstep(edge0, edge1, x) {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * (3 - 2 * t);
-}
-function smoothifyControlPoints(conf, w, h, iterations = 2, factor = 0.5, factorIterationModifier = 0.1) {
-  let grid = [];
-  let f = factor;
-  for (let j = 0; j < h; j++) {
-    grid[j] = [];
-    for (let i = 0; i < w; i++) grid[j][i] = conf[j * w + i];
-  }
-  const kernel = [
-    [
-      1,
-      2,
-      1
-    ],
-    [
-      2,
-      4,
-      2
-    ],
-    [
-      1,
-      2,
-      1
-    ]
-  ];
-  const kernelSum = 16;
-  for (let iter = 0; iter < iterations; iter++) {
-    const newGrid = [];
-    for (let j = 0; j < h; j++) {
-      newGrid[j] = [];
-      for (let i = 0; i < w; i++) {
-        if (i === 0 || i === w - 1 || j === 0 || j === h - 1) {
-          newGrid[j][i] = grid[j][i];
-          continue;
-        }
-        let sumX = 0;
-        let sumY = 0;
-        let sumUR = 0;
-        let sumVR = 0;
-        let sumUP = 0;
-        let sumVP = 0;
-        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-          const weight = kernel[dj + 1][di + 1];
-          const nb = grid[j + dj][i + di];
-          sumX += nb.x * weight;
-          sumY += nb.y * weight;
-          sumUR += nb.ur * weight;
-          sumVR += nb.vr * weight;
-          sumUP += nb.up * weight;
-          sumVP += nb.vp * weight;
-        }
-        const avgX = sumX / kernelSum;
-        const avgY = sumY / kernelSum;
-        const avgUR = sumUR / kernelSum;
-        const avgVR = sumVR / kernelSum;
-        const avgUP = sumUP / kernelSum;
-        const avgVP = sumVP / kernelSum;
-        const cur = grid[j][i];
-        const newX = cur.x * (1 - f) + avgX * f;
-        const newY = cur.y * (1 - f) + avgY * f;
-        const newUR = cur.ur * (1 - f) + avgUR * f;
-        const newVR = cur.vr * (1 - f) + avgVR * f;
-        const newUP = cur.up * (1 - f) + avgUP * f;
-        const newVP = cur.vp * (1 - f) + avgVP * f;
-        newGrid[j][i] = p(i, j, newX, newY, newUR, newVR, newUP, newVP);
-      }
-    }
-    grid = newGrid;
-    f = clamp01(f + factorIterationModifier);
-  }
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) conf[j * w + i] = grid[j][i];
-}
-function noise(x, y) {
-  return fract(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453);
-}
-function fract(x) {
-  return x - Math.floor(x);
-}
-function smoothNoise(x, y) {
-  const x0 = Math.floor(x);
-  const y0 = Math.floor(y);
-  const x1 = x0 + 1;
-  const y1 = y0 + 1;
-  const xf = x - x0;
-  const yf = y - y0;
-  const u = xf * xf * (3 - 2 * xf);
-  const v = yf * yf * (3 - 2 * yf);
-  const n00 = noise(x0, y0);
-  const n10 = noise(x1, y0);
-  const n01 = noise(x0, y1);
-  const n11 = noise(x1, y1);
-  const nx0 = n00 * (1 - u) + n10 * u;
-  const nx1 = n01 * (1 - u) + n11 * u;
-  return nx0 * (1 - v) + nx1 * v;
-}
-function computeNoiseGradient(perlinFn, x, y, epsilon = 1e-3) {
-  const n1 = perlinFn(x + epsilon, y);
-  const n2 = perlinFn(x - epsilon, y);
-  const n3 = perlinFn(x, y + epsilon);
-  const n4 = perlinFn(x, y - epsilon);
-  const dx = (n1 - n2) / (2 * epsilon);
-  const dy = (n3 - n4) / (2 * epsilon);
-  const len = Math.sqrt(dx * dx + dy * dy) || 1;
-  return [dx / len, dy / len];
-}
-function generateControlPoints(width, height, variationFraction = randomRange(0.4, 0.6), normalOffset = randomRange(0.3, 0.6), blendFactor = 0.8, smoothIters = Math.floor(randomRange(3, 5)), smoothFactor = randomRange(0.2, 0.3), smoothModifier = randomRange(-0.1, -0.05)) {
-  const w = width ?? Math.floor(randomRange(3, 6));
-  const h = height ?? Math.floor(randomRange(3, 6));
-  const conf = [];
-  const dx = w === 1 ? 0 : 2 / (w - 1);
-  const dy = h === 1 ? 0 : 2 / (h - 1);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const baseX = (w === 1 ? 0 : i / (w - 1)) * 2 - 1;
-    const baseY = (h === 1 ? 0 : j / (h - 1)) * 2 - 1;
-    const isBorder = i === 0 || i === w - 1 || j === 0 || j === h - 1;
-    const pertX = isBorder ? 0 : randomRange(-variationFraction * dx, variationFraction * dx);
-    const pertY = isBorder ? 0 : randomRange(-variationFraction * dy, variationFraction * dy);
-    let x = baseX + pertX;
-    let y = baseY + pertY;
-    const ur = isBorder ? 0 : randomRange(-60, 60);
-    const vr = isBorder ? 0 : randomRange(-60, 60);
-    const up = isBorder ? 1 : randomRange(0.8, 1.2);
-    const vp = isBorder ? 1 : randomRange(0.8, 1.2);
-    if (!isBorder) {
-      const uNorm = (baseX + 1) / 2;
-      const vNorm = (baseY + 1) / 2;
-      const [nx, ny] = computeNoiseGradient(smoothNoise, uNorm, vNorm, 1e-3);
-      let offsetX = nx * normalOffset;
-      let offsetY = ny * normalOffset;
-      const weight = smoothstep(0, 1, Math.min(uNorm, 1 - uNorm, vNorm, 1 - vNorm));
-      offsetX *= weight;
-      offsetY *= weight;
-      x = x * (1 - blendFactor) + (x + offsetX) * blendFactor;
-      y = y * (1 - blendFactor) + (y + offsetY) * blendFactor;
-    }
-    conf.push(p(i, j, x, y, ur, vr, up, vp));
-  }
-  smoothifyControlPoints(conf, w, h, smoothIters, smoothFactor, smoothModifier);
-  return preset(w, h, conf);
-}
-var mesh_frag_default = "precision mediump float;\n\nvarying vec3 v_color;\nvarying vec2 v_uv;\nuniform sampler2D u_texture;\nuniform float u_volume;\nuniform float u_alpha;\nuniform float u_sinAngle;\nuniform float u_cosAngle;\n\n// \u9884\u8BA1\u7B97\u5E38\u91CF\nconst float INV_255 = 1.0 / 255.0;\nconst float HALF_INV_255 = 0.5 / 255.0;\nconst float GRADIENT_NOISE_A = 52.9829189;\nconst vec2 GRADIENT_NOISE_B = vec2(0.06711056, 0.00583715);\n\nfloat gradientNoise(in vec2 uv) {\n    return fract(GRADIENT_NOISE_A * fract(dot(uv, GRADIENT_NOISE_B)));\n}\n\nvoid main() {\n    float volumeEffect = u_volume * 2.0;\n\n    float dither = INV_255 * gradientNoise(gl_FragCoord.xy) - HALF_INV_255;\n\n    vec2 centeredUV = v_uv - vec2(0.2);\n\n    vec2 rotatedUV = vec2(\n        u_cosAngle * centeredUV.x - u_sinAngle * centeredUV.y,\n        u_sinAngle * centeredUV.x + u_cosAngle * centeredUV.y\n    );\n\n    vec2 finalUV = rotatedUV * max(0.001, 1.0 - volumeEffect) + vec2(0.5);\n    \n    vec4 result = texture2D(u_texture, finalUV);\n    \n    float alphaVolumeFactor = u_alpha * max(0.5, 1.0 - u_volume * 0.5);\n    result.rgb *= v_color * alphaVolumeFactor;\n    result.a *= alphaVolumeFactor;\n    \n    result.rgb += vec3(dither);\n    \n    float dist = distance(v_uv, vec2(0.5));\n    float vignette = smoothstep(0.8, 0.3, dist);\n    float mask = 0.6 + vignette * 0.4;\n    result.rgb *= mask;\n    \n    gl_FragColor = result;\n}\n";
-var mesh_vert_default = "precision mediump float;\n\nattribute vec2 a_pos;\nattribute vec3 a_color;\nattribute vec2 a_uv;\nvarying vec3 v_color;\nvarying vec2 v_uv;\n\nuniform float u_aspect;\n\nvoid main() {\n    v_color = a_color;\n    v_uv = a_uv;\n    vec2 pos = a_pos;\n    if (u_aspect > 1.0) {\n        pos.y *= u_aspect;\n    } else {\n        pos.x /= u_aspect;\n    }\n    gl_Position = vec4(pos, 0.0, 1.0);\n}\n";
-var quadVertShader = `
-attribute vec2 a_pos;
-varying vec2 v_uv;
-void main() {
-    gl_Position = vec4(a_pos, 0.0, 1.0);
-    v_uv = a_pos * 0.5 + 0.5;
-}
-`;
-var quadFragShader = `
-precision mediump float;
-varying vec2 v_uv;
-uniform sampler2D u_texture;
-uniform float u_alpha;
-void main() {
-    vec4 color = texture2D(u_texture, v_uv);
-    gl_FragColor = vec4(color.rgb, color.a * u_alpha);
-}
-`;
-function easeInOutSine(x) {
-  return -(Math.cos(Math.PI * x) - 1) / 2;
-}
-var Mesh = class {
-  gl;
-  attrPos;
-  attrColor;
-  attrUV;
-  vertexWidth = 0;
-  vertexHeight = 0;
-  vertexBuffer;
-  indexBuffer;
-  vertexData;
-  indexData;
-  vertexIndexLength = 0;
-  wireFrame = false;
-  constructor(gl, attrPos, attrColor, attrUV) {
-    this.gl = gl;
-    this.attrPos = attrPos;
-    this.attrColor = attrColor;
-    this.attrUV = attrUV;
-    const vertexBuf = gl.createBuffer();
-    if (!vertexBuf) throw new Error("Failed to create vertex buffer");
-    this.vertexBuffer = vertexBuf;
-    const indexBuf = gl.createBuffer();
-    if (!indexBuf) throw new Error("Failed to create index buffer");
-    this.indexBuffer = indexBuf;
-    this.bind();
-    this.vertexData = /* @__PURE__ */ new Float32Array(0);
-    this.indexData = /* @__PURE__ */ new Uint16Array(0);
-    this.resize(2, 2);
-    this.update();
-  }
-  setWireFrame(enable) {
-    this.wireFrame = enable;
-    this.resize(this.vertexWidth, this.vertexHeight);
-  }
-  setVertexPos(vx, vy, x, y) {
-    const idx = (vx + vy * this.vertexWidth) * 7;
-    if (idx >= this.vertexData.length - 1) {
-      console.warn("Vertex position out of range", idx, this.vertexData.length);
-      return;
-    }
-    this.vertexData[idx] = x;
-    this.vertexData[idx + 1] = y;
-  }
-  setVertexColor(vx, vy, r, g, b) {
-    const idx = (vx + vy * this.vertexWidth) * 7 + 2;
-    if (idx >= this.vertexData.length - 2) {
-      console.warn("Vertex color out of range", idx, this.vertexData.length);
-      return;
-    }
-    this.vertexData[idx] = r;
-    this.vertexData[idx + 1] = g;
-    this.vertexData[idx + 2] = b;
-  }
-  setVertexUV(vx, vy, x, y) {
-    const idx = (vx + vy * this.vertexWidth) * 7 + 5;
-    if (idx >= this.vertexData.length - 1) {
-      console.warn("Vertex UV out of range", idx, this.vertexData.length);
-      return;
-    }
-    this.vertexData[idx] = x;
-    this.vertexData[idx + 1] = y;
-  }
-  setVertexData(vx, vy, x, y, r, g, b, u, v) {
-    const idx = (vx + vy * this.vertexWidth) * 7;
-    if (idx >= this.vertexData.length - 6) {
-      console.warn("Vertex data out of range", idx, this.vertexData.length);
-      return;
-    }
-    const data = this.vertexData;
-    data[idx] = x;
-    data[idx + 1] = y;
-    data[idx + 2] = r;
-    data[idx + 3] = g;
-    data[idx + 4] = b;
-    data[idx + 5] = u;
-    data[idx + 6] = v;
-  }
-  getVertexIndexLength() {
-    return this.vertexIndexLength;
-  }
-  draw() {
-    const gl = this.gl;
-    if (this.wireFrame) gl.drawElements(gl.LINES, this.vertexIndexLength, gl.UNSIGNED_SHORT, 0);
-    else gl.drawElements(gl.TRIANGLES, this.vertexIndexLength, gl.UNSIGNED_SHORT, 0);
-  }
-  resize(vertexWidth, vertexHeight) {
-    this.vertexWidth = vertexWidth;
-    this.vertexHeight = vertexHeight;
-    this.vertexIndexLength = vertexWidth * vertexHeight * 6;
-    if (this.wireFrame) this.vertexIndexLength = vertexWidth * vertexHeight * 10;
-    const vertexData = new Float32Array(vertexWidth * vertexHeight * 7);
-    const indexData = new Uint16Array(this.vertexIndexLength);
-    this.vertexData = vertexData;
-    this.indexData = indexData;
-    for (let y = 0; y < vertexHeight; y++) for (let x = 0; x < vertexWidth; x++) {
-      const px = x / (vertexWidth - 1) * 2 - 1;
-      const py = y / (vertexHeight - 1) * 2 - 1;
-      this.setVertexPos(x, y, px || 0, py || 0);
-      this.setVertexColor(x, y, 1, 1, 1);
-      this.setVertexUV(x, y, x / (vertexWidth - 1), y / (vertexHeight - 1));
-    }
-    for (let y = 0; y < vertexHeight - 1; y++) for (let x = 0; x < vertexWidth - 1; x++) if (this.wireFrame) {
-      const idx = (y * vertexWidth + x) * 10;
-      indexData[idx] = y * vertexWidth + x;
-      indexData[idx + 1] = y * vertexWidth + x + 1;
-      indexData[idx + 2] = y * vertexWidth + x + 1;
-      indexData[idx + 3] = (y + 1) * vertexWidth + x;
-      indexData[idx + 4] = (y + 1) * vertexWidth + x;
-      indexData[idx + 5] = (y + 1) * vertexWidth + x + 1;
-      indexData[idx + 6] = (y + 1) * vertexWidth + x + 1;
-      indexData[idx + 7] = y * vertexWidth + x + 1;
-      indexData[idx + 8] = y * vertexWidth + x;
-      indexData[idx + 9] = (y + 1) * vertexWidth + x;
-    } else {
-      const idx = (y * vertexWidth + x) * 6;
-      indexData[idx] = y * vertexWidth + x;
-      indexData[idx + 1] = y * vertexWidth + x + 1;
-      indexData[idx + 2] = (y + 1) * vertexWidth + x;
-      indexData[idx + 3] = y * vertexWidth + x + 1;
-      indexData[idx + 4] = (y + 1) * vertexWidth + x + 1;
-      indexData[idx + 5] = (y + 1) * vertexWidth + x;
-    }
-    const gl = this.gl;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indexData, gl.STATIC_DRAW);
-  }
-  bind() {
-    const gl = this.gl;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
-    if (this.attrPos !== void 0) {
-      gl.vertexAttribPointer(this.attrPos, 2, gl.FLOAT, false, 28, 0);
-      gl.enableVertexAttribArray(this.attrPos);
-    }
-    if (this.attrColor !== void 0) {
-      gl.vertexAttribPointer(this.attrColor, 3, gl.FLOAT, false, 28, 8);
-      gl.enableVertexAttribArray(this.attrColor);
-    }
-    if (this.attrUV !== void 0) {
-      gl.vertexAttribPointer(this.attrUV, 2, gl.FLOAT, false, 28, 20);
-      gl.enableVertexAttribArray(this.attrUV);
-    }
-  }
-  update() {
-    const gl = this.gl;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.vertexData, gl.DYNAMIC_DRAW);
-  }
-  dispose() {
-    this.gl.deleteBuffer(this.vertexBuffer);
-    this.gl.deleteBuffer(this.indexBuffer);
-  }
-};
-var ControlPoint = class {
-  color = Vec3.fromValues(1, 1, 1);
-  location = Vec2.fromValues(0, 0);
-  uTangent = Vec2.fromValues(0, 0);
-  vTangent = Vec2.fromValues(0, 0);
-  _uRot = 0;
-  _vRot = 0;
-  _uScale = 1;
-  _vScale = 1;
-  constructor() {
-    Object.seal(this);
-  }
-  get uRot() {
-    return this._uRot;
-  }
-  get vRot() {
-    return this._vRot;
-  }
-  set uRot(value) {
-    this._uRot = value;
-    this.updateUTangent();
-  }
-  set vRot(value) {
-    this._vRot = value;
-    this.updateVTangent();
-  }
-  get uScale() {
-    return this._uScale;
-  }
-  get vScale() {
-    return this._vScale;
-  }
-  set uScale(value) {
-    this._uScale = value;
-    this.updateUTangent();
-  }
-  set vScale(value) {
-    this._vScale = value;
-    this.updateVTangent();
-  }
-  updateUTangent() {
-    this.uTangent[0] = Math.cos(this._uRot) * this._uScale;
-    this.uTangent[1] = Math.sin(this._uRot) * this._uScale;
-  }
-  updateVTangent() {
-    this.vTangent[0] = -Math.sin(this._vRot) * this._vScale;
-    this.vTangent[1] = Math.cos(this._vRot) * this._vScale;
-  }
-};
 var H = Mat4.fromValues(2, -2, 1, 1, -3, 3, -2, -1, 0, 0, 1, 0, 1, 0, 0, 0);
 var H_T = Mat4.clone(H).transpose();
-function meshCoefficients(p00, p01, p10, p11, axis, output = Mat4.create()) {
-  const l = (p2) => p2.location[axis];
-  const u = (p2) => p2.uTangent[axis];
-  const v = (p2) => p2.vTangent[axis];
-  output[0] = l(p00);
-  output[1] = l(p01);
-  output[2] = v(p00);
-  output[3] = v(p01);
-  output[4] = l(p10);
-  output[5] = l(p11);
-  output[6] = v(p10);
-  output[7] = v(p11);
-  output[8] = u(p00);
-  output[9] = u(p01);
-  output[10] = 0;
-  output[11] = 0;
-  output[12] = u(p10);
-  output[13] = u(p11);
-  output[14] = 0;
-  output[15] = 0;
-  return output;
-}
-function colorCoefficients(p00, p01, p10, p11, axis, output = Mat4.create()) {
-  const c = (p2) => p2.color[axis];
-  output.fill(0);
-  output[0] = c(p00);
-  output[1] = c(p01);
-  output[4] = c(p10);
-  output[5] = c(p11);
-  return output;
-}
-var Map2D = class {
-  _width = 0;
-  _height = 0;
-  _data = [];
-  constructor(width, height) {
-    this.resize(width, height);
-    Object.seal(this);
-  }
-  resize(width, height) {
-    this._width = width;
-    this._height = height;
-    this._data = new Array(width * height).fill(0);
-  }
-  set(x, y, value) {
-    this._data[x + y * this._width] = value;
-  }
-  get(x, y) {
-    return this._data[x + y * this._width];
-  }
-  get width() {
-    return this._width;
-  }
-  get height() {
-    return this._height;
-  }
-};
-var BHPMesh = class extends Mesh {
-  /**
-  * 细分级别，越大曲线越平滑，但是性能消耗也越大
-  */
-  _subDivisions = 10;
-  _controlPoints = new Map2D(3, 3);
-  constructor(gl, attrPos, attrColor, attrUV) {
-    super(gl, attrPos, attrColor, attrUV);
-    this.resizeControlPoints(3, 3);
-    Object.seal(this);
-  }
-  setWireFrame(enable) {
-    super.setWireFrame(enable);
-    this.updateMesh();
-  }
-  /**
-  * 以当前的控制点矩阵大小和细分级别为参考重新设置细分级别，此操作不会重设控制点数据
-  * @param subDivisions 细分级别
-  */
-  resetSubdivition(subDivisions) {
-    this._subDivisions = subDivisions;
-    super.resize((this._controlPoints.width - 1) * subDivisions, (this._controlPoints.height - 1) * subDivisions);
-  }
-  /**
-  * 重设控制点矩阵尺寸，将会重置所有控制点的颜色和坐标数据
-  * 请在调用此方法后重新设置颜色和坐标，并调用 updateMesh 方法更新网格
-  * @param width 控制点宽度数量，必须大于等于 2
-  * @param height 控制点高度数量，必须大于等于 2
-  */
-  resizeControlPoints(width, height) {
-    if (!(width >= 2 && height >= 2)) throw new Error("Control points must be larger than 3x3 or equal");
-    this._controlPoints.resize(width, height);
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const point = new ControlPoint();
-      point.location.x = x / (width - 1) * 2 - 1;
-      point.location.y = y / (height - 1) * 2 - 1;
-      point.uTangent.x = 2 / (width - 1);
-      point.vTangent.y = 2 / (height - 1);
-      this._controlPoints.set(x, y, point);
-    }
-    this.resetSubdivition(this._subDivisions);
-  }
-  /**
-  * 获取指定位置的控制点，然后可以设置颜色和坐标属性
-  * 留意颜色属性和坐标属性的值范围均参考 WebGL 的定义
-  * 即颜色各个组件取值 [0-1]，坐标取值 [-1, 1]
-  * 点的位置以画面左下角为原点 (0,0)
-  * @param x 需要获取的控制点的 x 坐标
-  * @param y 需要获取的控制点的 y 坐标
-  * @returns 控制点对象
-  */
-  getControlPoint(x, y) {
-    return this._controlPoints.get(x, y);
-  }
-  tempX = Mat4.create();
-  tempY = Mat4.create();
-  tempR = Mat4.create();
-  tempG = Mat4.create();
-  tempB = Mat4.create();
-  tempXAcc = Mat4.create();
-  tempYAcc = Mat4.create();
-  tempRAcc = Mat4.create();
-  tempGAcc = Mat4.create();
-  tempBAcc = Mat4.create();
-  tempUx = Vec4.create();
-  tempUy = Vec4.create();
-  tempUr = Vec4.create();
-  tempUg = Vec4.create();
-  tempUb = Vec4.create();
-  precomputeMatrix(M, output) {
-    output.copy(M).transpose();
-    Mat4.mul(output, output, H);
-    Mat4.mul(output, H_T, output);
-    return output;
-  }
-  /**
-  * 更新最终呈现的网格数据，此方法应在所有控制点或细分参数的操作完成后调用
-  */
-  updateMesh() {
-    const subDivM1 = this._subDivisions - 1;
-    const tW = subDivM1 * (this._controlPoints.height - 1);
-    const tH = subDivM1 * (this._controlPoints.width - 1);
-    const controlPointsWidth = this._controlPoints.width;
-    const controlPointsHeight = this._controlPoints.height;
-    const subDivisions = this._subDivisions;
-    const invSubDivM1 = 1 / subDivM1;
-    const invTH = 1 / tH;
-    const invTW = 1 / tW;
-    const normPowers = new Float32Array(subDivisions * 4);
-    for (let i = 0; i < subDivisions; i++) {
-      const norm = i * invSubDivM1;
-      const idx = i * 4;
-      normPowers[idx] = norm ** 3;
-      normPowers[idx + 1] = norm ** 2;
-      normPowers[idx + 2] = norm;
-      normPowers[idx + 3] = 1;
-    }
-    for (let x = 0; x < controlPointsWidth - 1; x++) for (let y = 0; y < controlPointsHeight - 1; y++) {
-      const p00 = this._controlPoints.get(x, y);
-      const p01 = this._controlPoints.get(x, y + 1);
-      const p10 = this._controlPoints.get(x + 1, y);
-      const p11 = this._controlPoints.get(x + 1, y + 1);
-      meshCoefficients(p00, p01, p10, p11, "x", this.tempX);
-      meshCoefficients(p00, p01, p10, p11, "y", this.tempY);
-      colorCoefficients(p00, p01, p10, p11, "r", this.tempR);
-      colorCoefficients(p00, p01, p10, p11, "g", this.tempG);
-      colorCoefficients(p00, p01, p10, p11, "b", this.tempB);
-      this.precomputeMatrix(this.tempX, this.tempXAcc);
-      this.precomputeMatrix(this.tempY, this.tempYAcc);
-      this.precomputeMatrix(this.tempR, this.tempRAcc);
-      this.precomputeMatrix(this.tempG, this.tempGAcc);
-      this.precomputeMatrix(this.tempB, this.tempBAcc);
-      const sX = x / (controlPointsWidth - 1);
-      const sY = y / (controlPointsHeight - 1);
-      const baseVx = y * subDivisions;
-      const baseVy = x * subDivisions;
-      for (let u = 0; u < subDivisions; u++) {
-        const vxOffset = baseVx + u;
-        const uIdx = u * 4;
-        this.tempUx[0] = normPowers[uIdx];
-        this.tempUx[1] = normPowers[uIdx + 1];
-        this.tempUx[2] = normPowers[uIdx + 2];
-        this.tempUx[3] = normPowers[uIdx + 3];
-        Vec4.transformMat4(this.tempUx, this.tempUx, this.tempXAcc);
-        this.tempUy[0] = normPowers[uIdx];
-        this.tempUy[1] = normPowers[uIdx + 1];
-        this.tempUy[2] = normPowers[uIdx + 2];
-        this.tempUy[3] = normPowers[uIdx + 3];
-        Vec4.transformMat4(this.tempUy, this.tempUy, this.tempYAcc);
-        this.tempUr[0] = normPowers[uIdx];
-        this.tempUr[1] = normPowers[uIdx + 1];
-        this.tempUr[2] = normPowers[uIdx + 2];
-        this.tempUr[3] = normPowers[uIdx + 3];
-        Vec4.transformMat4(this.tempUr, this.tempUr, this.tempRAcc);
-        this.tempUg[0] = normPowers[uIdx];
-        this.tempUg[1] = normPowers[uIdx + 1];
-        this.tempUg[2] = normPowers[uIdx + 2];
-        this.tempUg[3] = normPowers[uIdx + 3];
-        Vec4.transformMat4(this.tempUg, this.tempUg, this.tempGAcc);
-        this.tempUb[0] = normPowers[uIdx];
-        this.tempUb[1] = normPowers[uIdx + 1];
-        this.tempUb[2] = normPowers[uIdx + 2];
-        this.tempUb[3] = normPowers[uIdx + 3];
-        Vec4.transformMat4(this.tempUb, this.tempUb, this.tempBAcc);
-        for (let v = 0; v < subDivisions; v++) {
-          const vy = baseVy + v;
-          const vIdx = v * 4;
-          const v0 = normPowers[vIdx];
-          const v1 = normPowers[vIdx + 1];
-          const v2 = normPowers[vIdx + 2];
-          const v3 = normPowers[vIdx + 3];
-          const px = v0 * this.tempUx[0] + v1 * this.tempUx[1] + v2 * this.tempUx[2] + v3 * this.tempUx[3];
-          const py = v0 * this.tempUy[0] + v1 * this.tempUy[1] + v2 * this.tempUy[2] + v3 * this.tempUy[3];
-          const pr = v0 * this.tempUr[0] + v1 * this.tempUr[1] + v2 * this.tempUr[2] + v3 * this.tempUr[3];
-          const pg = v0 * this.tempUg[0] + v1 * this.tempUg[1] + v2 * this.tempUg[2] + v3 * this.tempUg[3];
-          const pb = v0 * this.tempUb[0] + v1 * this.tempUb[1] + v2 * this.tempUb[2] + v3 * this.tempUb[3];
-          const uvX = sX + v * invTH;
-          const uvY = 1 - sY - u * invTW;
-          this.setVertexData(vxOffset, vy, px, py, pr, pg, pb, uvX, uvY);
-        }
-      }
-    }
-    this.update();
-  }
-};
-var GLTexture = class {
-  gl;
-  tex;
-  constructor(gl, albumImageData) {
-    this.gl = gl;
-    const albumTexture = gl.createTexture();
-    if (!albumTexture) throw new Error("Failed to create texture");
-    this.tex = albumTexture;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, albumTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, albumImageData);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
-  }
-  bind() {
-    this.gl.bindTexture(this.gl.TEXTURE_2D, this.tex);
-  }
-  dispose() {
-    this.gl.deleteTexture(this.tex);
-  }
-};
-var MeshGradientRenderer = class extends BaseRenderer {
-  /**
-  * 当前环境是否支持此渲染器
-  */
-  static isSupported() {
-    return isWebGL1Supported();
-  }
-  gl;
-  contextLost = false;
-  albumRequestId = 0;
-  albumLoadController;
-  lastImageData;
-  lastFrameTime = 0;
-  frameTime = 0;
-  lastTickTime = 0;
-  smoothedVolume = 0;
-  volume = 0;
-  tickHandle = 0;
-  maxFPS = 60;
-  paused = false;
-  staticMode = false;
-  mainProgram;
-  quadProgram;
-  quadBuffer;
-  fbo = null;
-  fboTexture = null;
-  manualControl = false;
-  reduceImageSizeCanvas = createOffscreenCanvas(32, 32);
-  targetSize = Vec2.fromValues(0, 0);
-  currentSize = Vec2.fromValues(0, 0);
-  isNoCover = true;
-  meshStates = [];
-  _disposed = false;
-  frameCount = 0;
-  lastFPSUpdate = 0;
-  currentFPS = 0;
-  enablePerformanceMonitoring = false;
-  isCurrentAlbumRequest(requestId) {
-    return !this._disposed && !this.contextLost && requestId === this.albumRequestId;
-  }
-  initializeGLResources() {
-    const gl = this.gl;
-    if (!gl.getExtension("EXT_color_buffer_float")) console.warn("EXT_color_buffer_float not supported");
-    if (!gl.getExtension("EXT_float_blend")) console.warn("EXT_float_blend not supported");
-    if (!gl.getExtension("OES_texture_float_linear")) console.warn("OES_texture_float_linear not supported");
-    if (!gl.getExtension("OES_texture_float")) console.warn("OES_texture_float not supported");
-    gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.ALWAYS);
-    this.mainProgram = new GLProgram(gl, mesh_vert_default, mesh_frag_default, "main-program-mg");
-    this.quadProgram = new GLProgram(gl, quadVertShader, quadFragShader, "quad-program");
-    const quadBuffer = gl.createBuffer();
-    if (!quadBuffer) throw new Error("Failed to create quad buffer");
-    this.quadBuffer = quadBuffer;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-      -1,
-      -1,
-      1,
-      -1,
-      -1,
-      1,
-      -1,
-      1,
-      1,
-      -1,
-      1,
-      1
-    ]), gl.STATIC_DRAW);
-  }
-  createMeshState(imageData) {
-    const newMesh = new BHPMesh(this.gl, this.mainProgram.attrs.a_pos, this.mainProgram.attrs.a_color, this.mainProgram.attrs.a_uv);
-    newMesh.resetSubdivition(50);
-    const chosenPreset = Math.random() > 0.8 ? generateControlPoints(6, 6) : CONTROL_POINT_PRESETS[Math.floor(Math.random() * CONTROL_POINT_PRESETS.length)];
-    newMesh.resizeControlPoints(chosenPreset.width, chosenPreset.height);
-    const uPower = 2 / (chosenPreset.width - 1);
-    const vPower = 2 / (chosenPreset.height - 1);
-    for (const cp of chosenPreset.conf) {
-      const p2 = newMesh.getControlPoint(cp.cx, cp.cy);
-      p2.location.x = cp.x;
-      p2.location.y = cp.y;
-      p2.uRot = cp.ur * Math.PI / 180;
-      p2.vRot = cp.vr * Math.PI / 180;
-      p2.uScale = uPower * cp.up;
-      p2.vScale = vPower * cp.vp;
-    }
-    newMesh.updateMesh();
-    return {
-      mesh: newMesh,
-      texture: new GLTexture(this.gl, imageData),
-      alpha: 0
-    };
-  }
-  onContextLost = (event) => {
-    event.preventDefault();
-    this.contextLost = true;
-    this.albumLoadController?.abort();
-    if (this.tickHandle) {
-      cancelAnimationFrame(this.tickHandle);
-      this.tickHandle = 0;
-    }
-  };
-  onContextRestored = () => {
-    if (this._disposed) return;
-    this.contextLost = false;
-    this.meshStates = [];
-    this.fbo = null;
-    this.fboTexture = null;
-    this.currentSize = Vec2.fromValues(0, 0);
-    this.initializeGLResources();
-    this.lastFrameTime = performance.now();
-    this.isNoCover = !this.lastImageData;
-    if (this.lastImageData) this.meshStates.push(this.createMeshState(this.lastImageData));
-    this.requestTick();
-  };
-  setManualControl(enable) {
-    this.manualControl = enable;
-  }
-  setWireFrame(enable) {
-    for (const state of this.meshStates) state.mesh.setWireFrame(enable);
-  }
-  getControlPoint(x, y) {
-    return this.meshStates[this.meshStates.length - 1]?.mesh?.getControlPoint(x, y);
-  }
-  resizeControlPoints(width, height) {
-    this.meshStates[this.meshStates.length - 1]?.mesh?.resizeControlPoints(width, height);
-  }
-  resetSubdivition(subDivisions) {
-    this.meshStates[this.meshStates.length - 1]?.mesh?.resetSubdivition(subDivisions);
-  }
-  onTick(tickTime) {
-    this.tickHandle = 0;
-    if (this.paused) return;
-    if (this._disposed) return;
-    if (this.contextLost) return;
-    this.updatePerformanceStats(tickTime);
-    const interval = 1e3 / this.maxFPS;
-    const delta = tickTime - this.lastTickTime;
-    if (delta < interval) {
-      this.requestTick();
-      return;
-    }
-    if (Number.isNaN(this.lastFrameTime)) this.lastFrameTime = tickTime;
-    const frameDelta = tickTime - this.lastFrameTime;
-    this.lastFrameTime = tickTime;
-    this.lastTickTime = tickTime - delta % interval;
-    this.frameTime += frameDelta * this.flowSpeed;
-    if (!(this.onRedraw(this.frameTime, frameDelta) && this.staticMode)) this.requestTick();
-    else if (this.staticMode) this.lastFrameTime = NaN;
-  }
-  checkIfResize() {
-    const [tW, tH] = [this.targetSize.x, this.targetSize.y];
-    const [cW, cH] = [this.currentSize.x, this.currentSize.y];
-    if (tW !== cW || tH !== cH) {
-      super.onResize(tW, tH);
-      const gl = this.gl;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, tW, tH);
-      this.currentSize.x = tW;
-      this.currentSize.y = tH;
-      if (tW > 0 && tH > 0) this.updateFBO(tW, tH);
-    }
-  }
-  updateFBO(width, height) {
-    const gl = this.gl;
-    if (this.fbo) gl.deleteFramebuffer(this.fbo);
-    if (this.fboTexture) gl.deleteTexture(this.fboTexture);
-    this.fboTexture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.fboTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fboTexture, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
-  onRedraw(tickTime, delta) {
-    const latestMeshState = this.meshStates[this.meshStates.length - 1];
-    let canBeStatic = false;
-    const deltaFactor = delta / 500;
-    if (latestMeshState) {
-      latestMeshState.mesh.bind();
-      if (this.manualControl) latestMeshState.mesh.updateMesh();
-      if (this.isNoCover) {
-        let hasActiveStates = false;
-        for (let i = this.meshStates.length - 1; i >= 0; i--) {
-          const state = this.meshStates[i];
-          if (state.alpha <= -0.1) {
-            state.mesh.dispose();
-            state.texture.dispose();
-            this.meshStates.splice(i, 1);
-          } else {
-            state.alpha = Math.max(-0.1, state.alpha - deltaFactor);
-            hasActiveStates = true;
-          }
-        }
-        canBeStatic = !hasActiveStates;
-      } else {
-        if (latestMeshState.alpha >= 1.1) {
-          const deleted = this.meshStates.splice(0, this.meshStates.length - 1);
-          for (const state of deleted) {
-            state.mesh.dispose();
-            state.texture.dispose();
-          }
-        } else latestMeshState.alpha = Math.min(1.1, latestMeshState.alpha + deltaFactor);
-        canBeStatic = this.meshStates.length === 1 && latestMeshState.alpha >= 1.1;
-      }
-    }
-    const gl = this.gl;
-    this.checkIfResize();
-    if (!this.fbo) return canBeStatic;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    const lerpFactor = Math.min(1, delta / 100);
-    this.smoothedVolume += (this.volume - this.smoothedVolume) * lerpFactor;
-    for (const state of this.meshStates) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-      gl.disable(gl.BLEND);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      this.mainProgram.use();
-      gl.activeTexture(gl.TEXTURE0);
-      const uTime = tickTime / 1e4;
-      this.mainProgram.setUniform1f("u_aspect", this.manualControl ? 1 : this.canvas.width / this.canvas.height);
-      this.mainProgram.setUniform1i("u_texture", 0);
-      this.mainProgram.setUniform1f("u_volume", this.volume);
-      this.mainProgram.setUniform1f("u_alpha", 1);
-      const angle = (uTime + this.volume) * 2;
-      this.mainProgram.setUniform1f("u_sinAngle", Math.sin(angle));
-      this.mainProgram.setUniform1f("u_cosAngle", Math.cos(angle));
-      state.texture.bind();
-      state.mesh.bind();
-      state.mesh.draw();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.enable(gl.BLEND);
-      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this.quadProgram.use();
-      this.quadProgram.setUniform1i("u_texture", 0);
-      this.quadProgram.setUniform1f("u_alpha", easeInOutSine(clamp01(state.alpha)));
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.fboTexture);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
-      const a_pos = this.quadProgram.attrs.a_pos;
-      gl.vertexAttribPointer(a_pos, 2, gl.FLOAT, false, 0, 0);
-      gl.enableVertexAttribArray(a_pos);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      gl.disableVertexAttribArray(a_pos);
-    }
-    gl.flush();
-    return canBeStatic;
-  }
-  onTickBinded = this.onTick.bind(this);
-  requestTick() {
-    if (this._disposed) return;
-    if (this.tickHandle === 0) this.tickHandle = requestAnimationFrame(this.onTickBinded);
-  }
-  constructor(canvas) {
-    super(canvas);
-    const gl = canvas.getContext("webgl", { antialias: true });
-    if (!gl) throw new Error("WebGL not supported");
-    this.gl = gl;
-    this.initializeGLResources();
-    canvas.addEventListener("webglcontextlost", this.onContextLost);
-    canvas.addEventListener("webglcontextrestored", this.onContextRestored);
-    this.requestTick();
-  }
-  onResize(width, height) {
-    this.targetSize.x = Math.ceil(width);
-    this.targetSize.y = Math.ceil(height);
-    this.requestTick();
-  }
-  setStaticMode(enable) {
-    this.staticMode = enable;
-    this.lastFrameTime = performance.now();
-    this.requestTick();
-  }
-  setFPS(fps) {
-    this.maxFPS = fps;
-  }
-  pause() {
-    if (this.tickHandle) {
-      cancelAnimationFrame(this.tickHandle);
-      this.tickHandle = 0;
-    }
-    this.paused = true;
-  }
-  resume() {
-    this.paused = false;
-    this.requestTick();
-  }
-  async setAlbum(albumSource, isVideo) {
-    const requestId = ++this.albumRequestId;
-    this.albumLoadController?.abort();
-    const loadController = new AbortController();
-    this.albumLoadController = loadController;
-    if (albumSource === void 0 || typeof albumSource === "string" && albumSource.trim().length === 0) {
-      this.isNoCover = true;
-      this.lastImageData = void 0;
-      return;
-    }
-    let res = null;
-    let blob = null;
-    let objectUrl;
-    let remainRetryTimes = 5;
-    while (!res && remainRetryTimes > 0) try {
-      if (typeof albumSource === "string") {
-        if (!isVideo && "createImageBitmap" in window) {
-          blob = await (await fetch(albumSource, { signal: loadController.signal })).blob();
-          if (!this.isCurrentAlbumRequest(requestId)) return;
-          objectUrl = URL.createObjectURL(blob);
-          res = await loadResourceFromUrl(objectUrl, false);
-        } else res = await loadResourceFromUrl(albumSource, isVideo);
-      } else res = await loadResourceFromElement(albumSource);
-      if (!this.isCurrentAlbumRequest(requestId)) {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        return;
-      }
-    } catch (error) {
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = void 0;
-      }
-      if (!this.isCurrentAlbumRequest(requestId)) return;
-      console.warn(`failed on loading album resource, retrying (${remainRetryTimes})`, {
-        albumSource,
-        error
-      });
-      remainRetryTimes--;
-    }
-    if (!res) {
-      if (!this.isCurrentAlbumRequest(requestId)) return;
-      console.error("Failed to load album resource", albumSource);
-      return;
-    }
-    const c = this.reduceImageSizeCanvas;
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    if (!ctx) throw new Error("Failed to create canvas context");
-    ctx.clearRect(0, 0, c.width, c.height);
-    const imgw = res instanceof HTMLVideoElement ? res.videoWidth : res.naturalWidth;
-    const imgh = res instanceof HTMLVideoElement ? res.videoHeight : res.naturalHeight;
-    if (imgw * imgh === 0) throw new Error("Invalid image size");
-    let bitmap = null;
-    try {
-      if ("createImageBitmap" in window) {
-        if (blob) bitmap = await createImageBitmap(blob, {
-          resizeWidth: c.width,
-          resizeHeight: c.height,
-          resizeQuality: "low"
-        });
-        else bitmap = await createImageBitmap(res, {
-          resizeWidth: c.width,
-          resizeHeight: c.height,
-          resizeQuality: "low"
-        });
-      }
-    } catch (e) {
-      console.warn("createImageBitmap failed", e);
-    }
-    if (!this.isCurrentAlbumRequest(requestId)) {
-      bitmap?.close();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      return;
-    }
-    if (bitmap) {
-      ctx.drawImage(bitmap, 0, 0);
-      bitmap.close();
-    } else ctx.drawImage(res, 0, 0, imgw, imgh, 0, 0, c.width, c.height);
-    const imageData = ctx.getImageData(0, 0, c.width, c.height);
-    const pixels = imageData.data;
-    for (let i = 0; i < pixels.length; i += 4) {
-      let r = pixels[i];
-      let g = pixels[i + 1];
-      let b = pixels[i + 2];
-      r = (r - 128) * 0.4 + 128;
-      g = (g - 128) * 0.4 + 128;
-      b = (b - 128) * 0.4 + 128;
-      const gray = r * 0.3 + g * 0.59 + b * 0.11;
-      r = gray * -2 + r * 3;
-      g = gray * -2 + g * 3;
-      b = gray * -2 + b * 3;
-      r = (r - 128) * 1.7 + 128;
-      g = (g - 128) * 1.7 + 128;
-      b = (b - 128) * 1.7 + 128;
-      pixels[i] = r * 0.75;
-      pixels[i + 1] = g * 0.75;
-      pixels[i + 2] = b * 0.75;
-    }
-    blurImage(imageData, 2, 4);
-    if (this.manualControl && this.meshStates.length > 0) {
-      this.meshStates[0].texture.dispose();
-      this.meshStates[0].texture = new GLTexture(this.gl, imageData);
-    } else this.meshStates.push(this.createMeshState(imageData));
-    this.isNoCover = false;
-    this.lastImageData = imageData;
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    this.requestTick();
-  }
-  setLowFreqVolume(volume) {
-    this.volume = volume / 10;
-  }
-  setHasLyric(_hasLyric) {
-  }
-  dispose() {
-    super.dispose();
-    this.albumLoadController?.abort();
-    this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
-    this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
-    if (this.tickHandle) {
-      cancelAnimationFrame(this.tickHandle);
-      this.tickHandle = 0;
-    }
-    this._disposed = true;
-    this.mainProgram.dispose();
-    this.quadProgram.dispose();
-    this.gl.deleteBuffer(this.quadBuffer);
-    if (this.fbo) this.gl.deleteFramebuffer(this.fbo);
-    if (this.fboTexture) this.gl.deleteTexture(this.fboTexture);
-    for (const state of this.meshStates) {
-      state.mesh.dispose();
-      state.texture.dispose();
-    }
-  }
-  enablePerformanceMonitor(enable) {
-    this.enablePerformanceMonitoring = enable;
-    if (enable) {
-      this.frameCount = 0;
-      this.lastFPSUpdate = performance.now();
-    }
-  }
-  getCurrentFPS() {
-    return this.currentFPS;
-  }
-  updatePerformanceStats(tickTime) {
-    if (!this.enablePerformanceMonitoring) return;
-    this.frameCount++;
-    if (tickTime - this.lastFPSUpdate > 1e3) {
-      this.currentFPS = this.frameCount;
-      this.frameCount = 0;
-      this.lastFPSUpdate = tickTime;
-    }
-  }
-};
-var TimedContainer = class extends Container {
-  time = 0;
-};
-var PixiRenderer = class extends BaseRenderer {
-  canvas;
-  /**
-  * 当前环境是否支持此渲染器
-  */
-  static isSupported() {
-    return utils.isWebGLSupported();
-  }
-  app;
-  curContainer;
-  staticMode = false;
-  lastContainer = /* @__PURE__ */ new Set();
-  onTick = (delta) => {
-    for (const lastContainer of this.lastContainer) {
-      lastContainer.alpha = clampPositive(lastContainer.alpha - delta / 60);
-      if (lastContainer.alpha <= 0) {
-        this.app.stage.removeChild(lastContainer);
-        this.lastContainer.delete(lastContainer);
-        lastContainer.destroy(true);
-      }
-    }
-    if (this.curContainer) {
-      this.curContainer.alpha = Math.min(1, this.curContainer.alpha + delta / 60);
-      const [s1, s2, s3, s4] = this.curContainer.children;
-      const maxSize = Math.max(this.app.screen.width, this.app.screen.height);
-      s1.position.set(this.app.screen.width / 2, this.app.screen.height / 2);
-      s2.position.set(this.app.screen.width / 2.5, this.app.screen.height / 2.5);
-      s3.position.set(this.app.screen.width / 2, this.app.screen.height / 2);
-      s4.position.set(this.app.screen.width / 2, this.app.screen.height / 2);
-      s1.width = maxSize * Math.sqrt(2);
-      s1.height = s1.width;
-      s2.width = maxSize * 0.8;
-      s2.height = s2.width;
-      s3.width = maxSize * 0.5;
-      s3.height = s3.width;
-      s4.width = maxSize * 0.25;
-      s4.height = s4.width;
-      this.curContainer.time += delta * this.flowSpeed;
-      s1.rotation += delta / 1e3 * this.flowSpeed;
-      s2.rotation -= delta / 500 * this.flowSpeed;
-      s3.rotation += delta / 1e3 * this.flowSpeed;
-      s4.rotation -= delta / 750 * this.flowSpeed;
-      s3.x = this.app.screen.width / 2 + this.app.screen.width / 4 * Math.cos(this.curContainer.time / 1e3 * 0.75);
-      s3.y = this.app.screen.height / 2 + this.app.screen.width / 4 * Math.cos(this.curContainer.time / 1e3 * 0.75);
-      s4.x = this.app.screen.width / 2 + this.app.screen.width / 4 * 0.1 + Math.cos(this.curContainer.time * 6e-3 * 0.75);
-      s4.y = this.app.screen.height / 2 + this.app.screen.width / 4 * 0.1 + Math.cos(this.curContainer.time * 6e-3 * 0.75);
-      if (this.curContainer.alpha >= 1 && this.lastContainer.size === 0 && this.staticMode) this.app.ticker.stop();
-    }
-  };
-  constructor(canvas) {
-    super(canvas);
-    this.canvas = canvas;
-    this.app = new Application({
-      view: canvas,
-      resizeTo: this.canvas,
-      powerPreference: "low-power",
-      backgroundAlpha: 1
-    });
-    this.rebuildFilters();
-    this.app.ticker.maxFPS = 30;
-    this.app.ticker.add(this.onTick);
-    this.app.ticker.start();
-  }
-  onResize(width, height) {
-    super.onResize(width, height);
-    this.app.resize();
-    this.rebuildFilters();
-  }
-  setRenderScale(scale) {
-    super.setRenderScale(scale);
-    this.rebuildFilters();
-  }
-  rebuildFilters() {
-    const minBorder = Math.min(this.canvas.width, this.canvas.height);
-    const maxBorder = Math.max(this.canvas.width, this.canvas.height);
-    const c0 = new ColorMatrixFilter();
-    c0.saturate(1.2, false);
-    const c1 = new ColorMatrixFilter();
-    c1.brightness(0.6, false);
-    const c2 = new ColorMatrixFilter();
-    c2.contrast(0.3, true);
-    for (const filter of this.app.stage.filters ?? []) filter.destroy();
-    this.app.stage.filters = [];
-    this.app.stage.filters.push(new BlurFilter(5, 1));
-    this.app.stage.filters.push(new BlurFilter(10, 1));
-    this.app.stage.filters.push(new BlurFilter(20, 2));
-    this.app.stage.filters.push(new BlurFilter(40, 2));
-    this.app.stage.filters.push(new BlurFilter(80, 2));
-    if (minBorder > 768) this.app.stage.filters.push(new BlurFilter(160, 4));
-    if (minBorder > 1536) this.app.stage.filters.push(new BlurFilter(320, 4));
-    this.app.stage.filters.push(c0, c1, c2);
-    this.app.stage.filters.push(new BlurFilter(5, 1));
-    if (Math.random() > 0.5) {
-      this.app.stage.filters.push(new BulgePinchFilter({
-        radius: (maxBorder + minBorder) / 2,
-        strength: 1,
-        center: [0.25, 1]
-      }));
-      this.app.stage.filters.push(new BulgePinchFilter({
-        radius: (maxBorder + minBorder) / 2,
-        strength: 1,
-        center: [0.75, 0]
-      }));
-    } else {
-      this.app.stage.filters.push(new BulgePinchFilter({
-        radius: (maxBorder + minBorder) / 2,
-        strength: 1,
-        center: [0.75, 1]
-      }));
-      this.app.stage.filters.push(new BulgePinchFilter({
-        radius: (maxBorder + minBorder) / 2,
-        strength: 1,
-        center: [0.25, 0]
-      }));
-    }
-  }
-  setStaticMode(enable = false) {
-    this.staticMode = enable;
-    this.app.ticker.start();
-  }
-  setFPS(fps) {
-    this.app.ticker.maxFPS = fps;
-  }
-  pause() {
-    this.app.ticker.stop();
-    this.app.render();
-  }
-  resume() {
-    this.app.ticker.start();
-  }
-  setLowFreqVolume(_volume) {
-  }
-  setHasLyric(_hasLyric) {
-  }
-  async setAlbum(albumSource, isVideo) {
-    if (!albumSource || typeof albumSource === "string" && albumSource.trim().length === 0) return;
-    let res = null;
-    let remainRetryTimes = 5;
-    let tex = null;
-    while (!tex?.baseTexture?.resource?.valid && remainRetryTimes > 0) try {
-      if (typeof albumSource === "string") res = await loadResourceFromUrl(albumSource, isVideo);
-      else res = await loadResourceFromElement(albumSource);
-      tex = Texture.from(res, { resourceOptions: { autoLoad: false } });
-      await tex.baseTexture.resource.load();
-    } catch (error) {
-      console.warn(`failed on loading album image, retrying (${remainRetryTimes})`, albumSource, error);
-      tex = null;
-      remainRetryTimes--;
-    }
-    if (!tex) return;
-    const container = new TimedContainer();
-    const s1 = new Sprite(tex);
-    const s2 = new Sprite(tex);
-    const s3 = new Sprite(tex);
-    const s4 = new Sprite(tex);
-    s1.anchor.set(0.5, 0.5);
-    s2.anchor.set(0.5, 0.5);
-    s3.anchor.set(0.5, 0.5);
-    s4.anchor.set(0.5, 0.5);
-    s1.rotation = Math.random() * Math.PI * 2;
-    s2.rotation = Math.random() * Math.PI * 2;
-    s3.rotation = Math.random() * Math.PI * 2;
-    s4.rotation = Math.random() * Math.PI * 2;
-    container.addChild(s1, s2, s3, s4);
-    if (this.curContainer) this.lastContainer.add(this.curContainer);
-    this.curContainer = container;
-    this.app.stage.addChild(container);
-    this.curContainer.alpha = 0;
-    this.app.ticker.start();
-  }
-  dispose() {
-    super.dispose();
-    this.app.ticker.remove(this.onTick);
-    this.app.destroy(true);
-  }
-  getElement() {
-    return this.canvas;
-  }
-};
-var BackgroundRender = class BackgroundRender2 {
-  element;
-  renderer;
-  constructor(renderer, canvas) {
-    this.renderer = renderer;
-    this.element = canvas;
-    canvas.style.pointerEvents = "none";
-    canvas.style.zIndex = "-1";
-    canvas.style.contain = "strict";
-  }
-  /**
-  * 获取被包装的渲染器实例。
-  *
-  * 各个渲染器有自己特有的可调项（例如 {@link IsolationRenderer.setOptions}），
-  * 这些项没法通过统一的 `AbstractBaseRenderer` 接口下发，需要拿到实例本体。
-  */
-  getRenderer() {
-    return this.renderer;
-  }
-  static new(type) {
-    const newCanvas = document.createElement("canvas");
-    return new BackgroundRender2(new type(newCanvas), newCanvas);
-  }
-  setRenderScale(scale) {
-    this.renderer.setRenderScale(scale);
-  }
-  setFlowSpeed(speed) {
-    this.renderer.setFlowSpeed(speed);
-  }
-  setStaticMode(enable) {
-    this.renderer.setStaticMode(enable);
-  }
-  setFPS(fps) {
-    this.renderer.setFPS(fps);
-  }
-  pause() {
-    this.renderer.pause();
-  }
-  resume() {
-    this.renderer.resume();
-  }
-  setLowFreqVolume(volume) {
-    this.renderer.setLowFreqVolume(volume);
-  }
-  setHasLyric(hasLyric) {
-    this.renderer.setHasLyric(hasLyric);
-  }
-  setAlbum(albumSource, isVideo) {
-    return this.renderer.setAlbum(albumSource, isVideo);
-  }
-  getElement() {
-    return this.element;
-  }
-  dispose() {
-    this.renderer.dispose();
-    this.element.remove();
-  }
-};
+var TAU = Math.PI * 2;
+var DEFAULT_OKLAB_COLORS = new Float32Array([
+  [
+    0.13,
+    0.13,
+    0.15
+  ],
+  [
+    0.1,
+    0.1,
+    0.12
+  ],
+  [
+    0.17,
+    0.17,
+    0.19
+  ],
+  [
+    0.11,
+    0.11,
+    0.13
+  ]
+].flatMap(srgbToOkLab));
 var toD = (ms) => ms;
 var toM = (ms) => ms;
 var toNum = (t) => t;
@@ -3348,6 +2893,8 @@ var lyric_player_module_default = {
   "lyricLine": "FmKaba_lyricLine",
   "lyricLineWrapper": "FmKaba_lyricLineWrapper",
   "lyricMainLine": "FmKaba_lyricMainLine",
+  "lyricMainLineBright": "FmKaba_lyricMainLineBright",
+  "lyricMainLineDim": "FmKaba_lyricMainLineDim",
   "lyricSubLine": "FmKaba_lyricSubLine",
   "playing": "FmKaba_playing",
   "romanWord": "FmKaba_romanWord",
@@ -4695,6 +4242,7 @@ function getEntrySize(entry) {
   const el = entry.target;
   return [el.offsetWidth || entry.contentRect.width, el.offsetHeight || entry.contentRect.height];
 }
+var BRIGHTNESS_WINDOW_LINES = 2;
 var LyricPlayerBase = class extends EventTarget {
   element = document.createElement("div");
   isPlaying = false;
@@ -5133,7 +4681,7 @@ var LyricPlayerBase = class extends EventTarget {
   * @throws {RangeError} 任一行、单词或注音的开始时间晚于结束时间
   */
   setLyricLines(lines, initialTime = 0) {
-    if (true) console.log("\u8BBE\u7F6E\u6B4C\u8BCD\u884C", lines, initialTime);
+    if (false) console.log("\u8BBE\u7F6E\u6B4C\u8BCD\u884C", lines, initialTime);
     this.dataManager.setOriginalLines(lines);
     this.rebuildLyricView(initialTime);
   }
@@ -5213,7 +4761,7 @@ var LyricPlayerBase = class extends EventTarget {
     this.seekDetector.reset();
     this.setCurrentTime(initialTime, true);
     this.calcLayout(LayoutReason.RebuildView);
-    if (true) console.log("\u6B4C\u8BCD\u89C6\u56FE\u91CD\u5EFA\u5B8C\u6210", this);
+    if (false) console.log("\u6B4C\u8BCD\u89C6\u56FE\u91CD\u5EFA\u5B8C\u6210", this);
   }
   /**
   * 更新歌词纵向滚动动画的弹簧参数。
@@ -5286,7 +4834,15 @@ var LyricPlayerBase = class extends EventTarget {
     const visual = this.visualFrame;
     visual.latestIndex = snapshot.latestHighlightedIndex ?? snapshot.scrollToIndex;
     visual.passedBoundary = interlude ? interlude.anchorLineIndex + 1 : snapshot.scrollToIndex;
-    visual.isNarrowViewport = window.innerWidth <= 1024;
+    visual.isNarrowViewport = this.size[0] <= 1024;
+    let windowEarliest = snapshot.scrollToIndex;
+    let windowLatest = snapshot.scrollToIndex;
+    for (const index of snapshot.highlightedGroups) {
+      if (index < windowEarliest) windowEarliest = index;
+      if (index > windowLatest) windowLatest = index;
+    }
+    const brightnessWindowFrom = windowEarliest - BRIGHTNESS_WINDOW_LINES;
+    const brightnessWindowTo = windowLatest + BRIGHTNESS_WINDOW_LINES;
     const activeCount = result.lineCount;
     let delay = Duration.ZERO;
     let baseDelay = strategy.disableStagger ? Duration.ZERO : Duration.fromSecs(0.05);
@@ -5296,7 +4852,7 @@ var LyricPlayerBase = class extends EventTarget {
       const curPos = instruction.y;
       const isInViewport = instruction.isInViewport;
       const isActive = this.resolveIsActive(i, snapshot);
-      group.setTransform(curPos, strategy.snapPosY, delay, isActive, this.resolveOpacity(i, isInViewport, snapshot), this.resolveBlurLevel(i, isActive, isInViewport, snapshot));
+      group.setTransform(curPos, strategy.snapPosY, delay, isActive, this.resolveOpacity(i, isInViewport, snapshot), this.resolveBlurLevel(i, isActive, isInViewport, snapshot), i >= brightnessWindowFrom && i <= brightnessWindowTo);
       if (curPos + instruction.height >= 0) {
         delay = Duration.add(delay, baseDelay);
         if (i >= snapshot.scrollToIndex) baseDelay = Duration.mulF64(baseDelay, 1 / 1.05);
@@ -5335,7 +4891,7 @@ var LyricPlayerBase = class extends EventTarget {
   */
   resolveBlurLevel(index, isFocused, isInViewport, snapshot) {
     if (!this.enableBlur) return 0;
-    if (!isInViewport) return 5;
+    if (!isInViewport) return 0;
     if (this.scrollState.isTouchScrolled || isFocused) return 0;
     const scrollToIndex = snapshot.scrollToIndex;
     const level = 1 + (index < scrollToIndex ? Math.abs(scrollToIndex - index) + 1 : Math.abs(index - this.visualFrame.latestIndex));
@@ -5362,6 +4918,7 @@ var LyricPlayerBase = class extends EventTarget {
     this.bottomLine.lineTransforms.posY.updateParams(this.posYSpringParams);
     this.interludeDots.posY.updateParams(this.posYSpringParams);
     for (const group of this.currentLyricGroups) {
+      group.syncPositionAnimation?.();
       group.posY.updateParams(this.posYSpringParams);
       group.bgSlideY.updateParams(this.posYSpringParams);
     }
@@ -5496,11 +5053,11 @@ function derivative(f) {
 function getVelocity(f) {
   return derivative(f);
 }
-var spring_exports = /* @__PURE__ */ __exportAll({ Spring: () => Spring });
 var Spring = class {
   currentPosition = 0;
   targetPosition = 0;
   currentTime = 0;
+  atRest = true;
   params = {};
   currentSolver;
   getV;
@@ -5517,21 +5074,25 @@ var Spring = class {
   resetSolver() {
     const curV = this.getV(this.currentTime);
     this.currentTime = 0;
+    this.atRest = false;
     this.currentSolver = solveSpring(this.currentPosition, curV, this.targetPosition, 0, this.params);
     this.getV = getVelocity(this.currentSolver);
     this.getV2 = getVelocity(this.getV);
   }
   arrived() {
-    return Math.abs(this.targetPosition - this.currentPosition) < 0.01 && Math.abs(this.getV(this.currentTime)) < 0.01 && Math.abs(this.getV2(this.currentTime)) < 0.01 && this.queueParams === void 0 && this.queuePosition === void 0;
+    if (this.queueParams !== void 0 || this.queuePosition !== void 0) return false;
+    return this.atRest || Math.abs(this.targetPosition - this.currentPosition) < 0.01 && Math.abs(this.getV(this.currentTime)) < 0.01 && Math.abs(this.getV2(this.currentTime)) < 0.01;
   }
   setPosition(targetPosition) {
     this.targetPosition = targetPosition;
     this.currentPosition = targetPosition;
+    this.atRest = true;
     this.currentSolver = () => this.targetPosition;
     this.getV = () => 0;
     this.getV2 = () => 0;
   }
   update(delta = Duration.ZERO) {
+    if (this.atRest && this.arrived()) return;
     const dt = Duration.asSecsF64(delta);
     this.currentTime += dt;
     this.currentPosition = this.currentSolver(this.currentTime);
@@ -5626,7 +5187,9 @@ var BottomLineEl = class {
   constructor(lyricPlayer) {
     this.lyricPlayer = lyricPlayer;
     this.element.setAttribute("class", `${lyric_player_module_default.lyricLineWrapper} ${lyric_player_module_default.bottomLineWrapper}`);
+    this.element.dataset.amllRole = "bottom-line-wrapper";
     this.contentElement.setAttribute("class", `${lyric_player_module_default.lyricLine} ${lyric_player_module_default.bottomLine}`);
+    this.contentElement.dataset.amllRole = "bottom-line";
     this.contentElement.dataset.bottomLine = "true";
     this.element.appendChild(this.contentElement);
     this.rebuildStyle();
@@ -6063,6 +5626,14 @@ var InterludeDotsEl = class extends InterludeDotsBase {
   constructor() {
     super();
     this.element.className = lyric_player_module_default.interludeDots;
+    this.element.dataset.amllRole = "interlude-dot-container";
+    [
+      this.dot0,
+      this.dot1,
+      this.dot2
+    ].forEach((dot) => {
+      dot.dataset.amllRole = "interlude-dot";
+    });
     this.element.appendChild(this.dot0);
     this.element.appendChild(this.dot1);
     this.element.appendChild(this.dot2);
@@ -6097,6 +5668,12 @@ var LyricLineGroupBase = class {
   opacity = 1;
   blur = 0;
   isBgFirst = false;
+  /**
+  * 指示当前歌词组是否处于亮度层活跃窗口内
+  *
+  * 由排版逻辑在状态变更时计算并同步。同一组的背景行与主行索引至多相差 1，共用同一判定结果。
+  */
+  inBrightnessWindow = true;
   isUiDirty = true;
   constructor(mainLine, bgLine) {
     this.mainLine = mainLine;
@@ -6112,12 +5689,13 @@ var LyricLineGroupBase = class {
     this.mainLine.onLineSizeChange(size);
     this.bgLine?.onLineSizeChange(size);
   }
-  setTransform(top, immediate, delay, isActive, opacity, blur) {
+  setTransform(top, immediate, delay, isActive, opacity, blur, inBrightnessWindow) {
     this.top = top;
     this.delay = delay;
     this.isActive = isActive;
     this.opacity = opacity;
     this.blur = blur;
+    this.inBrightnessWindow = inBrightnessWindow;
     this.setLineTransformations(delay);
     const enableSpring = this.lyricPlayer.getEnableSpring();
     const hiddenSlideY = (this.lyricPlayer.getAlwaysPostpositionBackground() ? false : this.isBgFirst) ? 80 : -80;
@@ -6139,22 +5717,16 @@ var LyricLineGroupBase = class {
     const SCALE_ASPECT = enableScale ? 97 : 100;
     let mainScale = 100;
     if (!this.isActive && isPlaying) mainScale = SCALE_ASPECT;
-    this.mainLine.setTransform(mainScale, 1, 0, delay, renderMode);
-    // Aurora patch: a background line has its own window inside the group.
-    // Key its scale to that line's enabled state, not the group's, so the
-    // engine's own spring zooms it exactly when the backing vocal starts (and
-    // back down when it stops). Use the same 97% a normal unfocused line sits
-    // at, not the engine's much smaller 75% bg-parked scale - the unplayed row
-    // should stay the size it has always been.
+    this.mainLine.setTransform(mainScale, 1, 0, delay, renderMode, this.inBrightnessWindow);
     let bgScale = 100;
-    if (!this.bgLine?.isEnabled && isPlaying) bgScale = SCALE_ASPECT;
-    this.bgLine?.setTransform(bgScale, 1, 0, delay, renderMode);
+    if (!this.isActive && isPlaying) bgScale = 75;
+    this.bgLine?.setTransform(bgScale, 1, 0, delay, renderMode, this.inBrightnessWindow);
   }
-  update(delta = Duration.ZERO) {
+  update(delta = Duration.ZERO, positionDelta = delta) {
     if (this.lyricPlayer.getEnableSpring()) {
       const posMoving = !this.posY.arrived();
       const bgMoving = !this.bgSlideY.arrived();
-      this.posY.update(delta);
+      this.posY.update(positionDelta);
       this.bgSlideY.update(delta);
       if (posMoving || bgMoving) this.isUiDirty = true;
     }
@@ -6176,9 +5748,7 @@ var LyricLineGroupBase = class {
   }
   enable(time, shouldPlay) {
     this.mainLine.enable(time, shouldPlay);
-    // The host enables the background line from its OWN window. Enabling it
-    // with the lead made it active before the backing vocal started, which
-    // skipped its rise and kept the active color on until the lead ended.
+    this.bgLine?.enable(time, shouldPlay);
   }
   disable() {
     this.mainLine.disable();
@@ -6200,11 +5770,15 @@ var LyricLineGroup = class extends LyricLineGroupBase {
   lastOpacityNum = -1;
   lastBlurNum = -1;
   lastBgSlideYNum = -9999;
+  positionAnimation;
+  positionSolver;
+  positionAnimationOffset = 0;
   constructor(lyricPlayer, mainLine) {
     super(mainLine);
     this.lyricPlayer = lyricPlayer;
     this.element = document.createElement("div");
     this.element.className = lyric_player_module_default.lyricLineWrapper;
+    this.element.dataset.amllRole = "line-wrapper";
     if (mainLine.getLine().isDuet) this.element.classList.add(lyric_player_module_default.isDuetWrapper);
     this.element.appendChild(mainLine.getElement());
     this.posY.setPosition(window.innerHeight * 2);
@@ -6215,8 +5789,8 @@ var LyricLineGroup = class extends LyricLineGroupBase {
   }
   isInRenderRange(includeOverscan = true) {
     const top = this.posY.getCurrentPosition();
-    const index = this.lyricPlayer.currentLyricGroups.indexOf(this);
-    const height = index !== -1 ? this.lyricPlayer.getLineHeight(index) : this.lyricPlayer.defaultLineHeight;
+    const index = this.lyricPlayer.lyricGroupIndexMap.get(this);
+    const height = index === void 0 ? this.lyricPlayer.defaultLineHeight : this.lyricPlayer.getLineHeight(index);
     const viewportHeight = this.lyricPlayer.size[1];
     if (viewportHeight <= 0 || height <= 0) return false;
     const overscan = includeOverscan ? this.lyricPlayer.getOverscanPx() : 0;
@@ -6243,13 +5817,30 @@ var LyricLineGroup = class extends LyricLineGroupBase {
   }
   hide() {
     if (this.element.parentElement) {
+      this.cancelPositionAnimation();
+      this.mainLine.hide();
+      this.bgLine?.hide();
       this.lyricPlayer.resizeObserver.unobserve(this.element);
       if (this.bgWrapper) this.lyricPlayer.resizeObserver.unobserve(this.bgWrapper);
       this.element.remove();
     }
   }
+  setTransform(top, immediate, delay, isActive, opacity, blur, inBrightnessWindow) {
+    if (!immediate) this.syncPositionAnimation();
+    super.setTransform(top, immediate, delay, isActive, opacity, blur, inBrightnessWindow);
+  }
+  positionDelta(fallback) {
+    const time = this.positionAnimation?.currentTime;
+    if (!this.lyricPlayer.nativeLineMotion || this.positionSolver !== this.posY.currentSolver || !Number.isFinite(time)) return fallback;
+    const elapsed = this.positionAnimationOffset + time - this.posY.currentTime * 1e3;
+    return Duration.fromMillis(Math.max(0, elapsed));
+  }
+  syncPositionAnimation() {
+    const delta = this.positionDelta(Duration.ZERO);
+    if (Duration.asMillis(delta) > 0) this.posY.update(delta);
+  }
   update(delta = Duration.ZERO) {
-    super.update(delta);
+    super.update(delta, this.positionDelta(delta));
   }
   commitChanges() {
     if (this.isInRenderRange()) {
@@ -6258,7 +5849,9 @@ var LyricLineGroup = class extends LyricLineGroupBase {
     } else this.hide();
   }
   onBgSizeChange(size) {
-    if (this.bgWrapper && this.lastBgHeight !== size[1]) {
+    if (!this.bgWrapper) return;
+    this.bgLine?.onLineSizeChange(size);
+    if (this.lastBgHeight !== size[1]) {
       this.lastBgHeight = size[1];
       this.lastBgSlideYNum = -9999;
       this.isUiDirty = true;
@@ -6287,13 +5880,58 @@ var LyricLineGroup = class extends LyricLineGroupBase {
     if (this.element.parentElement) this.lyricPlayer.resizeObserver.observe(this.bgWrapper);
     this.lastBgHeight = this.bgWrapper.clientHeight || 0;
   }
-  renderStyles() {
-    const style = this.element.style;
-    const currentY = this.posY.getCurrentPosition();
+  cancelPositionAnimation() {
+    this.positionSolver = void 0;
+    if (!this.positionAnimation) return;
+    this.positionAnimation.cancel();
+    this.positionAnimation = void 0;
+    this.lastYNum = -9999;
+  }
+  renderPosition() {
+    const spring = this.posY;
+    const solver = spring.currentSolver;
+    const canAnimate = this.lyricPlayer.nativeLineMotion && this.lyricPlayer.getEnableSpring();
+    if (canAnimate && this.positionAnimation && this.positionSolver === solver) return;
+    if (this.positionAnimation) this.cancelPositionAnimation();
+    const currentY = spring.getCurrentPosition();
+    const newSolver = canAnimate && this.positionSolver !== solver;
+    this.positionSolver = canAnimate ? solver : void 0;
+    if (newSolver && Math.abs(currentY - spring.targetPosition) >= 0.01) {
+      const frames = [{ transform: `translateY(${currentY.toFixed(1)}px)` }];
+      const step = 1 / 120;
+      // Sample AMLL's own solver, including the velocity inherited on retarget.
+      for (let index = 1; index <= 240; index++) {
+        const time = spring.currentTime + index * step;
+        const y = solver(time);
+        if (Math.abs(spring.targetPosition - y) < 0.01 && Math.abs(spring.getV(time)) < 0.01 && Math.abs(spring.getV2(time)) < 0.01) {
+          const target = `translateY(${spring.targetPosition.toFixed(1)}px)`;
+          frames.push({ transform: target });
+          try {
+            const animation = auroraAmllAnimate(this.element, frames, {
+              duration: index * step * 1e3,
+              id: "aurora-amll-line-spring"
+            });
+            if (animation.timeline?.currentTime != null) animation.startTime = animation.timeline.currentTime;
+            this.element.style.transform = target;
+            this.positionAnimation = animation;
+            this.positionAnimationOffset = spring.currentTime * 1e3;
+            this.lastYNum = spring.targetPosition;
+            return;
+          } catch (_) {
+            break;
+          }
+        }
+        frames.push({ transform: `translateY(${y.toFixed(1)}px)` });
+      }
+    }
     if (Math.abs(currentY - this.lastYNum) >= 1e-3) {
       this.lastYNum = currentY;
-      style.transform = `translateY(${currentY.toFixed(1)}px)`;
+      this.element.style.transform = `translateY(${currentY.toFixed(1)}px)`;
     }
+  }
+  renderStyles() {
+    const style = this.element.style;
+    this.renderPosition();
     if (Math.abs(this.opacity - this.lastOpacityNum) >= 0.05) {
       this.lastOpacityNum = this.opacity;
       style.opacity = String(this.opacity);
@@ -6301,7 +5939,7 @@ var LyricLineGroup = class extends LyricLineGroupBase {
     const blurVal = Math.min(5, this.blur);
     if (Math.abs(blurVal - this.lastBlurNum) >= 0.05) {
       this.lastBlurNum = blurVal;
-      style.filter = blurVal > 0.01 ? `blur(${blurVal.toFixed(2)}px)` : "none";
+      style.filter = `blur(${blurVal.toFixed(2)}px)`;
     }
     if (this.bgWrapper) {
       if (this.lastIsActive !== this.isActive) {
@@ -6328,6 +5966,7 @@ var LyricLineGroup = class extends LyricLineGroupBase {
     }
   }
   dispose() {
+    this.cancelPositionAnimation();
     super.dispose();
     this.lyricPlayer.resizeObserver.unobserve(this.element);
     if (this.bgWrapper) {
@@ -6357,7 +5996,7 @@ var LyricLineBase = class extends EventTarget {
   * 用于正确处理 emoji、复合字符等
   */
   static graphemeSegmenter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(void 0, { granularity: "grapheme" }) : null;
-  setTransform(scale = this.scale, opacity = this.opacity, blur = this.blur, delay = Duration.ZERO, _mode = LyricLineRenderMode.SOLID) {
+  setTransform(scale = this.scale, opacity = this.opacity, blur = this.blur, delay = Duration.ZERO, _mode = LyricLineRenderMode.SOLID, _inBrightnessWindow = true) {
     this.scale = scale;
     this.opacity = opacity;
     this.blur = blur;
@@ -6383,39 +6022,61 @@ var LyricLineBase = class extends EventTarget {
   dispose() {
   }
 };
-/* Aurora patch: GREEDY wrapping instead of the upstream
-   balanced DP. The DP spread the slack across EVERY row, so a lyric that needs
-   two rows split into two half-empty ones and both stopped well short of the
-   column edge - the "words stack instead of stretching right" look. Filling
-   each row to the edge before wrapping is what the standard renderer does;
-   only the last row is left short. */
-function calcGreedyBreaks(children, containerWidth) {
+var OVERFLOW_PENALTY_MULTIPLIER = 1e3;
+var CJK_BREAK_PENALTY_RATIO = 0.15;
+var NORMAL_BREAK_PENALTY_RATIO = 0.5;
+var SPACE_BREAK_REWARD_RATIO = 0.4;
+var PUNCTUATION_BREAK_REWARD_RATIO = 0.6;
+var PUNCTUATION_REGEX = /[,;:!?，。；：！？、）】》」』’”)[\]}>~…]$/;
+function calcBalancedBreaks(children, containerWidth, fullText, segmenter) {
   const n = children.length;
   if (n === 0 || containerWidth <= 0) return [];
+  const cjkBoundaries = /* @__PURE__ */ new Set();
+  let offset = 0;
+  for (const { segment, isWordLike } of segmenter.segment(fullText)) {
+    if (offset > 0 && isWordLike) {
+      if ([...segment].some((ch) => isCJK(ch))) cjkBoundaries.add(offset);
+    }
+    offset += segment.length;
+  }
+  const charOffsets = new Int32Array(n + 1);
   const prefixWidth = new Float64Array(n + 1);
-  for (let i = 0; i < n; i++) prefixWidth[i + 1] = prefixWidth[i] + children[i].width;
+  for (let i = 0; i < n; i++) {
+    charOffsets[i + 1] = charOffsets[i] + children[i].text.length;
+    prefixWidth[i + 1] = prefixWidth[i] + children[i].width;
+  }
   if (prefixWidth[n] <= containerWidth) return [];
+  const dp = new Float64Array(n + 1).fill(Number.POSITIVE_INFINITY);
+  const nextBreak = new Int32Array(n + 1).fill(-1);
+  dp[n] = 0;
+  const PENALTY_CJK = (containerWidth * CJK_BREAK_PENALTY_RATIO) ** 2;
+  const PENALTY_NORMAL = (containerWidth * NORMAL_BREAK_PENALTY_RATIO) ** 2;
+  for (let i = n - 1; i >= 0; i--) for (let j = i + 1; j <= n; j++) {
+    const w = prefixWidth[j] - prefixWidth[i];
+    let lineCost = 0;
+    if (w > containerWidth) {
+      if (j === i + 1) lineCost = (w - containerWidth) ** 2 * OVERFLOW_PENALTY_MULTIPLIER;
+      else continue;
+    } else lineCost = (containerWidth - w) ** 2;
+    let breakPenalty = 0;
+    if (j < n) {
+      const prevChild = children[j - 1];
+      if (PUNCTUATION_REGEX.test(prevChild.text)) breakPenalty = -((containerWidth * PUNCTUATION_BREAK_REWARD_RATIO) ** 2);
+      else if (prevChild.isSpace) breakPenalty = -((containerWidth * SPACE_BREAK_REWARD_RATIO) ** 2);
+      else if (cjkBoundaries.has(charOffsets[j])) breakPenalty = PENALTY_CJK;
+      else breakPenalty = PENALTY_NORMAL;
+    }
+    const totalCost = lineCost + breakPenalty + dp[j];
+    if (totalCost < dp[i]) {
+      dp[i] = totalCost;
+      nextBreak[i] = j;
+    }
+  }
   const breaks = [];
-  let start = 0;
-  while (start < n) {
-    let end = start;
-    while (end < n && prefixWidth[end + 1] - prefixWidth[start] <= containerWidth) end++;
-    if (end >= n) break;
-    if (end === start) {
-      start++;
-      continue;
-    }
-    // Break AFTER the last space that fits so a row never starts with one;
-    // scripts without spaces (CJK) fall back to the furthest atom that fits.
-    let at = end;
-    for (let k = end; k > start + 1; k--) {
-      if (children[k - 1].isSpace) {
-        at = k;
-        break;
-      }
-    }
-    breaks.push(at);
-    start = at;
+  let curr = 0;
+  while (curr < n) {
+    curr = nextBreak[curr];
+    if (curr > 0 && curr < n) breaks.push(curr);
   }
   return breaks;
 }
@@ -6431,12 +6092,10 @@ var LineBalancer = class {
   constructor(mainElement) {
     this.mainElement = mainElement;
   }
-  balanceLineBreaks(isNonDynamic, hasSplittedWords, wordSegmenter) {
+  balanceLineBreaks(isNonDynamic, hasSplittedWords, wordSegmenter, mainStyle) {
     if (this.isBalancing || !this.mainElement) return;
-    const computedStyle = getComputedStyle(this.mainElement);
-    const paddingLeft = Number.parseFloat(computedStyle.paddingLeft) || 0;
-    const paddingRight = Number.parseFloat(computedStyle.paddingRight) || 0;
-    const containerWidth = this.mainElement.clientWidth - paddingLeft - paddingRight;
+    const computedStyle = mainStyle ?? getComputedStyle(this.mainElement);
+    const containerWidth = this.computeContainerWidth(computedStyle);
     if (containerWidth <= 0) return;
     if (isNonDynamic) {
       this.balanceNonDynamicLineBreaks(containerWidth, computedStyle, wordSegmenter);
@@ -6444,6 +6103,23 @@ var LineBalancer = class {
     }
     if (!hasSplittedWords) return;
     this.balanceDynamicLineBreaks(containerWidth, wordSegmenter);
+  }
+  /**
+  * 计算换行平衡所使用的容器可用宽度
+  *
+  * 调用方在判断换行输入是否变更时可复用此计算逻辑，以确保与
+  * {@link balanceLineBreaks} 内部的计算标准保持严格一致
+  * @returns 容器宽度减去左右内边距。若容器尚未完成布局，返回值可能为负值或零
+  * @param mainStyle 调用方预先获取的的主歌词行计算样式。未提供时会自行读取
+  */
+  getContainerWidth(mainStyle) {
+    if (!this.mainElement) return 0;
+    return this.computeContainerWidth(mainStyle ?? getComputedStyle(this.mainElement));
+  }
+  computeContainerWidth(computedStyle) {
+    const paddingLeft = Number.parseFloat(computedStyle.paddingLeft) || 0;
+    const paddingRight = Number.parseFloat(computedStyle.paddingRight) || 0;
+    return this.mainElement.clientWidth - paddingLeft - paddingRight;
   }
   reset() {
     this.lastBalancedContainerWidth = -1;
@@ -6455,18 +6131,17 @@ var LineBalancer = class {
     const prevWhiteSpace = this.mainElement.style.whiteSpace;
     this.mainElement.style.whiteSpace = "nowrap";
     const parentElement = this.mainElement.parentElement;
-    let prevTransform = "";
-    let transformChanged = false;
-    if (parentElement) {
-      prevTransform = parentElement.style.transform;
-      if (prevTransform && prevTransform !== "none") {
-        parentElement.style.transform = "none";
-        transformChanged = true;
-      }
-    }
+    const transformedAncestors = [];
     let lockAcquired = false;
     try {
-      const { childInfos } = adapter.buildChildInfos();
+      for (const ancestor of [parentElement, parentElement?.parentElement]) {
+        const transform = ancestor?.style.transform;
+        if (ancestor && transform && transform !== "none") {
+          transformedAncestors.push([ancestor, transform]);
+          ancestor.style.transform = "none";
+        }
+      }
+      const { childInfos, fullText } = adapter.buildChildInfos();
       let layoutWidth = childInfos.reduce((sum, c) => sum + c.width, 0);
       if (adapter.needsCalibration) {
         const range = document.createRange();
@@ -6483,7 +6158,7 @@ var LineBalancer = class {
         this.lastBalancedContainerWidth = containerWidth;
         return;
       }
-      const breaks = calcGreedyBreaks(childInfos, safeContainerWidth);
+      const breaks = calcBalancedBreaks(childInfos, safeContainerWidth, fullText, wordSegmenter);
       if (breaks.length === 0) {
         this.lastBalancedContainerWidth = containerWidth;
         return;
@@ -6495,7 +6170,7 @@ var LineBalancer = class {
       this.isBalancing = false;
     } finally {
       this.mainElement.style.whiteSpace = prevWhiteSpace;
-      if (transformChanged && parentElement) parentElement.style.transform = prevTransform;
+      for (const [ancestor, original] of transformedAncestors.reverse()) ancestor.style.transform = original;
       if (lockAcquired) this.isBalancing = false;
     }
   }
@@ -6554,7 +6229,7 @@ var LineBalancer = class {
     if (fullText.trim().length === 0) return;
     this.executeLineBalance(containerWidth, {
       resetDOM: () => {
-        this.mainElement.replaceChildren(); // Aurora patch: innerHTML="" trips YouTube's Trusted Types CSP
+        this.mainElement.replaceChildren();
         this.mainElement.textContent = fullText;
       },
       buildChildInfos: () => {
@@ -6581,7 +6256,7 @@ var LineBalancer = class {
         };
       },
       applyBreaks: (breaks, childInfos) => {
-        this.mainElement.replaceChildren(); // Aurora patch: Trusted Types
+        this.mainElement.replaceChildren();
         const breakSet = new Set(breaks);
         const fragment = document.createDocumentFragment();
         for (let i = 0; i < childInfos.length; i++) {
@@ -6760,13 +6435,7 @@ function matrix4ToCSS(m, fractionDigits = 4) {
   const format = (n, _) => n.toFixed(fractionDigits);
   return `matrix3d(${m.map(format).join(", ")})`;
 }
-// Aurora patch: 32 -> 12. Each emphasised character gets a glow AND a float
-// animation, each built from this many keyframes, so a 7-character word was
-// generating 7 * 2 * 32 = 448 keyframes. That is the dominant per-frame cost on
-// word-by-word lyrics and it scales with how many long words a song has, which
-// is why some parts of a track felt like 20fps and others 50. The easing is a
-// smooth bezier, so 12 samples are visually indistinguishable.
-var ANIMATION_FRAME_QUANTITY = 12;
+var ANIMATION_FRAME_QUANTITY = 32;
 var norNum = (min2, max2) => (x) => clamp01((x - min2) / (max2 - min2));
 var EMP_EASING_MID = 0.5;
 var beginNum = norNum(0, EMP_EASING_MID);
@@ -6783,7 +6452,7 @@ function createEmphasizeAnimation(options) {
   const result = [];
   options.characterElements.forEach((el, i) => {
     const wordDe = params.de + params.du / 2.5 / params.anchorCharCount * i;
-    result.push(createCharGlowAnimation(el, i, totalChars, wordDe, params));
+    result.push(...createCharGlowAnimations(el, i, totalChars, wordDe, params));
     result.push(createCharFloatAnimation(el, wordDe, options.isBG, params));
   });
   return result;
@@ -6834,39 +6503,52 @@ function generateFloatKeyframes(isBG) {
   return new Array(ANIMATION_FRAME_QUANTITY).fill(0).map((_, j) => {
     const x = (j + 1) / ANIMATION_FRAME_QUANTITY;
     let y = Math.sin(x * Math.PI);
-    if (isBG) y *= 2;
+    let up = 0.05;
+    if (isBG) {
+      y *= 2;
+      up *= 2;
+    }
     return {
       offset: x,
-      transform: `translateY(${-y * 0.05}em)`
+      transform: `translateY(${-(y * 0.05 + x * up)}em)`
     };
   });
 }
-function createCharGlowAnimation(el, charIndex, totalChars, wordDelay, params) {
+function createCharGlowAnimations(el, charIndex, totalChars, wordDelay, params) {
   const frames = generateGlowKeyframes(charIndex, totalChars, params.amount, params.blur);
-  const glow = el.animate(frames, {
+  const timing = {
     duration: params.animateDu,
     delay: Number.isFinite(wordDelay) ? wordDelay : 0,
-    id: `emphasize-word-${el.textContent}-${charIndex}`,
-    iterations: 1,
-    composite: "replace",
     fill: "both"
-  });
-  glow.onfinish = () => glow.pause();
-  glow.pause();
-  return glow;
+  };
+  const id = `emphasize-word-${el.textContent}-${charIndex}`;
+  // Keep the transform eligible for compositing while the shadow repaints.
+  const transform = auroraAmllAnimate(el, frames.map(({ offset, transform }) => ({ offset, transform })), { ...timing, id });
+  const shadow = auroraAmllAnimate(el, frames.map(({ offset, textShadow }) => ({ offset, textShadow })), { ...timing, id: `${id}-shadow` });
+  for (const animation of [transform, shadow]) {
+    animation.onfinish = () => {
+      if (animation.playState === "finished") animation.pause();
+    };
+    if (auroraAmllNativeAnimate) animation.cancel();
+    else animation.pause();
+  }
+  return [transform, shadow];
 }
 function createCharFloatAnimation(el, wordDelay, isBG, params) {
   const frames = generateFloatKeyframes(isBG);
-  const float = el.animate(frames, {
+  const float = auroraAmllAnimate(el, frames, {
     duration: params.animateDu * 1.4,
-    delay: Number.isFinite(wordDelay) ? wordDelay - 400 : 0,
+    delay: Number.isFinite(wordDelay) ? wordDelay : 0,
     id: "emphasize-word-float",
     iterations: 1,
     composite: "add",
     fill: "both"
   });
-  float.onfinish = () => float.pause();
-  float.pause();
+  float.onfinish = () => {
+    if (float.playState === "finished") float.pause();
+  };
+  if (auroraAmllNativeAnimate) float.cancel();
+  else float.pause();
   return float;
 }
 function createFloatAnimation(wordEl, options) {
@@ -6875,15 +6557,15 @@ function createFloatAnimation(wordEl, options) {
   const duration = Math.max(1e3, word.endTime - word.startTime);
   let up = 0.05;
   if (isBG) up *= 2;
-  const a = wordEl.animate([{ transform: "translateY(0px)" }, { transform: `translateY(${-up}em)` }], {
+  const a = auroraAmllAnimate(wordEl, [{ transform: "translateY(0px)" }, { transform: `translateY(${-up}em)` }], {
     duration: Number.isFinite(duration) ? duration : 0,
     delay: Number.isFinite(delay) ? delay : 0,
     id: "float-word",
-    composite: "add",
     fill: "both",
     easing: "ease-out"
   });
-  a.pause();
+  if (auroraAmllNativeAnimate) a.cancel();
+  else a.pause();
   return a;
 }
 var bright = "rgb(0 0 0 / var(--bright-mask-alpha, 1))";
@@ -6911,11 +6593,7 @@ var CalcMaskAnimator = class {
       const totalAspectStr = `${totalAspect * 100}% 100%`;
       const speed = textWidth / Math.max(Math.abs(endTime - startTime), 1);
       const startPos = paddingLeft - totalWordWidth - fadeWidth / 2;
-      // Aurora patch: default of 0. The host scopes --amll-player-time to the
-      // ACTIVE line only (see amllDrive in 22-amll-integration), so lines that
-      // are not currently playing must resolve to a sane "not yet sung" state
-      // rather than invalidating the whole declaration.
-      const maskPos = `clamp(${-totalWordWidth - fadeWidth}px, ${startPos}px + (var(--amll-player-time, 0) - ${startTime}) * ${speed}px, 0px) 0px`;
+      const maskPos = `clamp(${-totalWordWidth - fadeWidth}px, ${startPos}px + (var(--amll-player-time) - ${startTime}) * ${speed}px, 0px) 0px`;
       Object.assign(wordEl.style, {
         maskImage,
         webkitMaskImage: maskImage,
@@ -6943,33 +6621,14 @@ var CalcMaskAnimator = class {
     }
   }
 };
-// Aurora: YouTube Music ships its own Web Animations polyfill
-// (web-animations-next-lite.min.js), and the effect objects it hands back have
-// no getComputedTiming(). Every unguarded read threw, and because enable() and
-// resume() are async the throw became an unhandled rejection - one per word,
-// many times a second, each with a full stack in the console. Read the timing
-// defensively and treat "cannot read it" as "end time unknown" so the words
-// still play instead of being skipped.
-function amllAnimationEndTime(animation) {
-  const effect = animation && animation.effect;
-  if (!effect) return Number.POSITIVE_INFINITY;
-  const read = (fn) => {
-    try {
-      const timing = fn();
-      const end = Number(timing?.delay ?? 0) + Number(timing?.duration ?? 0);
-      return Number.isFinite(end) ? end : Number.POSITIVE_INFINITY;
-    } catch (_) {
-      return Number.POSITIVE_INFINITY;
-    }
-  };
-  if (typeof effect.getComputedTiming === "function") return read(() => effect.getComputedTiming());
-  if (typeof effect.getTiming === "function") return read(() => effect.getTiming());
-  return Number.POSITIVE_INFINITY;
-}
+const WORD_EFFECT_LOOKAHEAD_MS = 140;
 var WebMaskAnimator = class {
   words;
   context;
   animations = [];
+  maskBounds = new WeakMap();
+  pendingMasks = [];
+  sweepStart = null;
   totalFadeDuration;
   constructor(words, context) {
     this.words = words;
@@ -6981,23 +6640,72 @@ var WebMaskAnimator = class {
   }
   setCurrentTime(timeRelative, isPlaying) {
     const t = Math.min(this.totalFadeDuration, Math.max(0, timeRelative));
+    const now = this.animations[0]?.timeline?.currentTime;
+    this.sweepStart = auroraAmllNativeAnimate && isPlaying && typeof now === "number" ? now - t : null;
+    this.pendingMasks.length = 0;
     for (const a of this.animations) {
+      const bounds = this.maskBounds.get(a);
+      const endTime = bounds?.end ?? this.getAnimationEndTime(a);
+      if (bounds && t >= endTime) {
+        this.settleMask(a, bounds);
+        continue;
+      }
+      if (bounds?.settled) {
+        bounds.element.style.maskPosition = bounds.first;
+        bounds.settled = false;
+      }
+      if (bounds && bounds.start > t + (isPlaying ? WORD_EFFECT_LOOKAHEAD_MS : 0)) {
+        if (a.playState !== "idle") a.cancel();
+        this.pendingMasks.push(bounds);
+        continue;
+      }
       a.currentTime = t;
       a.playbackRate = 1;
-      const endTime = this.getAnimationEndTime(a);
-      if (isPlaying && t < endTime) a.play();
-      else a.pause();
+      if (isPlaying && t < endTime) {
+        a.play();
+        if (this.sweepStart !== null) a.startTime = this.sweepStart;
+      } else a.pause();
+    }
+    this.pendingMasks.sort((a, b) => a.start - b.start);
+  }
+  advance(timeRelative) {
+    if (!this.pendingMasks.length) return;
+    const now = this.pendingMasks[0].animation.timeline?.currentTime;
+    if (this.sweepStart !== null && typeof now === "number") timeRelative = now - this.sweepStart;
+    // Register the next few words before they move so a delayed render frame
+    // doesn't shift the original sweep or keep an entire phrase animating.
+    while (this.pendingMasks[0]?.start <= timeRelative + WORD_EFFECT_LOOKAHEAD_MS) {
+      const bounds = this.pendingMasks.shift();
+      const animation = bounds.animation;
+      if (timeRelative >= bounds.end) {
+        this.settleMask(animation, bounds);
+      } else {
+        animation.currentTime = timeRelative;
+        animation.play();
+        if (this.sweepStart !== null) animation.startTime = this.sweepStart;
+      }
     }
   }
   pause() {
-    for (const a of this.animations) a.pause();
+    for (const a of this.animations) if (a.playState !== "idle" || !this.maskBounds.has(a)) a.pause();
   }
-  resume() {
+  resume(timeRelative) {
+    if (auroraAmllNativeAnimate && Number.isFinite(timeRelative)) {
+      this.setCurrentTime(timeRelative, true);
+      return;
+    }
     for (const a of this.animations) {
+      if (this.maskBounds.get(a)?.settled) continue;
       const endTime = this.getAnimationEndTime(a);
       const currentTime = Number(a.currentTime ?? 0);
       if (a.playState !== "finished" && currentTime < endTime) a.play();
     }
+  }
+  settleMask(animation, bounds) {
+    if (bounds.settled) return;
+    bounds.element.style.maskPosition = bounds.last;
+    bounds.settled = true;
+    animation.cancel();
   }
   buildAnimations() {
     for (const [i, word] of this.words.entries()) {
@@ -7006,13 +6714,42 @@ var WebMaskAnimator = class {
       const fadeWidth = word.height * this.context.wordFadeWidth;
       this.updateWordMaskStyles(wordEl, word, fadeWidth);
       const frames = this.generateWordKeyframes(word, i, fadeWidth);
+      // Keep AMLL's exact sweep and line-relative clock. Before the sweep
+      // reaches this word there is only a static mask to paint.
+      let first = 0;
+      let last = frames.length - 1;
+      while (first < last && frames[first].maskPosition === frames[first + 1].maskPosition) first++;
+      while (last > first && frames[last].maskPosition === frames[last - 1].maskPosition) last--;
+      wordEl.style.maskPosition = frames[0].maskPosition;
+      if (first === last) continue;
+      const start = frames[first].offset;
+      const interval = frames[last].offset - start;
+      const duration = Math.max(this.totalFadeDuration, 1);
+      const delay = interval > 0 ? duration * start : 0;
+      const activeDuration = interval > 0 ? duration * interval : duration;
+      const keyframes = interval > 0 ? frames.slice(first, last + 1).map((frame) => ({
+        maskPosition: frame.maskPosition,
+        offset: (frame.offset - start) / interval
+      })) : frames;
       try {
-        const ani = wordEl.animate(frames, {
-          duration: Math.max(this.totalFadeDuration, 1),
+        const ani = auroraAmllAnimate(wordEl, keyframes, {
+          delay,
+          duration: activeDuration,
           id: `fade-word-${word.word}-${i}`,
-          fill: "both"
+          fill: "forwards"
         });
-        ani.pause();
+        if (auroraAmllNativeAnimate) {
+          const bounds = {
+            animation: ani, element: wordEl, first: frames[0].maskPosition, last: frames[last].maskPosition,
+            start: delay, end: delay + activeDuration, settled: false
+          };
+          this.maskBounds.set(ani, bounds);
+          // Keep the last pixel position without retaining a native fill effect.
+          ani.onfinish = () => {
+            if (ani.playState === "finished") this.settleMask(ani, bounds);
+          };
+          ani.cancel();
+        } else ani.pause();
         this.animations.push(ani);
       } catch (err) {
         console.warn("\u5E94\u7528\u6E10\u53D8\u52A8\u753B\u53D1\u751F\u9519\u8BEF", frames, this.totalFadeDuration, err);
@@ -7145,11 +6882,13 @@ var WebMaskAnimator = class {
     cursor.lastTime = time;
   }
   getAnimationEndTime(animation) {
-    return amllAnimationEndTime(animation);
+    const timing = auroraAmllAnimationTiming(animation);
+    return Number(timing?.delay ?? 0) + Number(timing?.duration ?? 0);
   }
   dispose() {
     for (const a of this.animations) a.cancel();
     this.animations.length = 0;
+    this.pendingMasks.length = 0;
     for (const word of this.words) {
       const wordEl = word.mainElement;
       if (wordEl) wordEl.style.removeProperty("mask");
@@ -7160,6 +6899,296 @@ function createLineMaskAnimator(words, context) {
   if (context.supportMaskImage) return new WebMaskAnimator(words, context);
   else return new CalcMaskAnimator(words, context);
 }
+var BRIGHTNESS_SETTLE_MS = 500;
+var LineBrightness = class LineBrightness2 {
+  main;
+  enabled;
+  dim;
+  /**
+  * 副本定位所需的几何参数缓存。
+  *
+  * 在歌词行构建流程中，于样式解析完成的当帧提前写入缓存，避免克隆副本时重复调用
+  * `getComputedStyle` 触发强制同步布局。
+  *
+  * 当发生尺寸变更时，尺寸监听回调会触发遮罩重建流程，该几何缓存亦随之同步更新。
+  */
+  geometry;
+  /** requestAnimationFrame 回调句柄，用于延迟解除过渡压制 */
+  transitionRestore;
+  /** 当前行是否处于亮度层活跃窗口内，由排版逻辑在状态变更时下发 */
+  inWindow = true;
+  /** 该行退出高亮状态的时刻，用于确保副本保留足够的时长以完成淡出过渡 */
+  highlightExitedAt = 0;
+  /** 正在运行的淡入激活补间动画句柄 */
+  dimAnimation;
+  mainAnimation;
+  /** 该实例是否已彻底销毁 */
+  isDisposed = false;
+  constructor(main, enabled = true) {
+    this.main = main;
+    this.enabled = enabled;
+  }
+  /**
+  * 当前实例是否已被彻底销毁
+  */
+  get disposed() {
+    return this.isDisposed;
+  }
+  /**
+  * 当前行是否已成功构建并持有副本
+  */
+  get isReady() {
+    return !this.isDisposed && this.dim !== void 0;
+  }
+  /**
+  * 设置当前行是否处于亮度活跃窗口内。
+  *
+  * 若当前已脱离活跃窗口，且退出高亮的淡出过渡已完成，则会立即回收副本以节省资源。
+  * @param inWindow 是否处于活跃窗口内
+  */
+  setInWindow(inWindow) {
+    if (this.isDisposed) return;
+    if (this.inWindow === inWindow) {
+      if (!inWindow) this.sync();
+      return;
+    }
+    this.inWindow = inWindow;
+    this.sync();
+  }
+  /**
+  * 记录当前行退出高亮状态的时刻。
+  *
+  * 当歌词行从渐变高亮（GRADIENT）退出时调用，确保退出后的淡出过渡能够完整播放。
+  */
+  markHighlightExited() {
+    if (this.isDisposed) return;
+    this.cancelActivationAnimation();
+    this.highlightExitedAt = performance.now();
+  }
+  /**
+  * 在冷启动进入高亮态时播放淡入补间动画。
+  *
+  * 当歌词行先前脱离活跃窗口（未预先构建副本）而直接被激活（例如跨区间跳转或点击）时，
+  * 由于 DOM 刚插入时已处于高亮父级下，无法自然触发 CSS opacity 过渡，
+  * 故通过 Web Animations API 显式补齐 300ms 的交叉淡入补间。
+  */
+  playActivationTransition() {
+    if (this.isDisposed || !this.dim) return;
+    this.cancelActivationAnimation();
+    const dimAnim = auroraAmllAnimate(this.dim, [{ opacity: 0.2 }, { opacity: 0 }], {
+      duration: 300,
+      easing: "ease-out"
+    });
+    this.dimAnimation = dimAnim;
+    dimAnim.onfinish = () => {
+      if (this.dimAnimation === dimAnim) this.dimAnimation = void 0;
+    };
+    const mainAnim = auroraAmllAnimate(this.main, [{ opacity: 0 }, { opacity: 1 }], {
+      duration: 300,
+      easing: "ease-out"
+    });
+    this.mainAnimation = mainAnim;
+    mainAnim.onfinish = () => {
+      if (this.mainAnimation === mainAnim) this.mainAnimation = void 0;
+    };
+  }
+  /**
+  * 取消当前正在执行的冷启动淡入动画
+  */
+  cancelActivationAnimation() {
+    if (this.dimAnimation) {
+      this.dimAnimation.cancel();
+      this.dimAnimation = void 0;
+    }
+    if (this.mainAnimation) {
+      this.mainAnimation.cancel();
+      this.mainAnimation = void 0;
+    }
+  }
+  /**
+  * 根据活跃窗口与挂载状态同步副本的生命周期。
+  *
+  * 位于活跃窗口内时按需构建副本。
+  * 若显式指定强制重建，或副本尚未创建，均会基于主层当前最新的 DOM 结构重新克隆构建。
+  * 移出活跃窗口后，需等待退出淡出过渡动画完整播放完毕（达到 `BRIGHTNESS_SETTLE_MS`）方可回收。
+  * @param forceRebuild 是否强制重新克隆构建副本，用于换行结构或尺寸变更后的 DOM 同步
+  */
+  sync(forceRebuild = false) {
+    if (this.isDisposed) return;
+    if (!this.enabled) {
+      if (this.isReady) this.deactivate();
+      return;
+    }
+    if (this.inWindow) {
+      if ((!this.isReady || forceRebuild) && this.main.isConnected) this.rebuild();
+      return;
+    }
+    if (this.isReady && performance.now() - this.highlightExitedAt >= BRIGHTNESS_SETTLE_MS) this.deactivate();
+  }
+  /**
+  * 在样式刷新完成时捕获副本定位的几何参数，并同步更新至已挂载的副本元素。
+  *
+  * 容器尺寸变化会同时影响字号与行宽，而对唱行的内边距为行宽的百分比，二者均会导致原件布局盒位移。
+  * 由于副本仅在重新构建时才会读取初始几何，此处必须将最新的几何属性显式写回已挂载的副本样式，
+  * 避免已有副本滞留在过期的旧坐标。
+  * @param mainStyle 调用方预先计算的的原件计算样式。未提供时会自行读取
+  */
+  captureGeometry(mainStyle) {
+    if (this.isDisposed) return;
+    this.geometry = this.measureGeometry(mainStyle);
+    if (this.dim && this.geometry) Object.assign(this.dim.style, this.geometry);
+  }
+  /**
+  * 重建副本以使其与当前行的内容和尺寸保持严格同步。
+  */
+  rebuild() {
+    if (!this.enabled || this.isDisposed) return;
+    const parent = this.main.parentElement;
+    const geometry = this.geometry ?? this.measureGeometry();
+    if (!parent || !geometry) return;
+    this.clearCopy();
+    const dim = this.main.cloneNode(true);
+    if (!(dim instanceof HTMLElement)) return;
+    dim.classList.remove(lyric_player_module_default.lyricMainLineBright);
+    dim.classList.add(lyric_player_module_default.lyricMainLineDim);
+    dim.setAttribute("aria-hidden", "true");
+    dim.inert = true;
+    dim.style.removeProperty("transition");
+    Object.assign(dim.style, geometry);
+    dim.style.removeProperty("mask");
+    dim.style.removeProperty("-webkit-mask");
+    for (const element of dim.querySelectorAll("*")) {
+      if (!(element instanceof HTMLElement)) continue;
+      element.style.removeProperty("mask");
+      element.style.removeProperty("-webkit-mask");
+    }
+    parent.append(dim);
+    this.setMainBright(true);
+    this.dim = dim;
+  }
+  /**
+  * 临时停用亮度层并回收副本（用于离开活跃窗口、移出渲染视口或淡出结束）。
+  *
+  * 区别于终态销毁 {@link dispose}，停用操作保留后续重新激活的可能性，并通过 CSS 过渡抑制与
+  * 下一帧恢复机制保证主行与副本之间的平滑解离，防止移出窗口时因图层剥离导致视觉闪烁。
+  */
+  deactivate() {
+    if (this.isDisposed) return;
+    this.clearCopy();
+    this.setMainBright(false);
+  }
+  /**
+  * 彻底销毁并释放亮层相关资源。
+  *
+  * 终结该实例的生命周期，同步清理所有已挂载的副本元素、镜像动画、过渡抑制以及挂起的 rAF 句柄。
+  * 与 {@link deactivate} 不同，终态销毁为同步确定性操作，绝不派发新的异步帧任务。
+  */
+  dispose() {
+    if (this.isDisposed) return;
+    this.isDisposed = true;
+    this.releaseTransitionSuppression();
+    this.clearCopy();
+    this.main.classList.remove(lyric_player_module_default.lyricMainLineBright);
+    this.main.style.transition = "";
+  }
+  /**
+  * 测量原件 Border Box 相对于父级内 Padding Box 的定位偏移量。
+  *
+  * 水平方向通过左右双向约束（`left` + `right`）替代显式设置 `width`。
+  * 由于计算样式中的宽度受元素自身 `box-sizing` 属性影响，若宿主页面存在全局的 `border-box` 重置，
+  * 读取出的宽度即为边框盒宽度。此时若副本再次叠加自身内边距，会导致副本宽度超出原件并向两侧异常溢出。
+  *
+  * 原件属于自适应宽度的块级盒，其边框盒由父容器内容盒减去自身外边距求解得出。
+  * 因此将相同的偏移量应用于副本时，解出的盒模型各边将与原件严格重合。
+  * @param mainStyle 调用方预先计算的的原件计算样式。未提供时会自行读取
+  * @returns 包含 top、left、right 像素字符串的几何对象。若样式尚未就绪则返回 `undefined`
+  */
+  measureGeometry(mainStyle) {
+    const parent = this.main.parentElement;
+    if (!parent) return void 0;
+    const mainComputed = mainStyle ?? getComputedStyle(this.main);
+    const parentStyle = getComputedStyle(parent);
+    const edges = [
+      parentStyle.paddingTop,
+      parentStyle.paddingLeft,
+      parentStyle.paddingRight,
+      mainComputed.marginTop,
+      mainComputed.marginLeft,
+      mainComputed.marginRight
+    ].map((value) => LineBrightness2.parsePx(value));
+    if (edges.some((value) => value === void 0)) return;
+    const [paddingTop, paddingLeft, paddingRight, marginTop, marginLeft, marginRight] = edges;
+    return {
+      top: `${paddingTop + marginTop}px`,
+      left: `${paddingLeft + marginLeft}px`,
+      right: `${paddingRight + marginRight}px`
+    };
+  }
+  /**
+  * 从 Computed Style 中读取以 px 为单位的数值
+  */
+  static parsePx(value) {
+    return value.endsWith("px") ? Number.parseFloat(value) : void 0;
+  }
+  /**
+  * 切换原件的亮层形态
+  *
+  * 亮度层与暗层的静息态视觉表现保持一致。窗口外由行级单层遮罩提供均匀静息外观，
+  * 窗口内则由亮度层叠加副本呈现相同效果。因此形态切换本身不应触发视觉过渡动画，
+  * 必须瞬时完成。
+  *
+  * 若允许 `opacity` 触发过渡动画，切换瞬间会出现图层叠加导致的闪烁瑕疵，即刚进入窗口的歌词行会因叠加而瞬间过亮后回暗，
+  * 刚移出窗口的歌词行则会因图层剥离而瞬时消失再重新显现。
+  *
+  * 瞬时切换通过临时抑制 CSS 过渡实现：
+  * 1. 先将原件样式的 `transition` 显式设为 `none`。
+  * 2. 切换 CSS 类名，使 `opacity` 目标值发生变更时因缺失过渡定义而跳过过渡动画。
+  *
+  * 该抑制状态无法在当前帧内立即同步解除：
+  * - 若在同一帧内恢复 `transition`，样式变更会被浏览器合并处理，依然会按恢复后的规则建立过渡动画。
+  * - 若通过读取计算样式强制触发重排以使样式变更立即生效，会导致整页在构建帧中重复执行样式解析。
+  *
+  * 因此，过渡抑制的恢复推迟至下一帧（通过 `requestAnimationFrame`）执行。此时目标样式已在本帧常规渲染流程中
+  * 完成提交，恢复 `transition` 属性不会变更任何已渲染的样式，从而避免触发非预期的过渡动画。
+  * @param enabled 是否开启亮层形态
+  */
+  setMainBright(enabled) {
+    if (this.isDisposed) return;
+    if (this.main.classList.contains(lyric_player_module_default.lyricMainLineBright) === enabled) return;
+    this.releaseTransitionSuppression();
+    this.main.classList.toggle(lyric_player_module_default.lyricMainLineBright, enabled);
+    if (!this.main.isConnected) return;
+    this.main.style.transition = "none";
+    this.transitionRestore = requestAnimationFrame(() => {
+      this.transitionRestore = void 0;
+      if (this.isDisposed || !this.main.isConnected) {
+        this.main.style.transition = "";
+        return;
+      }
+      this.releaseTransitionSuppression();
+    });
+  }
+  /**
+  * 解除对 CSS 过渡效果的临时抑制
+  *
+  * 两次状态切换之间可能交叠多个异步恢复回调，先触发的解除调用始终有效，重复调用幂等且安全
+  */
+  releaseTransitionSuppression() {
+    if (this.transitionRestore !== void 0) {
+      cancelAnimationFrame(this.transitionRestore);
+      this.transitionRestore = void 0;
+    }
+    this.main.style.transition = "";
+  }
+  /**
+  * 清理已创建的镜像动画与暗层副本元素
+  */
+  clearCopy() {
+    this.cancelActivationAnimation();
+    this.dim?.remove();
+    this.dim = void 0;
+  }
+};
 var LyricLineEl = class extends LyricLineBase {
   lyricPlayer;
   lyricLine;
@@ -7168,6 +7197,20 @@ var LyricLineEl = class extends LyricLineBase {
   built = false;
   renderMode = LyricLineRenderMode.SOLID;
   maskAnimator;
+  /**
+  * 亮层与均匀副本
+  *
+  * 逐词遮罩的渐变停止点固定在 1 / 0.4，行的整体明暗由副本承担
+  */
+  brightness;
+  /**
+  * 上次构建遮罩时全部输入的签名
+  *
+  * 输入未变时跳过重建流程，避免首次显示后触发的尺寸回调导致刚生成的遮罩被冗余销毁与重复构建
+  */
+  maskSignature = "";
+  /** 上次接收到的行尺寸，用于在尺寸未变化时跳过冗余的二次测量 */
+  lastLineSize;
   lastScaleNum = -1;
   lineHasRubyWords;
   lineHasRomanWords;
@@ -7190,6 +7233,7 @@ var LyricLineEl = class extends LyricLineBase {
     this.lineHasRubyWords = this.lyricLine.words.some((word) => (word.ruby?.length ?? 0) > 0);
     this.lineHasRomanWords = this.lyricLine.words.some((word) => (word.romanWord?.trim().length ?? 0) > 0);
     this.element.setAttribute("class", lyric_player_module_default.lyricLine);
+    this.element.dataset.amllRole = "line";
     if (this.lyricLine.isBG) this.element.classList.add(lyric_player_module_default.lyricBgLine);
     if (this.lyricLine.isDuet) this.element.classList.add(lyric_player_module_default.lyricDuetLine);
     this.element.appendChild(document.createElement("div"));
@@ -7199,33 +7243,85 @@ var LyricLineEl = class extends LyricLineBase {
     const trans = this.element.children[1];
     const roman = this.element.children[2];
     main.setAttribute("class", lyric_player_module_default.lyricMainLine);
+    main.dataset.amllRole = "main";
+    this.brightness = new LineBrightness(main, !this.lyricPlayer._getIsNonDynamic());
     trans.setAttribute("class", lyric_player_module_default.lyricSubLine);
+    trans.dataset.amllRole = "translation";
     roman.setAttribute("class", lyric_player_module_default.lyricSubLine);
+    roman.dataset.amllRole = "romanization";
     if (LyricLineBase.wordSegmenter) this.balancer = new LineBalancer(main);
     this.rebuildStyle();
   }
   isEnabled = false;
+  pendingWordEffects = [];
+  rewindingWordEffects = [];
+  wordEffectsStart = null;
+  syncWordEffects(relativeTime, shouldPlay) {
+    this.pendingWordEffects.length = 0;
+    this.rewindingWordEffects.length = 0;
+    this.wordEffectsStart = null;
+    for (const word of this.splittedWords) for (const animation of word.elementAnimations) {
+      const timing = auroraAmllAnimationTiming(animation);
+      const delay = Number(timing?.delay ?? 0);
+      const end = delay + Number(timing?.duration ?? 0);
+      const now = animation.timeline?.currentTime;
+      if (this.wordEffectsStart === null && shouldPlay && auroraAmllNativeAnimate && typeof now === "number") {
+        this.wordEffectsStart = now - relativeTime;
+      }
+      if (auroraAmllNativeAnimate && delay > relativeTime + (shouldPlay ? WORD_EFFECT_LOOKAHEAD_MS : 0)) {
+        if (animation.playState !== "idle") animation.cancel();
+        this.pendingWordEffects.push({ animation, delay, end });
+        continue;
+      }
+      animation.currentTime = relativeTime;
+      animation.playbackRate = 1;
+      if (shouldPlay && relativeTime < end) {
+        animation.play();
+        if (this.wordEffectsStart !== null) animation.startTime = this.wordEffectsStart;
+      } else animation.pause();
+    }
+    this.pendingWordEffects.sort((a, b) => a.delay - b.delay);
+  }
+  advanceWordEffects(relativeTime) {
+    if (!this.pendingWordEffects.length) return;
+    const now = this.pendingWordEffects[0].animation.timeline?.currentTime;
+    if (this.wordEffectsStart !== null && typeof now === "number") relativeTime = now - this.wordEffectsStart;
+    while (this.pendingWordEffects[0]?.delay <= relativeTime + WORD_EFFECT_LOOKAHEAD_MS) {
+      const { animation, end } = this.pendingWordEffects.shift();
+      animation.currentTime = Math.min(relativeTime, end);
+      animation.playbackRate = 1;
+      if (relativeTime < end) {
+        animation.play();
+        if (this.wordEffectsStart !== null) animation.startTime = this.wordEffectsStart;
+      } else animation.pause();
+    }
+  }
   async enable(maskAnimationTime = this.lyricPlayer.getCurrentTime(), shouldPlay = this.lyricPlayer.getIsPlaying()) {
     this.isEnabled = true;
     this.element.classList.add(lyric_player_module_default.active);
     const main = this.element.children[0];
     const relativeTime = clampPositive(maskAnimationTime - this.lyricLine.startTime);
-    for (const word of this.splittedWords) for (const a of word.elementAnimations) {
-      a.currentTime = relativeTime;
-      a.playbackRate = 1;
-      const endTime = amllAnimationEndTime(a);
-      if (shouldPlay && relativeTime < endTime) a.play();
-      else a.pause();
-    }
+    this.syncWordEffects(relativeTime, shouldPlay);
     this.maskAnimator?.setCurrentTime(relativeTime, shouldPlay);
     main.classList.add(lyric_player_module_default.active);
   }
   disable() {
     this.isEnabled = false;
+    this.pendingWordEffects.length = 0;
+    this.rewindingWordEffects.length = 0;
     this.element.classList.remove(lyric_player_module_default.active);
     this.setRenderMode(LyricLineRenderMode.SOLID);
     const main = this.element.children[0];
     for (const word of this.splittedWords) for (const a of word.elementAnimations) if (a.id === "float-word" || a.id.includes("emphasize-word-float-only")) {
+      if (auroraAmllNativeAnimate) {
+        const delay = Number(auroraAmllAnimationTiming(a)?.delay ?? 0);
+        if (a.playState === "idle") continue;
+        if (Number(a.currentTime ?? 0) <= delay) {
+          a.cancel();
+          continue;
+        }
+        this.rewindingWordEffects.push({ animation: a, delay });
+      }
       a.playbackRate = -1;
       a.play();
     }
@@ -7235,15 +7331,20 @@ var LyricLineEl = class extends LyricLineBase {
   lastWord;
   async resume() {
     if (!this.isEnabled) return;
-    for (const word of this.splittedWords) for (const a of word.elementAnimations) if (!this.lastWord || this.splittedWords.indexOf(this.lastWord) < this.splittedWords.indexOf(word)) {
-      const endTime = amllAnimationEndTime(a);
+    const relativeTime = clampPositive(this.lyricPlayer.getCurrentTime() - this.lyricLine.startTime);
+    if (auroraAmllNativeAnimate) this.syncWordEffects(relativeTime, true);
+    else for (const word of this.splittedWords) for (const a of word.elementAnimations) if (!this.lastWord || this.splittedWords.indexOf(this.lastWord) < this.splittedWords.indexOf(word)) {
+      const timing = auroraAmllAnimationTiming(a);
+      const endTime = Number(timing?.delay ?? 0) + Number(timing?.duration ?? 0);
       if (a.playState !== "finished" && (a.currentTime || 0) < endTime) a.play();
     }
-    this.maskAnimator?.resume();
+    this.maskAnimator?.resume(relativeTime);
   }
   async pause() {
     if (!this.isEnabled) return;
-    for (const word of this.splittedWords) for (const a of word.elementAnimations) a.pause();
+    for (const word of this.splittedWords) for (const a of word.elementAnimations) {
+      if (!auroraAmllNativeAnimate || a.playState !== "idle") a.pause();
+    }
     this.maskAnimator?.pause();
   }
   getLine() {
@@ -7253,8 +7354,12 @@ var LyricLineEl = class extends LyricLineBase {
     if (!this.built) {
       this.rebuildElement();
       this.built = true;
-      this.updateMaskImageSync();
-    }
+    } else if (!this.maskAnimator) this.updateMaskImageSync();
+    this.brightness.sync();
+  }
+  /** 离开渲染范围时释放副本，避免不可见元素继续持有镜像动画 */
+  hide() {
+    this.brightness.deactivate();
   }
   rebuildStyle() {
     const style = this.element.style;
@@ -7272,12 +7377,23 @@ var LyricLineEl = class extends LyricLineBase {
     if (this.lyricPlayer._getIsNonDynamic()) {
       main.textContent = this.lyricLine.words.map((w) => w.word).join("");
       this.setSubLinesText(trans, roman);
+      this.syncMaskAfterRebuild();
       return;
     }
     const chunkedWords = chunkAndSplitLyricWords(this.lyricLine.words);
-    main.replaceChildren(); // Aurora patch: Trusted Types
+    main.replaceChildren();
     for (const chunk of chunkedWords) this.buildWord(chunk, main);
     this.setSubLinesText(trans, roman);
+    this.syncMaskAfterRebuild();
+  }
+  /**
+  * 元素重建后重新同步遮罩
+  *
+  * 重建操作会释放原有遮罩。若此时元素已挂载则立刻重新构建，未挂载的行则留待
+  * {@link show} 进入渲染范围时处理，避免对不可见元素执行无效测量。
+  */
+  syncMaskAfterRebuild() {
+    if (this.element.isConnected) this.updateMaskImageSync();
   }
   /** 设置翻译与音译行文本 */
   setSubLinesText(trans, roman) {
@@ -7290,7 +7406,7 @@ var LyricLineEl = class extends LyricLineBase {
   getRubySegments(word) {
     return (word.ruby ?? []).filter((ruby) => (ruby?.word?.trim().length ?? 0) > 0);
   }
-  createWord(word, shouldEmphasize) {
+  createWord(word, shouldEmphasize, floatWord = word) {
     const mainWordEl = document.createElement("span");
     const subElements = [];
     const romanWord = word.romanWord?.trim() ?? "";
@@ -7345,8 +7461,8 @@ var LyricLineEl = class extends LyricLineBase {
       ...word,
       mainElement: mainWordEl,
       subElements,
-      elementAnimations: [createFloatAnimation(mainWordEl, {
-        word,
+      elementAnimations: shouldEmphasize ? [] : [createFloatAnimation(mainWordEl, {
+        word: floatWord,
         lineStartTime: this.lyricLine.startTime,
         isBG: this.lyricLine.isBG
       })],
@@ -7377,8 +7493,7 @@ var LyricLineEl = class extends LyricLineBase {
       wordType: "normal",
       obscene: false
     });
-    let emp = chunk.some((word) => LyricLineBase.shouldEmphasize(word));
-    if (!isCJK(merged.word)) emp = emp || LyricLineBase.shouldEmphasize(merged);
+    const emp = isCJK(merged.word) ? chunk.some((word) => LyricLineBase.shouldEmphasize(word)) : LyricLineBase.shouldEmphasize(merged);
     const wrapperWordEl = document.createElement("span");
     wrapperWordEl.classList.add(lyric_player_module_default.emphasizeWrapper);
     const characterElements = [];
@@ -7387,7 +7502,7 @@ var LyricLineEl = class extends LyricLineBase {
         wrapperWordEl.appendChild(document.createTextNode(word.word));
         continue;
       }
-      const realWord = this.createWord(word, emp);
+      const realWord = this.createWord(word, emp, emp ? merged : word);
       if (emp) characterElements.push(...realWord.subElements);
       this.splittedWords.push(realWord);
       wrapperWordEl.appendChild(realWord.mainElement);
@@ -7409,25 +7524,60 @@ var LyricLineEl = class extends LyricLineBase {
     }
     main.appendChild(wrapperWordEl);
   }
-  onLineSizeChange(_size) {
+  onLineSizeChange(size) {
+    if (this.maskAnimator && this.lastLineSize && this.lastLineSize[0] === size[0] && this.lastLineSize[1] === size[1]) return;
+    const isInitialObservation = !this.lastLineSize && Boolean(this.maskAnimator);
+    this.lastLineSize = [size[0], size[1]];
+    if (isInitialObservation) return;
     this.updateMaskImageSync();
   }
-  updateMaskImageSync() {
-    for (const word of this.splittedWords) {
+  measureWords() {
+    const words = this.splittedWords;
+    if (words.length === 0) return;
+    const firstEl = words[0].mainElement;
+    const padding = firstEl ? Number.parseFloat(getComputedStyle(firstEl).paddingLeft) : 0;
+    for (const word of words) {
       const el = word.mainElement;
       if (el) {
-        word.padding = Number.parseFloat(getComputedStyle(el).paddingLeft);
-        word.width = el.clientWidth - word.padding * 2;
-        word.height = el.clientHeight - word.padding * 2;
+        word.padding = padding;
+        word.width = el.clientWidth - padding * 2;
+        word.height = el.clientHeight - padding * 2;
       } else {
         word.width = 0;
         word.height = 0;
         word.padding = 0;
       }
     }
-    if (this.balancer && LyricLineBase.wordSegmenter) this.balancer.balanceLineBreaks(this.lyricPlayer._getIsNonDynamic(), this.splittedWords.length > 0, LyricLineBase.wordSegmenter);
-    this.maskAnimator?.dispose();
+  }
+  /**
+  * 计算本次遮罩构建全部输入的特征签名
+  * @param containerWidth 换行平衡所使用的容器可用宽度
+  * @param maxEndTime 遮罩动画时间轴的结束时间
+  */
+  computeMaskSignature(containerWidth, maxEndTime) {
+    let signature = `${this.splittedWords.length}|${this.lyricLine.startTime}|${maxEndTime}|${containerWidth}|${this.lyricPlayer.getWordFadeWidth()}|${this.lyricPlayer.supportMaskImage ? 1 : 0}|${this.lyricPlayer._getIsNonDynamic() ? 1 : 0}`;
+    for (const word of this.splittedWords) signature += `|${word.width},${word.height},${word.padding}`;
+    return signature;
+  }
+  /**
+  * 同步遮罩状态，使其与当前歌词内容、尺寸及时间轴保持一致
+  * @returns 本次调用是否实际触发了遮罩重建
+  */
+  updateMaskImageSync() {
+    if (!this.element.isConnected) {
+      this.invalidateMask();
+      return false;
+    }
+    const mainStyle = getComputedStyle(this.element.children[0]);
+    this.measureWords();
+    this.brightness.captureGeometry(mainStyle);
     const maxEndTime = Math.max(0, ...this.splittedWords.map((w) => w.endTime), this.lyricLine.endTime);
+    const containerWidth = this.balancer?.getContainerWidth(mainStyle) ?? 0;
+    const signature = this.computeMaskSignature(containerWidth, maxEndTime);
+    if (this.maskAnimator && signature === this.maskSignature) return false;
+    this.maskSignature = signature;
+    if (this.balancer && LyricLineBase.wordSegmenter) this.balancer.balanceLineBreaks(this.lyricPlayer._getIsNonDynamic(), this.splittedWords.length > 0, LyricLineBase.wordSegmenter, mainStyle);
+    this.maskAnimator?.dispose();
     this.maskAnimator = createLineMaskAnimator(this.splittedWords, {
       lineStartTime: this.lyricLine.startTime,
       lineEndTime: maxEndTime,
@@ -7435,29 +7585,47 @@ var LyricLineEl = class extends LyricLineBase {
       supportMaskImage: this.lyricPlayer.supportMaskImage
     });
     this.maskAnimator.apply();
+    this.brightness.sync(true);
     if (this.isEnabled) {
       const isPlayerRunning = this.lyricPlayer.getIsPlaying?.() ?? true;
       this.enable(this.lyricPlayer.getCurrentTime(), isPlayerRunning);
     }
+    return true;
   }
   getElement() {
     return this.element;
   }
   setRenderMode(mode) {
     if (this.renderMode === mode) return;
+    if (this.renderMode === LyricLineRenderMode.GRADIENT) this.brightness.markHighlightExited();
     this.renderMode = mode;
     this.element.classList.toggle(lyric_player_module_default.gradientMask, mode === LyricLineRenderMode.GRADIENT);
   }
-  setTransform(scale = this.scale, opacity = this.opacity, blur = 0, delay = Duration.ZERO, mode = LyricLineRenderMode.SOLID) {
+  setTransform(scale = this.scale, opacity = this.opacity, blur = 0, delay = Duration.ZERO, mode = LyricLineRenderMode.SOLID, inBrightnessWindow = true) {
     super.setTransform(scale, opacity, blur, delay);
+    const isColdActivation = this.renderMode !== LyricLineRenderMode.GRADIENT && mode === LyricLineRenderMode.GRADIENT && !this.brightness.isReady;
     this.setRenderMode(mode);
     this.top = 0;
     this.scale = scale;
     this.delay = delay;
+    this.brightness.setInWindow(inBrightnessWindow);
+    if (isColdActivation) this.brightness.playActivationTransition();
     if (this.lyricPlayer.getEnableSpring()) this.lineTransforms.scale.setTargetPosition(scale);
     else this.lineTransforms.scale.setPosition(scale);
   }
   update(delta = Duration.ZERO) {
+    if (this.isEnabled && this.lyricPlayer.getIsPlaying()) {
+      const relativeTime = clampPositive(this.lyricPlayer.getCurrentTime() - this.lyricLine.startTime);
+      this.maskAnimator?.advance?.(relativeTime);
+      this.advanceWordEffects(relativeTime);
+    }
+    for (let i = this.rewindingWordEffects.length - 1; i >= 0; i--) {
+      const { animation, delay } = this.rewindingWordEffects[i];
+      if (Number(animation.currentTime ?? 0) <= delay) {
+        animation.cancel();
+        this.rewindingWordEffects.splice(i, 1);
+      }
+    }
     if (!this.lyricPlayer.getEnableSpring()) return;
     const scaleMoving = !this.lineTransforms.scale.arrived();
     this.lineTransforms.scale.update(delta);
@@ -7473,10 +7641,24 @@ var LyricLineEl = class extends LyricLineBase {
   _getDebugTargetPos() {
     return `[\u4F4D\u79FB: ${this.top}; \u7F29\u653E: ${this.scale}; \u5EF6\u65F6: ${this.delay}]`;
   }
-  disposeElements() {
-    this.balancer?.reset();
+  /**
+  * 将当前遮罩标记为失效，使其在下次进入渲染范围时由 {@link show} 重建
+  *
+  * 用于影响遮罩几何的配置在行未挂载时发生变更的场景，
+  * 此时无法立刻测量出有效几何信息，只能待元素重新回到文档后重建。
+  */
+  invalidateMask() {
     this.maskAnimator?.dispose();
     this.maskAnimator = void 0;
+    this.maskSignature = "";
+    this.lastLineSize = void 0;
+  }
+  disposeElements() {
+    this.pendingWordEffects.length = 0;
+    this.rewindingWordEffects.length = 0;
+    this.brightness.deactivate();
+    this.balancer?.reset();
+    this.invalidateMask();
     for (const realWord of this.splittedWords) {
       for (const a of realWord.elementAnimations) a.cancel();
       for (const sub of realWord.subElements) {
@@ -7491,17 +7673,13 @@ var LyricLineEl = class extends LyricLineBase {
     const main = this.element.children[0];
     const trans = this.element.children[1];
     const roman = this.element.children[2];
-    // Aurora patch: replaceChildren() instead of innerHTML="" — music.youtube.com
-    // enforces `require-trusted-types-for 'script'`, so every innerHTML write
-    // throws "This document requires 'TrustedHTML' assignment" and aborts
-    // DomLyricPlayer.update(). replaceChildren() is not a Trusted Types sink.
     if (main) main.replaceChildren();
     if (trans) trans.replaceChildren();
     if (roman) roman.replaceChildren();
   }
   dispose() {
+    this.brightness.dispose();
     this.disposeElements();
-    this.lyricPlayer.resizeObserver.unobserve(this.element);
     this.element.remove();
   }
 };
@@ -7531,6 +7709,13 @@ var LyricLineMouseEvent = class extends MouseEvent {
 var DomLyricPlayer = class extends LyricPlayerBase {
   abortController = new AbortController();
   currentLyricGroups = [];
+  nativeLineMotion = false;
+  setNativeLineMotion(enable) {
+    const next = enable && typeof auroraAmllNativeAnimate === "function";
+    if (next === this.nativeLineMotion) return;
+    this.nativeLineMotion = next;
+    for (const group of this.currentLyricGroups) group.isUiDirty = true;
+  }
   onResize() {
     const computedStyles = getComputedStyle(this.element);
     this._baseFontSize = Number.parseFloat(computedStyles.fontSize);
@@ -7638,11 +7823,7 @@ var DomLyricPlayer = class extends LyricPlayerBase {
   update(delta = 0) {
     const d = Duration.min(Duration.fromMillis(delta), MAX_FRAME_DELTA);
     super.update(Duration.asMillis(d));
-    // Aurora patch: deliberately does NOT write --amll-player-time here. While it
-    // lived on the player root, every word in the panel re-resolved its CSS mask
-    // every frame - ~80 style recalculations to move 5 words. The host now sets
-    // the variable on the ACTIVE line's element instead (amllDrive in
-    // 22-amll-integration), so only that line's words recompute.
+    if (!this.supportMaskImage) this.element.style.setProperty("--amll-player-time", `${this.getCurrentTime()}`);
     if (!this.isPageVisible) return;
     for (const group of this.currentLyricGroups) group.update(d);
     for (const group of this.currentLyricGroups) group.commitChanges();
@@ -7654,45 +7835,19 @@ var DomLyricPlayer = class extends LyricPlayerBase {
     for (const group of this.currentLyricGroups) group.dispose();
   }
 };
+var auroraAmllNativeAnimate = globalThis[Symbol.for("aurora-lyrics.native-element-animate")];
+var auroraAmllAnimationOptions = /* @__PURE__ */ new WeakMap();
+function auroraAmllAnimate(element, frames, options) {
+  const animate = auroraAmllNativeAnimate ?? element.animate;
+  const animation = animate.call(element, frames, options);
+  if (!animation.id && options.id) animation.id = options.id;
+  auroraAmllAnimationOptions.set(animation, options);
+  return animation;
+}
+function auroraAmllAnimationTiming(animation) {
+  return auroraAmllAnimationOptions.get(animation) ?? animation.effect?.getComputedTiming?.();
+}
 export {
-  AbstractBaseRenderer,
-  BackgroundRender,
-  BaseRenderer,
-  DomLyricPlayer,
-  Duration,
-  GLProgram,
-  IsolationRenderer,
-  LayoutAlignAnchor,
-  LayoutReason,
-  LayoutReasonStrategyMap,
-  LyricLineMouseEvent,
   LyricLineRenderMode,
-  DomLyricPlayer as LyricPlayer,
-  LyricPlayerBase,
-  MAX_FRAME_DELTA,
-  MaskObsceneWordsMode,
-  MediaTime,
-  MeshGradientRenderer,
-  PixiRenderer,
-  buildColorHistogram,
-  channelToLinear,
-  createAutoPalette,
-  createKMeansPalette,
-  createOctTreePalette,
-  createPaletteFromImage,
-  createThemeColor,
-  hsvToRgb,
-  labToRgb,
-  labToXyz,
-  paletteRgbLStarIsDark,
-  paletteRgbLStarIsLight,
-  rgbLStarIsDark,
-  rgbToHsv,
-  rgbToLab,
-  rgbToXyz,
-  spring_exports as spring,
-  srgbToOkLab,
-  xyzToLab,
-  xyzToRgb,
-  yToLStar
+  DomLyricPlayer as LyricPlayer
 };

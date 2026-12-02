@@ -37,6 +37,16 @@
         "https://music.youtube.com/*"
       ],
       "js": [
+        "src/content/amll-native-animation.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
         "src/content/addons-catalog.js",
         "src/content/content.js",
         "src/content/maker-identity.js"

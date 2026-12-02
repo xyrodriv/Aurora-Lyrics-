@@ -13,7 +13,7 @@ export function clearNumericLabel(label) {
   labels.delete(label);
 }
 
-export function renderNumericLabel(label, text, motion, countsDown = false) {
+export function renderNumericLabel(label, text, motion, countsDown = false, clock = false) {
   let state = labels.get(label);
   if (!motion || !label.isConnected || !label.animate) {
     clearNumericLabel(label);
@@ -24,7 +24,7 @@ export function renderNumericLabel(label, text, motion, countsDown = false) {
   if (!state) {
     const previous = label.textContent;
     state = {
-      numeric: new NumericText(label, previous),
+      numeric: new NumericText(label, previous, { clock }),
       text: previous,
       lastUpdate: -Infinity,
       timer: 0,

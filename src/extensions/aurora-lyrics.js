@@ -16167,14 +16167,14 @@
   let numericLabelsLoad = null;
   const fsClockSeconds = new WeakMap();
 
-  function setAuroraNumericLabel(label, text, motion, countsDown = false) {
+  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
     if (!label) return;
     if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
       numericLabelsLoad = import(NUMERIC_LABEL_URL)
         .then((module) => { numericLabels = module; })
         .catch(() => {});
     }
-    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown);
+    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock);
     else if (label.textContent !== text) label.textContent = text;
   }
 
@@ -16185,7 +16185,7 @@
     if (second === previous) return;
     fsClockSeconds.set(label, second);
     const motion = hidden ? undefined : scrubbing ? "live" : second === previous + 1 ? "tick" : undefined;
-    setAuroraNumericLabel(label, formatClock(position), motion, second < previous);
+    setAuroraNumericLabel(label, formatClock(position), motion, second < previous, true);
   }
 
   function syncFullscreenSeekControl(clockOnly = false) {
@@ -16395,6 +16395,7 @@
 
   function refreshFullscreenPlayerState() {
     if (!fsPlayerPlayButton) return;
+    if (!fsPlayerControls.inert) syncFullscreenModeButtons();
     refreshFsRatingState();
     const hits = fsLayoutMode === "hits";
     if (hits) syncFsHitsLive();
@@ -16407,7 +16408,6 @@
     // interval, so the paths are otherwise left alone for the whole session.
     const playState = paused === true ? "play" : (paused === false ? "pause" : "");
     if (playState) setFullscreenPlayIcons(playState);
-    if (!fsPlayerControls.inert) syncFullscreenModeButtons();
     // NOTE: the edge Like / Dislike buttons are no longer
     // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
     // so there is nothing to chase; re-pinning was itself a source of the
@@ -19682,6 +19682,7 @@
     // Right: the live lyrics panel. Same node, so timing/scroll are preserved.
     fsLyricsHost.appendChild(panelEl);
     panelEl.classList.remove("hidden");
+    amllSyncAlignPosition();
     buildFullscreenControls();
     if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
     // Detaching a scrollable element resets its scrollTop to 0, so without this
@@ -28586,7 +28587,6 @@
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
     }
-    if (!braccatoOwnsTrack() && !spicyLiveIsActive()) applyLyricCulling(activeIndex);
     // Better Lyrics owns its whole timeline, scroll and word animation. The
     // built-in model above is kept in step only for Aurora's shared surfaces
     // (fullscreen dimming, active-line bus, jump-to-current), so stop here and
@@ -28608,6 +28608,7 @@
       spicyLiveSync(lyricPositionMs);
       return;
     }
+    applyLyricCulling(activeIndex);
     // Evaluated once per frame, not inside the line loop: the depth pass below
     // writes different values in Low mode, and a mode switch has to repaint the
     // whole stack now rather than at the next line boundary.
@@ -29236,10 +29237,8 @@
    * Simple lyrics mode renders through the REAL @applemusic-like-lyrics engine
    * (DomLyricPlayer), bundled into src/extensions/amll-core.js. We do NOT
    * re-implement the look — we import the upstream player, adapt Aurora's parsed
-   * lyrics into its LyricLine[] model (seconds -> ms), force the SpicyLyrics font
-   * on the host, and drive it every frame. That makes the scroll physics, spring
-   * motion, per-word emphasis (>1s words) and the karaoke mask byte-for-byte the
-   * engine's own behaviour, exactly like the AMLL preview.
+   * lyrics into its LyricLine[] model (seconds -> ms) and feed it Aurora's
+   * offset-adjusted playhead. AMLL owns the word masks and scroll animation.
    *
    * Any failure (engine import error, bad lyrics, drive exception) flips a flag
    * and falls back to Aurora's built-in glow-free Simple renderer, so the mode
@@ -29257,6 +29256,8 @@
   let amllLastPositionMs = 0;
   let amllPrevTime = 0;
   let amllCssInjected = false;
+  let amllHasIndependentBackgrounds = false;
+  let amllGradientMode;
   /* The Renderer settings choose an engine separately for word-synced and
    * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
    *
@@ -29337,13 +29338,7 @@
     const next = !!spicy;
     if (next === amllSpicyTrack) return;
     amllSpicyTrack = next;
-    // Ownership is not just a body class. The AMLL engine is expensive even
-    // while its host is visibility:hidden: its own rAF loop writes
-    // --amll-player-time every frame and recalculates every word mask. Stop the
-    // loop when Spicy/Better Lyrics owns the track, and start it again only
-    // when AMLL is about to be shown. Before this it kept driving under Spicy,
-    // which cost ~1ms of JS plus a style pass on the hidden 100-word host on
-    // every single frame.
+    // Stop the frame loop when another renderer owns the track.
     if (next) {
       amllStopOwnLoop();
       amllHide();
@@ -29426,6 +29421,7 @@
     if (amllPlayer && typeof amllPlayer.setAlignPosition === "function") {
       try {
         amllPlayer.setAlignPosition(position);
+        amllPlayer.setNativeLineMotion(fsActive);
         // setAlignPosition only writes the config; a layout pass is needed for
         // the new focal line to take effect without waiting for a resize.
         if (typeof amllPlayer.calcLayout === "function") {
@@ -29435,60 +29431,7 @@
     }
   }
 
-  // YouTube Music loads its own Web Animations polyfill
-  // (web-animations-next-lite.min.js), and its Animation.effect objects do NOT
-  // implement getComputedTiming(). The AMLL engine calls it in enable() and
-  // resume() to work out an animation's end time:
-  //     const timing = a.effect?.getComputedTiming();
-  //     const endTime = Number(timing?.delay ?? 0) + Number(timing?.duration ?? 0);
-  // With the polyfill that line THROWS, and because it sits inside enable()'s
-  // word loop the whole loop aborts partway through - which is exactly why only
-  // the FIRST word of a line ever animated. The same throw in resume() then fed
-  // the drive loop's error counter until it forced a fallback to the built-in
-  // renderer.
-  //
-  // Supply the missing method. Only ever ADD it, and only when it is absent, so
-  // nothing about YTM's own animations changes.
-  (function amllPatchAnimate() {
-    try {
-      const proto = window.Element && window.Element.prototype;
-      if (!proto || typeof proto.animate !== "function") return;
-      if (proto.animate.__amllPatched) return;
-      const original = proto.animate;
-      function patched(keyframes, options) {
-        const anim = original.call(this, keyframes, options);
-        try {
-          const effect = anim && anim.effect;
-          if (effect && typeof effect.getComputedTiming !== "function") {
-            const opts = options || {};
-            const duration = Number(opts.duration);
-            const delay = Number(opts.delay);
-            const dur = Number.isFinite(duration) ? duration : 0;
-            const del = Number.isFinite(delay) ? delay : 0;
-            effect.getComputedTiming = function () {
-              return {
-                delay: del,
-                endDelay: 0,
-                duration: dur,
-                activeDuration: dur,
-                fill: opts.fill || "none",
-                playbackRate: 1,
-                currentIteration: null,
-                progress: null,
-                easing: "linear",
-                direction: "normal",
-                iterations: 1,
-              };
-            };
-          }
-        } catch (e) {}
-        return anim;
-      }
-      patched.__amllPatched = true;
-      proto.animate = patched;
-    } catch (e) {}
-  })();
-  let amllDriveErrors = 0;             // consecutive update() failures; 0 = healthy
+  let amllDriveErrors = 0;
 
   const AMLL_ENGINE_CSS = `.amll-lyric-player {
   width: 100%;
@@ -29497,27 +29440,16 @@
   color: var(--amll-lp-color, white);
   contain: strict;
   mix-blend-mode: plus-lighter;
-  /* Sized off the lyric HOST's width, not the viewport. The same card renders
-     in a 1920 fullscreen pane, a tab that shrinks when the NPV rail opens, and
-     a ~380px NPV lyric box; 5vh stayed at full-screen size in the small ones,
-     so the rail's words blew past its card edges. 7.5cqw is
-     tuned to land on the SAME size as the standard renderer, whose
-     --DefaultLyricsSize is 7cqw of .ym-sl-panel (measured: 522px panel -> 36.5px,
-     this host 487px -> 36.5px), so the two renderers agree in the tab; the 5vh
-     term still caps it in fullscreen, where the old look is unchanged. The bare
-     5vh line is the fallback for a browser without container query units. */
-  font-size: var(--amll-lp-font-size, 5vh);
-  font-size: var(--amll-lp-font-size, clamp(12px, min(5vh, 7.5cqw), 64px));
+  font-size: var(--amll-lp-font-size, max(max(5vh, 2.5vw), 12px));
   overflow: hidden;
 
+  @media screen and (width <= 768px) {
+    font-size: var(--amll-lp-font-size, max(8vw, 12px));
+  }
+
   &.dom {
-    /* Inset of the line box inside the player, and the ONLY lever that decides
-       where a row wraps. The engine wraps at the wrapper's CONTENT width while
-       the highlight box paints the wrapper's full width, so the upstream 1em
-       per side broke rows at 696px inside an 804px player and left a dead
-       strip on the right of every wrapped line (measured live).
-       .2em keeps the box off the glyphs and hands ~86px back to the text. */
-    --lyric-line-padding-x: .2em;
+    --amll-lp-line-width-aspect: .8;
+    --amll-lp-line-padding-x: 1em;
     --amll-lp-bg-line-scale: .7;
     user-select: none;
     box-sizing: content-box;
@@ -29526,18 +29458,12 @@
   }
 }
 
-@property --bright-mask-alpha {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
+@media screen and (width <= 768px) {
+  .amll-lyric-player {
+    --amll-lp-line-width-aspect: 1;
+    --amll-lp-line-padding-x: 0;
+  }
 }
-
-@property --dark-mask-alpha {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: .2;
-}
-
 .FmKaba_lyricLineWrapper {
   box-sizing: border-box;
   width: 100%;
@@ -29572,46 +29498,18 @@
   contain-intrinsic-size: auto 40px;
   backface-visibility: hidden;
   transform-origin: 0;
-  --mask-alpha-duration: .45s;
   --bright-mask-alpha: .2;
   --dark-mask-alpha: .2;
   height: fit-content;
-  transition: box-shadow .25s,
-		--bright-mask-alpha var(--mask-alpha-duration) ease-out,
-		--dark-mask-alpha var(--mask-alpha-duration) ease-out;
   margin: -.2em;
   padding: .2em;
+  transition: box-shadow .25s;
   position: relative;
 
   &.FmKaba_gradientMask {
-    --mask-alpha-duration: .3s;
     --bright-mask-alpha: 1;
     --dark-mask-alpha: .4;
   }
-}
-
-/* Most of the Apple renderer's per-word cost is not the animation, it is the
-   MASK. The engine gives every word span its own inline mask-image gradient.
-   On the focused line that gradient IS the karaoke wipe and it has to stay.
-   On a settled idle line both stops are the same rgba(0,0,0,.2) - a flat 20%
-   dim - so the mask buys nothing except one masked surface per word. Measured
-   on a word-synced track: 85 masked spans as the engine built it, 5 once the
-   settled idle lines are excluded (interleaved A/B: long frames 22/19/18 ->
-   10/10/18 per 0.9s sample).
-
-   .ym-sl-idle is stamped by amllMarkIdleLines(), NOT by :not(gradientMask).
-   The engine takes the gradient class off while a line is still LIT (its
-   --bright-mask-alpha is still 1 and fading to .2 over ~.45s), so selecting on
-   the class alone caught finished lines mid-fade and dropped them to 20% - the
-   line visibly darkened before coming back. Only when the two alpha vars have
-   actually settled equal is the gradient a flat dim, and only then is swapping
-   it for one opacity on the line's content box exactly equivalent. */
-.amll-lyric-player .FmKaba_lyricLine.ym-sl-idle:not(.FmKaba_gradientMask) span {
-  -webkit-mask-image: none !important;
-  mask-image: none !important;
-}
-.amll-lyric-player .FmKaba_lyricLine.ym-sl-idle:not(.FmKaba_gradientMask) .FmKaba_lyricMainLine {
-  opacity: .2 !important;
 }
 
 .FmKaba_lyricDuetLine {
@@ -29623,9 +29521,7 @@
   contain: layout style;
   margin: -1em;
   padding: 1em;
-  /* Swap container opacity and word masks in the same paint. The mask
-     alphas on the outer line still animate as it becomes active or retires. */
-  transition: none;
+  transition: opacity .3s .1s;
 
   & span {
     text-align: start;
@@ -29694,35 +29590,46 @@
 
 .FmKaba_lyricBgLine {
   opacity: .4;
-  /* The backing row keeps the same vertical position whether or not it is
-     singing - the space between it and the lead stays put. Its entrance is the
-     engine's native scale pop plus the active opacity, not a second translate. */
   font-size: max(calc(1em * var(--amll-lp-bg-line-scale, .7)), 10px);
-  /* Pull the backing row up into the lead's generous line padding, which is
-     what the engine's own -80% wrapper slide did before the host took over
-     the wrapper's position. */
-  margin-top: -.55em;
-  transition: opacity .32s ease,
-		background-color .25s,
-		box-shadow .25s,
-		--bright-mask-alpha var(--mask-alpha-duration) ease-out,
-		--dark-mask-alpha var(--mask-alpha-duration) ease-out;
+  transition: background-color .25s, box-shadow .25s;
 
   & .FmKaba_lyricMainLine {
     padding: 1.2em 1em;
   }
 
   &.FmKaba_active {
-    /* The engine's stock value is .4 here too, which leaves the backing line
-       exactly as dim while it sings. On line-synced tracks it has no per-word
-       mask, so that was the whole highlight: none. Brighten the active row
-       while keeping it quieter than the lead. */
-    opacity: .78;
-    transition: opacity .32s ease,
-			background-color .25s,
-			box-shadow .25s,
-			--bright-mask-alpha var(--mask-alpha-duration) ease-out,
-			--dark-mask-alpha var(--mask-alpha-duration) ease-out;
+    opacity: .4;
+  }
+}
+
+.FmKaba_lyricMainLineBright, .FmKaba_lyricMainLineDim {
+  mix-blend-mode: plus-lighter;
+  transition: opacity .45s ease-out;
+}
+
+.FmKaba_lyricMainLineBright {
+  --bright-mask-alpha: 1;
+  --dark-mask-alpha: .4;
+  opacity: 0;
+}
+
+.FmKaba_lyricMainLineDim {
+  opacity: .2;
+  pointer-events: none;
+  user-select: none;
+  margin: 0;
+  position: absolute;
+}
+
+.FmKaba_lyricLine.FmKaba_gradientMask {
+  & > .FmKaba_lyricMainLineBright {
+    opacity: 1;
+    transition-duration: .3s;
+  }
+
+  & > .FmKaba_lyricMainLineDim {
+    opacity: 0;
+    transition-duration: .3s;
   }
 }
 
@@ -29868,8 +29775,7 @@
       }
     }
   }
-}
-`;
+}`;
 
   // Host + fallback rules layered on top of the engine stylesheet. The engine's
   // own CSS has NO text-shadow glow; the only "bloom" is the intended Apple
@@ -29912,21 +29818,14 @@
   /* 700 = LyricsBold.woff2 — the same weight the built-in renderer uses for
      lyric lines, so Simple lyrics doesn't look lighter than the other modes. */
   font-weight: 700;
-  /* The bundled face stops at 700 (LyricsBold), which is as heavy as the real
-     font goes. To get a chunkier karaoke look without a faux-bold fudge, stroke
-     the glyphs by a fraction of a pixel. -webkit-text-stroke is inherited, so
-     every word element gets it, and the engine's mask clips the stroke exactly
-     like the fill. */
-  -webkit-text-stroke: var(--amll-bold-stroke, 0.6px) currentColor;
+  --amll-lp-font-size: clamp(12px, min(5vh, 7.5cqw), 64px);
   color: var(--amll-lp-color, #fff);
   line-height: 1.2;
-  /* Written every frame by the engine on the CalcMaskAnimator path. Seed it so
-     the clamp() in each word's mask-position always evaluates - an unset var
-     would make the whole declaration invalid and the word would render at full
-     brightness before the first frame. */
-  --amll-player-time: 0;
 }
 #ym-sl-amll-host .amll-lyric-player { pointer-events: auto; height: 100%; }
+#ym-sl-amll-host .FmKaba_lyricMainLine {
+  -webkit-text-stroke: .012em currentColor;
+}
 /* Make the lyrics area the positioning context so the host fills it. */
 .LyricsContainer { position: relative; }
 /* Singer names above the first line of their part, matching the built-in
@@ -30172,6 +30071,15 @@ body:not(.amll-active) #ym-sl-amll-host :is(.FmKaba_bgWrapper, .FmKaba_lyricBgLi
 body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   padding-top: 0;
   padding-bottom: 0;
+}
+/* Keep AMLL's bright/dim line blending local while fullscreen media animates. */
+.ym-sl-fs-overlay #ym-sl-amll-host .amll-lyric-player {
+  mix-blend-mode: normal;
+}
+/* AMLL already mounts only nearby rows. Lay out the buffered rows before
+   they cross the viewport edge so their height is known as they scroll in. */
+.ym-sl-fs-overlay #ym-sl-amll-host .FmKaba_lyricLine {
+  content-visibility: visible;
 }
 /* Loading skeleton in the docked NPV rail: its bars and pitch are em-of-32px
    tuned for the tab and read as slabs in the small card. */
@@ -30435,33 +30343,12 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       container.appendChild(amllHost);
 
       const player = new mod.LyricPlayer();
-      // Force the engine's CalcMaskAnimator path (a CSS clamp() that reads
-      // --amll-player-time, which update() rewrites EVERY frame) instead of
-      // WebMaskAnimator (per-word Web Animations keyframes).
-      //
-      // The WAAPI path only re-plays a line's animation at the moment that line
-      // becomes active, and it decides whether to play from the engine's own
-      // isPlaying flag. When that flag is ever stale the animation stays paused
-      // at a fixed mask-position and the word never fills - the mask sits far
-      // enough left that the whole word renders at the 0.4 "dim" alpha, which
-      // looks exactly like "no left-to-right fill" even though the mask is
-      // correct. The calc path has no such dependency: mask-position is
-      // recomputed from the current time on every frame, so the sweep tracks
-      // playback no matter what the play-state plumbing does.
-      player.supportMaskImage = false;
-      player.setEnableSpring(true);
+      player.setNativeLineMotion(fsActive);
       player.setWordFadeWidth(0.5);          // Apple Music for iPad karaoke width
       // Normal panel: a little below AMLL's own 0.35 default. Fullscreen Hits
       // lifts to AMLL's own above-centre anchor; music videos keep the default.
       player.setAlignPosition(alignPosition);
-      // Halve the render buffer. The engine defaults to 300px of overscan, which
-      // on a ~950px panel means it builds roughly twice the viewport's worth of
-      // lines - and every one of those words re-resolves its CSS mask every
-      // frame, because the calc mask path reads --amll-player-time. Word-by-word
-      // lyrics carry ~5 words per line, so that is 5x the per-frame style work
-      // of line-by-line, which is exactly the fps gap being seen. Overscan is
-      // only a buffer: lines inside the viewport are unaffected, so the look
-      // does not change.
+      // Keep the mount buffer small in the compact lyrics panel.
       player.setOverscanPx(150);
       // The host is inset:0 of .LyricsContainer, so the player element fills it.
       // The credits footer goes in the engine's own bottom-line slot, so this
@@ -30471,6 +30358,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // amllPlayer must be assigned BEFORE the size seed: amllSeedEngineSize()
       // bails on a missing player, so seeding first was a silent no-op.
       amllPlayer = player;
+      amllGradientMode = mod.LyricLineRenderMode.GRADIENT;
       // A view rebuild (engine config changes) discards every line element and
       // makes new ones, which would silently drop the names until the next track.
       // Wrap it once, so the labels come back with the lines.
@@ -30559,19 +30447,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     try { if (amllPlayer) amllPlayer.dispose(); } catch (e) {}
     amllPlayer = null;
     amllReady = false;
+    amllHasIndependentBackgrounds = false;
     amllPrevTime = 0;
+    amllLastFrameTime = 0;
     amllStopOwnLoop();
-    if (amllTimeHosts && amllTimeHosts.length) {
-      for (const el of amllTimeHosts) {
-        amllReleaseTimeHold(el);
-        try { el.style.removeProperty("--amll-player-time"); } catch (e) {}
-      }
-      amllTimeHosts = [];
-    }
-    for (const el of amllTimeHoldTimers.keys()) {
-      amllReleaseTimeHold(el);
-      try { el.style.removeProperty("--amll-player-time"); } catch (e) {}
-    }
     if (amllSizeObserver) { try { amllSizeObserver.disconnect(); } catch (e) {} amllSizeObserver = null; }
     amllSizeSeeded = false;
     if (amllHost && amllHost.parentNode) amllHost.parentNode.removeChild(amllHost);
@@ -30644,6 +30523,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         romanLyric: "",
         __ymTransKey: autoTranslateKey(index, -1),
         startTime: (lead.StartTime || 0) * 1000,
+        __ymSeekStartMs: (lead.StartTime || 0) * 1000,
         endTime: (lead.EndTime || 0) * 1000,
         isBG: false,
         isDuet: !!line.OppositeAligned,
@@ -30805,8 +30685,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // both for line-timed content so the engine's own highlight, wrapper,
       // fade and scroll handle the union exactly like a word-timed track.
       // Word-timed tracks keep the stock optimizations.
+      const hasWordTiming = amllContentHasWordTiming(content);
+      amllHasIndependentBackgrounds = !hasWordTiming && lines.some((line) => line.isBG);
       try {
-        const hasWordTiming = amllContentHasWordTiming(content);
         amllPlayer.setLyricProcessConfig({
           optimizeOptions: {
             syncMainAndBackgroundLines: hasWordTiming,
@@ -30814,7 +30695,14 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           },
         });
       } catch (e) {}
-      amllPlayer.setLyricLines(lines, amllLastPositionMs || 0);
+      const position = window.YTMod?.player?.getPositionMs();
+      const initialTime = Number.isFinite(position) ? amllAdjustedTime(position) : amllLastPositionMs;
+      amllPlayer.setLyricLines(lines, initialTime);
+      amllSyncBackgroundTiming(initialTime);
+      // Start the first render in view instead of springing from the engine's
+      // offscreen initial positions. Playback and seeks use AMLL's springs.
+      amllPlayer.calcLayout("continuous-scroll");
+      amllPlayer.update(0);
       // After the set: buildLyricGroups() has created a fresh line element per
       // line by now, and those are the ones that need the name hung on them.
       amllInjectSingerLabels();
@@ -30936,13 +30824,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return amllSizeSeeded;
   }
 
-  // The engine must be driven every frame, but Aurora's own loop gates on
-  // panelVisible/modelLines before it ever reaches amllDrive() - and when that
-  // gate closes the engine stops being fed entirely. That froze the karaoke fill
-  // (--amll-player-time stuck at 0) and parked every word animation, because
-  // setCurrentTime() is what makes the engine highlight a new line and run
-  // enable() on it. Live measurement: drives === 3 over a whole track.
-  // Run our own loop so the engine is fed regardless of Aurora's render state.
+  // AMLL drives its own view even when Aurora's built-in line loop is idle.
   let amllRaf = 0;
   function amllStartOwnLoop() {
     if (amllRaf) return;
@@ -30987,7 +30869,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           try { lineEl = group.mainLine.getElement(); } catch (err) {}
           if (lineEl !== el) continue;
           const ln = group.mainLine.getLine();
-          const at = Number(ln.startTime);
+          const at = Number(ln.__ymSeekStartMs ?? ln.startTime);
           if (!Number.isFinite(at) || at < 0) return;
           // `at` is LYRIC time (amllLinesFromContent passes Aurora's raw line
           // times straight through, and amllDrive feeds the engine pos - offset).
@@ -31071,336 +30953,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return null;
   }
 
-  // The engine positions a line's word animations (the per-word float, and the
-  // per-character glow/float on long words) exactly ONCE, inside enable(), at
-  // the instant the line becomes active - and it gates play() on its own
-  // isPlaying flag. After that they run on wall-clock and are never re-synced,
-  // so if that flag was ever stale the animations stay parked at whatever
-  // currentTime they were given: the first word (whose delay is 0) happens to
-  // show its float while every later word sits frozen at its start value.
-  //
-  // Re-run enable() for the active line every frame. It rewrites every word
-  // animation's currentTime from the media time we already feed the engine, so
-  // the floats track the song instead of the clock. Idempotent and cheap - it
-  // only touches the handful of words on the active line.
-  // enable() and resume() are async, so a throw inside them becomes a rejected
-  // promise rather than a sync error - which is why the getComputedTiming
-  // failure showed up as "Unhandled rejection" and slipped past every try/catch.
-  // Swallow it here so one bad word cannot spam the console.
-  function amllCallMaybeAsync(fn, thisArg) {
-    try {
-      const p = fn.call(thisArg, ...[].slice.call(arguments, 2));
-      if (p && typeof p.catch === "function") p.catch(() => {});
-      return p;
-    } catch (err) { return null; }
-  }
-  function amllEnableLine(line, time, playing) {
-    if (!line) return;
-    amllCallMaybeAsync(line.enable, line, time, playing);
-    amllCallMaybeAsync(line.resume, line);
-    // The idle stamp is computed from the gradient classes, and a line whose
-    // group just retired no longer has them. Drop the cheap-path class the
-    // moment the host re-enables the line so its masks come straight back.
-    try { line.getElement().classList.remove("ym-sl-idle"); } catch (e) {}
-  }
-  // Use the engine's own line-scale spring for the bg's entrance/exit, the
-  // same animation a focused line gets. The CSS scale transition looked like a
-  // separate custom effect; this sets the spring target the renderer already
-  // uses for every other line.
-  function amllSetBgZoom(line, active, playing) {
-    if (!line) return;
-    try {
-      let parked = 100;
-      if (!active && playing) {
-        const enableScale = amllPlayer && typeof amllPlayer.getEnableScale === "function"
-          ? amllPlayer.getEnableScale()
-          : true;
-        parked = enableScale ? 97 : 100;
-      }
-      const scale = active || !playing ? 100 : parked;
-      line.setTransform(scale, line.opacity, line.blur, 0, line.renderMode);
-    } catch (e) {}
-  }
-
-  // Re-seek the active line's word animations from the media clock. The engine
-  // positions them once, when the line becomes active, and after that they run
-  // on wall-clock - which is fine until anything seeks or stalls.
-  //
-  // Two rules learned the hard way:
-  //  - ONLY the line whose window currently contains the playhead. An earlier
-  //    +/-1500ms window re-enabled lines that had already ended, fighting the
-  //    engine's own disable(): the line never went dim, the fill never released,
-  //    and the panel looked stuck on a finished line.
-  //  - Throttled. enable() walks every word and writes currentTime on each of
-  //    its animations, so doing it every frame is pure waste; ~10x a second is
-  //    far below the threshold of perception for a 1s ease-out.
-  let amllLastKickTime = 0;
-  function amllKickActiveLine(now) {
-    if (now - amllLastKickTime < 100) return;
-    amllLastKickTime = now;
-    try {
-      const groups = amllPlayer.currentLyricGroups || [];
-      const t = amllPlayer.getCurrentTime();
-      const playing = amllPlayer.getIsPlaying();
-      for (const group of groups) {
-        if (!group || !group.mainLine) continue;
-        let s = -1;
-        let e = -1;
-        try {
-          const ln = group.mainLine.getLine();
-          s = ln.startTime;
-          e = ln.endTime;
-        } catch (err) { continue; }
-        // A background vocal can start before, or run past, its lead. The
-        // group's window is the union of the two, and each line is only
-        // re-seeked while its OWN window contains the playhead — otherwise the
-        // bg froze at its first frame for the part of its window outside the
-        // lead, and the lead was kept lit after it had ended.
-        let bs = s;
-        let be = e;
-        if (group.bgLine) {
-          try {
-            const bg = group.bgLine.getLine();
-            bs = bg.startTime;
-            be = bg.endTime;
-          } catch (err) {}
-        }
-        const inGroup = t >= Math.min(s, bs) && t <= Math.max(e, be);
-        // The group is still the engine's current highlight through the whole
-        // widened window, so its wrapper stays open natively. Only the lines
-        // inside their OWN windows are re-seeked.
-        if (!inGroup && !group.mainLine.isEnabled && !(group.bgLine && group.bgLine.isEnabled)) continue;
-        if (inGroup && t >= s && t <= e) {
-          amllEnableLine(group.mainLine, t, playing);
-        }
-        if (group.bgLine) {
-          const bgActive = inGroup && t >= bs && t <= be;
-          if (bgActive) {
-            const wasEnabled = !!group.bgLine.isEnabled;
-            amllEnableLine(group.bgLine, t, playing);
-            if (!wasEnabled) amllSetBgZoom(group.bgLine, true, playing);
-          } else if (group.bgLine.isEnabled) {
-            amllCallMaybeAsync(group.bgLine.disable, group.bgLine);
-            amllSetBgZoom(group.bgLine, false, playing);
-          }
-        }
-      }
-      amllMarkIdleLines();
-    } catch (e) {}
-  }
-
-  // Stamp .ym-sl-idle on lines whose karaoke gradient has SETTLED to the flat
-  // 20% dim, so the CSS can replace 20+ identical per-word masks with one
-  // opacity. See the long note in AMLL_ENGINE_CSS for why this cannot simply be
-  // :not(.FmKaba_gradientMask) - the engine drops that class while the line is
-  // still lit, and catching it there is what made finished lines darken before
-  // coming back to full brightness.
-  // Runs on the 10 Hz kick tick, so a line is at most ~100ms late to the cheap
-  // path; classList only writes when the value actually changes.
-  function amllMarkIdleLines() {
-    let lines = null;
-    try { lines = document.querySelectorAll(".amll-lyric-player .FmKaba_lyricLine"); } catch (e) { return; }
-    if (!lines || !lines.length) return;
-    // Keep masks around the focused row so an approaching line has its
-    // karaoke wipe ready before the engine starts lighting it.
-    let focusIndex = -1;
-    for (let index = 0; index < lines.length; index++) {
-      if (lines[index].classList.contains("FmKaba_gradientMask")) { focusIndex = index; break; }
-    }
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index];
-      let idle = false;
-      // An enabled line is being sung. Stamping it idle is what dropped its
-      // masks to 20% and made the bg row disappear while it was playing.
-      const enabled = line.classList.contains("FmKaba_active");
-      if (!enabled && !line.classList.contains("FmKaba_gradientMask")) {
-        if (focusIndex >= 0 && Math.abs(index - focusIndex) <= 2) {
-          idle = false;
-        } else {
-          try {
-            const cs = getComputedStyle(line);
-            const bright = parseFloat(cs.getPropertyValue("--bright-mask-alpha")) || 0;
-            const dark = parseFloat(cs.getPropertyValue("--dark-mask-alpha")) || 0;
-            idle = Math.abs(bright - dark) < 0.02 && bright <= 0.25;
-          } catch (e) {}
-        }
-      }
-      line.classList.toggle("ym-sl-idle", idle);
-    }
-  }
-
-  // The engine builds a line's word elements - and one Web Animation per word,
-  // plus per-character animations for every long word - the first time that line
-  // scrolls into the render range, and only releases them when the TRACK changes.
-  // hide() merely detaches the DOM node; it never disposes. So every line you
-  // have ever scrolled past keeps its animations alive for the rest of the song.
-  // With word-by-word syncs that is hundreds of live animations, which is why the
-  // panel gets laggier the longer you listen. (This reproduces in the upstream
-  // AMLL preview too, so it is an engine issue, not something we introduced.)
-  //
-  // Release anything well outside the render range. show() rebuilds a line from
-  // scratch when it comes back (built === false forces rebuildElement()), so
-  // nothing is lost - the words, the masks and the animations are all recreated.
-  // Reap anything the engine itself has scrolled out of its render range. That is
-  // the exact set hide() has detached, and it is what bounds the number of live
-  // word animations to roughly the viewport instead of the whole song.
-  let amllLastReapTime = 0;
-  function amllReapDistantLines(now) {
-    if (now - amllLastReapTime < 1000) return;
-    amllLastReapTime = now;
-    try {
-      const groups = amllPlayer.currentLyricGroups || [];
-      for (const group of groups) {
-        if (!group || !group.mainLine) continue;
-        let inRange = false;
-        try { inRange = group.isInRenderRange ? group.isInRenderRange() : false; } catch (err) {}
-        if (inRange) continue;
-        for (const line of [group.mainLine, group.bgLine]) {
-          if (!line) continue;
-          let alreadyBare = false;
-          try { alreadyBare = (line.splittedWords || []).length === 0; } catch (err) {}
-          if (alreadyBare) continue;
-          try { line.built = false; } catch (err) {}
-          try { line.disposeElements(); } catch (err) {}
-        }
-      }
-    } catch (e) {}
-  }
-
-  // The engine retires a finished line ONLY when the next line starts in the same
-  // sync - its timeline controller guards the removal with
-  //     if (addedPlayingCount > 0) { ...delete expired highlights... }
-  // so a line whose window has passed stays in GRADIENT (fully lit) mode until
-  // the following line begins. That is exactly "the fill never releases and the
-  // line never goes down". Retire it ourselves: anything the playhead has left
-  // gets disable(), which drops it back to the dim base and releases the fill.
-  // Only ever force disable() - the engine's own enable() path is left alone.
-  function amllRetireFinishedLines() {
-    try {
-      const groups = amllPlayer.currentLyricGroups || [];
-      const t = amllPlayer.getCurrentTime();
-      // Work out the scroll target ONCE, before retiring anything. Retiring
-      // line-by-line and re-targeting on each one made the camera walk forward
-      // a line per frame, which read as "scrolls too far" - especially after a
-      // seek, when several finished lines are all still enabled.
-      let targetIdx = -1;
-      for (let i = 0; i < groups.length; i++) {
-        try {
-          const ln = groups[i].mainLine.getLine();
-          if (ln.startTime > t) { targetIdx = i; break; }
-          if (t >= ln.startTime && t <= ln.endTime) { targetIdx = i; break; }
-        } catch (err) {}
-      }
-      let retired = false;
-      for (const group of groups) {
-        if (!group || !group.mainLine) continue;
-        let s = -1;
-        let e = -1;
-        try {
-          const ln = group.mainLine.getLine();
-          s = ln.startTime;
-          e = ln.endTime;
-        } catch (err) { continue; }
-        if (t >= s && t <= e) continue;      // still the line under the playhead
-        let enabled = false;
-        try { enabled = !!group.mainLine.isEnabled; } catch (err) {}
-        if (!enabled) continue;
-        amllCallMaybeAsync(group.mainLine.disable, group.mainLine);
-        if (group.bgLine) amllCallMaybeAsync(group.bgLine.disable, group.bgLine);
-        try {
-          const tc = amllPlayer.timelineController;
-          const idx = groups.indexOf(group);
-          if (tc && idx !== -1 && tc.highlightedGroupsSet &&
-              typeof tc.highlightedGroupsSet.delete === "function") {
-            tc.highlightedGroupsSet.delete(idx);
-          }
-        } catch (err) {}
-        retired = true;
-      }
-      if (retired && targetIdx !== -1) {
-        try {
-          const tc = amllPlayer.timelineController;
-          if (tc && tc.snapshot && tc.snapshot.scrollToIndex !== targetIdx) {
-            tc.snapshot.scrollToIndex = targetIdx;
-            if (typeof amllPlayer.calcLayout === "function") amllPlayer.calcLayout("playback-tick");
-          }
-        } catch (err) {}
-      }
-    } catch (e) {}
-  }
-
-  // The calc mask path reads --amll-player-time to place each word's sweep. While
-  // that variable sat on the player root, changing it once per frame invalidated
-  // computed style for every word in the panel - about 80 recalculations to move
-  // the 5 words on the active line. Scope it to the lines that actually need it.
-  //
-  // Selection is by the ENGINE's own state, not by time window. When two lines
-  // overlap, the engine enables BOTH - measured live, two lines carried
-  // FmKaba_active FmKaba_gradientMask at the same time. Picking only the line
-  // whose window contains the playhead (and breaking out of the loop) left the
-  // second one clockless: highlighted, but its words sat at the 0 default and
-  // never filled. That is exactly the reported bug.
-  // The next line that has not started yet is included too, so it is already at
-  // 0% and continues rather than snapping when it takes over.
-  let amllTimeHosts = [];
-  // A line that retires must NOT lose its mask clock the same frame it goes
-  // inactive. Each word's mask is a gradient POSITIONED by --amll-player-time;
-  // without the property the clamp falls back to time 0, which is the "not sung"
-  // end, so every word snaps from the lit end of its sweep to the dim one. The
-  // theme's --bright-mask-alpha easing (.45s) was already fading the line down -
-  // the mask jump overrode it, which is what read as "the white fill just
-  // disappears". Hold the last clock value for longer than that easing so the
-  // words stay lit where they finished and only the alpha fades out.
-  const amllTimeHoldTimers = new Map();
-  const AMLL_TIME_HOLD_MS = 600;
-  function amllHoldTime(el, t) {
-    const pending = amllTimeHoldTimers.get(el);
-    if (pending) clearTimeout(pending);
-    try { el.style.setProperty("--amll-player-time", String(t)); } catch (err) {}
-    const timer = setTimeout(() => {
-      amllTimeHoldTimers.delete(el);
-      try { el.style.removeProperty("--amll-player-time"); } catch (err) {}
-    }, AMLL_TIME_HOLD_MS);
-    amllTimeHoldTimers.set(el, timer);
-  }
-  function amllReleaseTimeHold(el) {
-    const pending = amllTimeHoldTimers.get(el);
-    if (!pending) return;
-    clearTimeout(pending);
-    amllTimeHoldTimers.delete(el);
-  }
-  function amllScopePlayerTime(t) {
-    try {
-      const groups = amllPlayer.currentLyricGroups || [];
-      const hosts = [];
-      let lastEnabled = -1;
-      for (let i = 0; i < groups.length; i++) {
-        const group = groups[i];
-        if (!group || !group.mainLine || !group.element) continue;
-        let enabled = false;
-        try { enabled = !!group.mainLine.isEnabled; } catch (err) {}
-        if (!enabled) continue;
-        hosts.push(group.element);
-        lastEnabled = i;
-      }
-      // The next line that has not started yet, so it is pre-seeded at 0%.
-      for (let i = lastEnabled + 1; i < groups.length; i++) {
-        try {
-          if (groups[i].mainLine.getLine().startTime > t) { hosts.push(groups[i].element); break; }
-        } catch (err) {}
-      }
-      const prev = amllTimeHosts;
-      for (const el of prev) {
-        if (hosts.indexOf(el) === -1) amllHoldTime(el, t);
-      }
-      for (const el of hosts) {
-        amllReleaseTimeHold(el);
-        try { el.style.setProperty("--amll-player-time", String(t)); } catch (err) {}
-      }
-      amllTimeHosts = hosts;
-    } catch (e) {}
-  }
-
   /* The "Jump to current" pill only knew about the built-in scroll box: its
      handler is wired to that element, so Apple-style lyrics could be scrolled
      away with no way back until a line change happened to land inside the
@@ -31423,44 +30975,45 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     setJumpButtonVisible(suspended);
   }
 
-  // This engine used to be pumped on EVERY rAF - on a 170 Hz display that is
-  // ~170 setCurrentTime()/update()/kickActiveLine() passes a second against 100+
-  // live word animations - so it was capped at 80 Hz (the Better Lyrics cap).
-  // The per-word mask work that made that necessary is gone (see the .ym-sl-idle
-  // rules: 85 masked spans -> 5), and the cap is off at the user's request.
-  // 0 = drive every frame. The engine's clocks are time-based (update() takes a
-  // delta), so removing the cap changes smoothness, not timing - but if word-by-
-  // word ever stutters again, this number is the first lever to put back.
-  const AMLL_DRIVE_INTERVAL_MS = 0;
-  let amllLastDriveAt = 0;
+  function amllAdjustedTime(positionMs) {
+    const offset = getOffsetForPosition(positionMs);
+    return Math.max(0, positionMs - (Number.isFinite(offset) ? offset : 0));
+  }
+
+  function amllSyncBackgroundTiming(time) {
+    if (!amllHasIndependentBackgrounds) return;
+    // ALRC backing lines can start and end within a lead's highlighted window.
+    const { highlightedGroups } = amllPlayer.timelineController.getSnapshot();
+    for (const index of highlightedGroups) {
+      const background = amllPlayer.currentLyricGroups[index]?.bgLine;
+      if (!background) continue;
+      const { startTime, endTime } = background.getLine();
+      const singing = time >= startTime && time < endTime;
+      if (singing === background.isEnabled) continue;
+      if (singing) {
+        background.setRenderMode(amllGradientMode);
+        background.enable(time, amllPlayer.getIsPlaying()).catch((error) => {
+          alWarn("AMLL could not activate a backing line.", error);
+        });
+      } else {
+        background.disable();
+      }
+    }
+  }
 
   function amllDrive(positionMs) {
     if (!amllActive || !amllReady || !amllPlayer || amllSpicyTrack) return;
-    // A seek or a track change must never wait for the slot.
-    const amllDriveNow = performance.now();
-    if (amllLastDriveAt && amllDriveNow - amllLastDriveAt < AMLL_DRIVE_INTERVAL_MS) {
-      const amllJumped = Math.abs(positionMs - amllLastPositionMs) > 250;
-      if (!amllJumped) return;
-    }
-    amllLastDriveAt = amllDriveNow;
     const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
     const delta = amllLastFrameTime ? Math.min(64, Math.max(0, now - amllLastFrameTime)) : 16;
     amllLastFrameTime = now;
-    let off = 0;
-    try { off = (typeof getOffsetForPosition === "function") ? getOffsetForPosition(positionMs) : 0; } catch (e) {}
-    const t = Number.isFinite(off) ? Math.max(0, positionMs - off) : positionMs;
-    amllLastPositionMs = t;
     try {
+      const t = amllAdjustedTime(positionMs);
+      amllLastPositionMs = t;
       const mediaPlaying = amllMediaIsPlaying();
       const advanced = mediaPlaying == null ? t > (amllPrevTime || 0) : mediaPlaying;
       amllPrevTime = t;
-      // Compare against the ENGINE's own state, not a cached copy. The cached
-      // copy starts as false, so when the media was already playing on the very
-      // first frame the two values matched and resume() was never called - the
-      // engine stayed "paused" forever. That silently killed the scale spring,
-      // the per-word float and the background-vocal slide (all of them are
-      // gated on getIsPlaying()), while the time-driven fill kept working
-      // because update() writes --amll-player-time before any of that.
+      // Use the engine's current state so a freshly rebuilt player picks up
+      // playback even when it started while the song was already running.
       if (advanced !== amllPlayer.getIsPlaying()) {
         if (advanced) { try { amllPlayer.resume(); } catch (e) {} }
         else { try { amllPlayer.pause(); } catch (e) {} }
@@ -31471,16 +31024,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // while the fill keeps working. Re-seed until the viewport sticks.
       if (amllPlayer.size[1] <= 0) amllSeedEngineSize();
       amllPlayer.setCurrentTime(t, false);
+      amllSyncBackgroundTiming(t);
       amllPlayer.update(delta);
-      // Keep the mask clock on the active line only - see amllScopePlayerTime.
-      amllScopePlayerTime(t);
-      // Re-seek the active line's word animations from the media clock.
-      amllKickActiveLine(now);
-      // Retire lines the playhead has already left, so their fill releases.
-      amllRetireFinishedLines();
-      // Release lines that have scrolled well out of range, so their per-word
-      // animations do not pile up for the whole song.
-      amllReapDistantLines(now);
       amllSyncJumpButton();
       amllDriveErrors = 0;
     } catch (e) {

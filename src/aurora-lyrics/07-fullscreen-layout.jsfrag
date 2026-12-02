@@ -1694,14 +1694,14 @@
   let numericLabelsLoad = null;
   const fsClockSeconds = new WeakMap();
 
-  function setAuroraNumericLabel(label, text, motion, countsDown = false) {
+  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
     if (!label) return;
     if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
       numericLabelsLoad = import(NUMERIC_LABEL_URL)
         .then((module) => { numericLabels = module; })
         .catch(() => {});
     }
-    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown);
+    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock);
     else if (label.textContent !== text) label.textContent = text;
   }
 
@@ -1712,7 +1712,7 @@
     if (second === previous) return;
     fsClockSeconds.set(label, second);
     const motion = hidden ? undefined : scrubbing ? "live" : second === previous + 1 ? "tick" : undefined;
-    setAuroraNumericLabel(label, formatClock(position), motion, second < previous);
+    setAuroraNumericLabel(label, formatClock(position), motion, second < previous, true);
   }
 
   function syncFullscreenSeekControl(clockOnly = false) {

@@ -168,6 +168,7 @@
 
   function refreshFullscreenPlayerState() {
     if (!fsPlayerPlayButton) return;
+    if (!fsPlayerControls.inert) syncFullscreenModeButtons();
     refreshFsRatingState();
     const hits = fsLayoutMode === "hits";
     if (hits) syncFsHitsLive();
@@ -180,7 +181,6 @@
     // interval, so the paths are otherwise left alone for the whole session.
     const playState = paused === true ? "play" : (paused === false ? "pause" : "");
     if (playState) setFullscreenPlayIcons(playState);
-    if (!fsPlayerControls.inert) syncFullscreenModeButtons();
     // NOTE: the edge Like / Dislike buttons are no longer
     // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
     // so there is nothing to chase; re-pinning was itself a source of the

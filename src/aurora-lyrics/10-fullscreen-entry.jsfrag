@@ -263,6 +263,7 @@
     // Right: the live lyrics panel. Same node, so timing/scroll are preserved.
     fsLyricsHost.appendChild(panelEl);
     panelEl.classList.remove("hidden");
+    amllSyncAlignPosition();
     buildFullscreenControls();
     if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
     // Detaching a scrollable element resets its scrollTop to 0, so without this

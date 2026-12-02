@@ -608,7 +608,6 @@
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
     }
-    if (!braccatoOwnsTrack() && !spicyLiveIsActive()) applyLyricCulling(activeIndex);
     // Better Lyrics owns its whole timeline, scroll and word animation. The
     // built-in model above is kept in step only for Aurora's shared surfaces
     // (fullscreen dimming, active-line bus, jump-to-current), so stop here and
@@ -630,6 +629,7 @@
       spicyLiveSync(lyricPositionMs);
       return;
     }
+    applyLyricCulling(activeIndex);
     // Evaluated once per frame, not inside the line loop: the depth pass below
     // writes different values in Low mode, and a mode switch has to repaint the
     // whole stack now rather than at the next line boundary.

@@ -45,16 +45,19 @@ var x = { damping: 34, duration: 0.8, mass: 2, stiffness: 470 };
 var G = { damping: 8 * Math.PI, duration: 0.8, mass: 1, stiffness: 16 * Math.PI ** 2 };
 var L = Math.max(y.duration, x.duration);
 var j = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-var H = (n, o) => {
-  let r = n.length < 2 ? 0 : Math.min(d.sequenceBegin, L * (1 / d.sequenceLength - 1) / (n.length - 1)), i = n.map((t) => ({ glyph: t, left: t.getBoundingClientRect().left })).toSorted((t, s) => o ? s.left - t.left : t.left - s.left).map(({ glyph: t }) => t);
-  return C(i).map((t, s) => ({ ...t, delay: L * s * r * 1000 }));
+var H = (n, o, metrics) => {
+  let r = n.length < 2 ? 0 : Math.min(d.sequenceBegin, L * (1 / d.sequenceLength - 1) / (n.length - 1));
+  const glyphs = metrics
+    ? n.map((glyph) => ({ ...metrics.get(glyph.textContent), glyph }))
+    : C(n.map((glyph) => ({ glyph, left: glyph.getBoundingClientRect().left })).toSorted((a, b) => o ? b.left - a.left : a.left - b.left).map(({ glyph }) => glyph));
+  return glyphs.map((t, s) => ({ ...t, delay: L * s * r * 1000 }));
 };
-var D = (n, { countsDown: o, rtl: r }) => {
-  let i = !j(), t = o ? -d.offset : d.offset, s = H(n.flatMap(({ entering: l }) => l ? [l] : []), r), p = H(n.flatMap(({ leaving: l }) => l ? [l] : []), r), a = (l, m, u, h = 0) => l.animate(m, { delay: h, fill: "both", ...i ? B(u) : { duration: 150, easing: "linear" } }), c = ({ centerX: l, centerY: m, delay: u, glyph: h, height: v }, g) => {
+var D = (n, { countsDown: o, rtl: r, metrics }) => {
+  let i = !j(), t = o ? -d.offset : d.offset, s = H(n.flatMap(({ entering: l }) => l ? [l] : []), r, metrics), p = H(n.flatMap(({ leaving: l }) => l ? [l] : []), r, metrics), a = (l, m, u, h = 0) => l.animate(m, { delay: h, fill: "both", ...i ? B(u) : { duration: 150, easing: "linear" } }), c = ({ centerX: l, centerY: m, delay: u, glyph: h, height: v }, g) => {
     let w = i ? { filter: `blur(${d.blur * v}px)`, opacity: 0, scale: d.scale } : { opacity: 0 }, T = i ? { filter: "blur(0px)", opacity: 1, scale: 1 } : { opacity: 1 }, E = { translate: `0 ${(g ? t : -t) * v}px` }, k = { translate: "0 0" };
     return h.style.transformOrigin = `${l}px ${m}px`, [a(h, g ? [w, T] : [T, w], y, u), ...i ? [a(h, g ? [E, k] : [k, E], x, u)] : []];
   };
-  return [...n.map(({ from: l, slot: m, to: u }) => a(m, [{ width: `${l}px` }, { width: `${u}px` }], G)), ...s.flatMap((l) => c(l, true)), ...p.flatMap((l) => c(l, false))];
+  return [...n.filter(({ from, to }) => from !== to).map(({ from: l, slot: m, to: u }) => a(m, [{ width: `${l}px` }, { width: `${u}px` }], G)), ...s.flatMap((l) => c(l, true)), ...p.flatMap((l) => c(l, false))];
 };
 var b = ({ className: n, text: o }) => {
   let r = document.createElement("span");
@@ -65,6 +68,37 @@ var S = (...n) => {
   return o.style.cssText = "display:inline-grid;grid-template-columns:minmax(0,1fr);align-items:baseline;justify-items:center", o.append(...n), o;
 };
 var M = (n) => n?.getBoundingClientRect().width ?? 0;
+
+const clockCharacters = "0123456789:";
+const clockMeasurements = new Map();
+globalThis.document?.fonts?.addEventListener("loadingdone", () => clockMeasurements.clear());
+
+function measureClockGlyphs(element, style) {
+  const key = [
+    style.fontFamily, style.fontSize, style.fontWeight, style.fontStyle, style.fontStretch,
+    style.lineHeight, style.fontVariantNumeric, style.fontFeatureSettings, style.fontVariationSettings,
+    style.letterSpacing, style.wordSpacing, style.direction
+  ].join("|");
+  const cached = clockMeasurements.get(key);
+  if (cached) return cached;
+
+  const rack = document.createElement("span");
+  rack.style.cssText = "position:absolute;left:0;top:0;display:inline-flex;visibility:hidden;pointer-events:none;white-space:pre";
+  const glyphs = Array.from(clockCharacters, (text) => b({ text }));
+  rack.append(...glyphs.map((glyph) => S(glyph)));
+  element.append(rack);
+  try {
+    const metrics = new Map(C(glyphs).map(({ glyph, ...metrics }) => [
+      glyph.textContent,
+      { ...metrics, width: M(glyph) }
+    ]));
+    if ([...metrics.values()].some(({ width, height }) => width <= 0 || height <= 0)) return null;
+    clockMeasurements.set(key, metrics);
+    return metrics;
+  } finally {
+    rack.remove();
+  }
+}
 var R = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : undefined;
 var q = (n) => R ? Array.from(R.segment(n), ({ segment: o }) => o) : [...n];
 var F = (n, o) => {
@@ -103,7 +137,9 @@ class e {
   countsDown;
   generation = 0;
   slots;
-  constructor(n, o, { countsDown: r = false } = {}) {
+  clock;
+  constructor(n, o, { countsDown: r = false, clock = false } = {}) {
+    this.clock = clock;
     this.countsDown = r, this.label.style.cssText = W, this.label.textContent = O(o), this.glyphs.ariaHidden = "true", this.glyphs.style.whiteSpace = "pre", this.slots = A(o).map((i) => {
       let t = b(i);
       return { ...i, glyph: t, slot: S(t) };
@@ -114,9 +150,15 @@ class e {
     let r = A(n);
     if (X(this.slots, r))
       return;
+    const style = getComputedStyle(this.glyphs);
+    const rtl = style.direction === "rtl";
+    // The clock uses the same eleven glyphs on every update. Reuse their
+    // measurements instead of forcing layout between glyph mutations.
+    const metrics = this.clock && /^[0-9:]+$/.test(O(n)) && this.slots.every(({ text }) => clockCharacters.includes(text))
+      ? measureClockGlyphs(this.glyphs, style) : null;
     this.settle(), this.label.textContent = O(n);
-    let i = this.rebuild(I(this.slots.map(({ text: t }) => t), r.map(({ text: t }) => t)), r);
-    this.animations = D(i, { countsDown: this.countsDown, rtl: getComputedStyle(this.glyphs).direction === "rtl" }), this.cleanup = () => {
+    let i = this.rebuild(I(this.slots.map(({ text: t }) => t), r.map(({ text: t }) => t)), r, metrics);
+    this.animations = D(i, { countsDown: this.countsDown, rtl, metrics }), this.cleanup = () => {
       for (let { entering: t, leaving: s, slot: p } of i)
         if (s?.remove(), !t)
           p.remove();
@@ -125,8 +167,8 @@ class e {
   destroy() {
     this.settle(), this.generation += 1;
   }
-  rebuild(n, o) {
-    let r = this.slots, i = r.map(({ slot: a }) => M(a)), t = [], s = [], p = [];
+  rebuild(n, o, metrics) {
+    let r = this.slots, i = r.map(({ slot, text }) => metrics?.get(text)?.width ?? M(slot)), t = [], s = [], p = [];
     for (let a of n) {
       let c = a.kind === "insert" ? undefined : r[a.previous], l = a.kind === "remove" ? undefined : o[a.next];
       if (a.kind === "keep" && c && l) {
@@ -138,7 +180,7 @@ class e {
         u.append(m), s.push({ ...l, glyph: m, slot: u });
       t.push({ entering: m, from: a.kind === "insert" ? 0 : i[a.previous] ?? 0, leaving: c?.glyph, slot: u, to: 0 }), p.push(u);
     }
-    return this.glyphs.replaceChildren(...p), this.slots = s, t.map((a) => ({ ...a, to: M(a.entering) }));
+    return this.glyphs.replaceChildren(...p), this.slots = s, t.map((a) => ({ ...a, to: metrics?.get(a.entering?.textContent)?.width ?? M(a.entering) }));
   }
   async settleWhenFinished() {
     this.generation += 1;
