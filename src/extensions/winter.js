@@ -33,6 +33,10 @@
     performanceMode: "balanced",
   };
   const LIGHT_MODES = new Set(["warm", "warm-twinkle", "multicolor", "redgreen", "frost", "off"]);
+  // Match the regular panel's 14px blur and 56px feather in panel.css.
+  const LYRICS_FROST_BLUR = 14;
+  const LYRICS_FROST_EDGE = 56;
+  const LYRICS_FROST_RADIUS = LYRICS_FROST_BLUR * 3;
   // content.js may spend up to two storage reads (loadPerformanceMode, then
   // getExtensionSettings) before it can answer. Wait beyond both before using
   // defaults; the garland itself has no off setting anymore, so a fallback can
@@ -61,6 +65,10 @@
   let pageHostFrame = 0;
   let pageCanvas = null;
   let pageSnow = null;
+  let fullscreenLyrics = null;
+  let lyricsFrostFrame = 0;
+  let lyricsFrostResize = null;
+  let lyricsFrostObserver = null;
   let previewCanvas = null;
   let previewSnow = null;
   let garlandHost = null;
@@ -111,6 +119,20 @@
      Snow
      ------------------------------------------------------------------ */
 
+  function createFrostSprite() {
+    const sprite = document.createElement("canvas");
+    const radius = LYRICS_FROST_RADIUS;
+    sprite.width = sprite.height = radius * 2;
+    const ctx = sprite.getContext("2d");
+    const gradient = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
+    for (const [distance, alpha] of [[0, 1], [1 / 3, 0.61], [2 / 3, 0.14], [1, 0]]) {
+      gradient.addColorStop(distance, `rgba(236, 248, 255, ${alpha})`);
+    }
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, sprite.width, sprite.height);
+    return sprite;
+  }
+
   class Snowfall {
     constructor(canvas, baseCount) {
       this.canvas = canvas;
@@ -126,6 +148,8 @@
       this.last = 0;
       this.w = 0;
       this.h = 0;
+      this.frost = null;
+      this.frostSprite = null;
       this.resize = this.resize.bind(this);
       this.tick = this.tick.bind(this);
       this.observer = null;
@@ -187,6 +211,13 @@
 
     setWind(value) {
       this.wind = value;
+    }
+
+    setFrost(bounds) {
+      if (!bounds && !this.frost) return;
+      this.frost = bounds;
+      if (bounds && !this.frostSprite) this.frostSprite = createFrostSprite();
+      if (this.still && this.enabled) this.draw();
     }
 
     setStill(still) {
@@ -258,8 +289,24 @@
     draw() {
       if (!this.ctx || !this.w || !this.h) return;
       this.ctx.clearRect(0, 0, this.w, this.h);
+      const frost = this.frost;
+      const left = frost ? frost.left * this.w : 0;
+      const right = frost ? frost.right * this.w : 0;
+      const top = frost ? frost.top * this.h : 0;
+      const bottom = frost ? frost.bottom * this.h : 0;
       for (const flake of this.flakes) {
-        const alpha = flake.alpha * (0.8 + Math.sin(flake.phase) * 0.2);
+        let alpha = flake.alpha * (0.8 + Math.sin(flake.phase) * 0.2);
+        if (frost && flake.x > left && flake.x < right && flake.y > top && flake.y < bottom) {
+          const x = Math.min(1, (flake.x - left) / LYRICS_FROST_EDGE, (right - flake.x) / LYRICS_FROST_EDGE);
+          const y = Math.min(1, (flake.y - top) / LYRICS_FROST_EDGE, (bottom - flake.y) / LYRICS_FROST_EDGE);
+          const softness = x * y;
+          // A cached blur per flake avoids filtering the video or Kawarp every frame.
+          this.ctx.globalAlpha = alpha * softness * flake.r ** 2 / (2 * LYRICS_FROST_BLUR ** 2);
+          this.ctx.drawImage(this.frostSprite, flake.x - LYRICS_FROST_RADIUS, flake.y - LYRICS_FROST_RADIUS);
+          this.ctx.globalAlpha = 1;
+          alpha *= 1 - softness;
+          if (!alpha) continue;
+        }
         if (flake.kind === "flake") {
           const radius = Math.max(2.1, flake.r * 1.65);
           this.ctx.save();
@@ -499,6 +546,54 @@
     placePageHost();
   }
 
+  function queueLyricsFrost() {
+    if (!lyricsFrostFrame) lyricsFrostFrame = requestAnimationFrame(syncLyricsFrost);
+  }
+
+  function syncLyricsFrost() {
+    lyricsFrostFrame = 0;
+    if (!fullscreenLyrics || !pageSnow) return;
+    const overlay = fullscreenLyrics.parentElement;
+    if (!overlay || overlay.matches(".ym-sl-fs-no-lyrics, .ym-sl-fs-lyrics-hidden")) {
+      pageSnow.setFrost(null);
+      return;
+    }
+    const host = pageHost.getBoundingClientRect();
+    const pane = fullscreenLyrics.getBoundingClientRect();
+    pageSnow.setFrost(host.width && host.height && pane.width && pane.height ? {
+      left: (pane.left - host.left) / host.width,
+      right: (pane.right - host.left) / host.width,
+      top: (pane.top - host.top) / host.height,
+      bottom: (pane.bottom - host.top) / host.height,
+    } : null);
+    // Follow moving layout edges. At rest, observers handle changes without a
+    // geometry read in the snow animation loop.
+    if (fullscreenLyrics.getAnimations().some((animation) => animation.playState === "running")) {
+      queueLyricsFrost();
+    }
+  }
+
+  function watchFullscreenLyrics(lyrics) {
+    if (lyrics === fullscreenLyrics) return;
+    if (lyricsFrostFrame) cancelAnimationFrame(lyricsFrostFrame);
+    lyricsFrostFrame = 0;
+    lyricsFrostResize?.disconnect();
+    lyricsFrostObserver?.disconnect();
+    lyricsFrostResize = null;
+    lyricsFrostObserver = null;
+    fullscreenLyrics = lyrics;
+    if (!lyrics) {
+      pageSnow?.setFrost(null);
+      return;
+    }
+    lyricsFrostResize = new ResizeObserver(queueLyricsFrost);
+    lyricsFrostResize.observe(lyrics);
+    lyricsFrostResize.observe(pageHost);
+    lyricsFrostObserver = new MutationObserver(queueLyricsFrost);
+    lyricsFrostObserver.observe(lyrics.parentElement, { attributes: true, attributeFilter: ["class"] });
+    queueLyricsFrost();
+  }
+
   function placePageHost() {
     if (!pageHost) return;
     const fullscreen = fullscreenOverlay();
@@ -513,8 +608,10 @@
       } else if (pageHost.parentElement !== fullscreen) {
         fullscreen.appendChild(pageHost);
       }
+      watchFullscreenLyrics(lyrics);
       return;
     }
+    watchFullscreenLyrics(null);
     const parent = pageHostParent();
     const kawarpHost = document.querySelector(".ym-dynamic-page-bg-host");
     if (kawarpHost && kawarpHost.parentElement === parent) {
@@ -573,6 +670,7 @@
   }
 
   function removePageSnow() {
+    watchFullscreenLyrics(null);
     if (pageHostFrame) {
       cancelAnimationFrame(pageHostFrame);
       pageHostFrame = 0;
