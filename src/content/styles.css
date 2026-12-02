@@ -3127,6 +3127,24 @@ html.ym-yt-dock ytmusic-player-bar:not(:where(#top-player-bar)) #left-controls .
   margin: 0;
 }
 
+.ym-yt-animated-time {
+  -webkit-text-fill-color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+ytmusic-miniplayer .ym-yt-animated-time,
+ytmusic-player-bar .ym-yt-animated-time {
+  position: relative;
+}
+
+.ym-yt-animated-time > .ym-yt-time-display {
+  position: absolute;
+  inset: 0;
+  white-space: pre;
+  pointer-events: none;
+  -webkit-text-fill-color: currentColor;
+}
+
 html.ym-yt-dock ytmusic-player-bar:not(:where(#top-player-bar)) #right-controls {
   grid-column: 3;
   grid-row: 1;

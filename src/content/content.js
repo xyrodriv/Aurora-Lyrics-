@@ -2019,7 +2019,7 @@
       .catch(() => {});
   }
 
-  function setAddonSliderValue(label, text, motion, countsDown) {
+  function setAddonNumericLabel(label, text, motion, countsDown) {
     if (addonNumericLabels) addonNumericLabels.renderNumericLabel(label, text, motion, countsDown);
     else if (label.textContent !== text) label.textContent = text;
   }
@@ -2241,7 +2241,7 @@
         if (isToggle) input.checked = value;
         else input.value = value;
         const text = formatSettingValue(setting, value);
-        if (isRange) setAddonSliderValue(valueEl, text, "live", value < previous);
+        if (isRange) setAddonNumericLabel(valueEl, text, "live", value < previous);
         else valueEl.textContent = text;
         syncRangeFill();
         postExtensionSettings(ext.id, values);
@@ -2316,7 +2316,7 @@
       controls.forEach(({ input, valueEl, setting, syncRangeFill, syncVisible, syncDisabled }) => {
         if (setting.type === "toggle") input.checked = Boolean(values[setting.key]);
         else input.value = values[setting.key];
-        setAddonSliderValue(valueEl, formatSettingValue(setting, values[setting.key]));
+        setAddonNumericLabel(valueEl, formatSettingValue(setting, values[setting.key]));
         if (syncRangeFill) syncRangeFill();
         // A reset can change the parent select/toggle that a conditional row
         // follows, so re-evaluate both conditions instead of leaving the old
@@ -4609,6 +4609,101 @@
     }
   }
 
+  const YT_PLAYER_TIME_SELECTOR = [
+    "ytmusic-miniplayer .ytMusicMiniPlayerTimeInfo:not(.ytMusicMiniPlayerLiveTimeInfo)",
+    "ytmusic-player-bar:not(#top-player-bar) .time-info",
+  ].join(", ");
+  const YT_PLAYER_TIME_STRUCTURE = "ytmusic-player-bar:not(#top-player-bar), ytmusic-miniplayer, " + YT_PLAYER_TIME_SELECTOR;
+  const YT_CLOCK_TEXT = /^([−-]?(?:\d+:)?\d+:\d{2})(\s*(?:\/\s*(?:\d+:)?\d+:\d{2})?)$/;
+  let ytPlayerTimeWatcher = null;
+  let ytPlayerTime = null;
+
+  function ytPlayerTimeSeconds(clock) {
+    const negative = clock.startsWith("-") || clock.startsWith("−");
+    const seconds = clock.replace(/^[−-]/, "").split(":")
+      .reduce((total, part) => total * 60 + Number(part), 0);
+    return negative ? -seconds : seconds;
+  }
+
+  function ytRemovePlayerTimeDisplay(state) {
+    addonNumericLabels?.clearNumericLabel(state.elapsed);
+    state.display.remove();
+    state.label.classList.remove("ym-yt-animated-time");
+    state.seconds = null;
+    state.clock = null;
+  }
+
+  function ytSyncPlayerTime(state) {
+    const { label, display, elapsed, duration } = state;
+    // YouTube owns the time text and can replace it during a render.
+    const text = Array.from(label.childNodes, (node) => node === display ? "" : node.textContent).join("").trim();
+    const match = label.matches(YT_PLAYER_TIME_SELECTOR) && YT_CLOCK_TEXT.exec(text);
+    if (!match) {
+      ytRemovePlayerTimeDisplay(state);
+      return;
+    }
+    if (display.parentNode !== label) label.appendChild(display);
+    label.classList.add("ym-yt-animated-time");
+    const [, clock, tail] = match;
+    const seconds = ytPlayerTimeSeconds(clock);
+    const previous = state.seconds;
+    const sameTrackLength = duration.textContent === tail;
+    const difference = previous === null ? 0 : Math.abs(seconds - previous);
+    const motion = sameTrackLength && difference > 0 ? (difference === 1 ? "tick" : "live") : undefined;
+    if (clock !== state.clock || !sameTrackLength) {
+      setAddonNumericLabel(elapsed, clock, motion, seconds < previous);
+      if (!sameTrackLength) duration.textContent = tail;
+      state.seconds = seconds;
+      state.clock = clock;
+    }
+  }
+
+  function ytDetachPlayerTime() {
+    if (!ytPlayerTime) return;
+    ytPlayerTime.observer.disconnect();
+    ytRemovePlayerTimeDisplay(ytPlayerTime);
+    ytPlayerTime = null;
+  }
+
+  function ytAttachPlayerTime() {
+    const labels = $$(YT_PLAYER_TIME_SELECTOR);
+    const label = labels.find((node) => node.getClientRects().length) || labels[0];
+    if (label === ytPlayerTime?.label) return;
+    ytDetachPlayerTime();
+    if (!label) return;
+    const elapsed = h("span");
+    const duration = h("span");
+    const display = h("span", { class: "ym-yt-time-display", "aria-hidden": "true" }, elapsed, duration);
+    const state = { label, display, elapsed, duration, seconds: null, clock: null, observer: null };
+    state.observer = new MutationObserver((records) => {
+      if (records.some(({ target }) => !display.contains(target))) ytSyncPlayerTime(state);
+    });
+    ytPlayerTime = state;
+    ytSyncPlayerTime(state);
+    state.observer.observe(label, { childList: true, subtree: true, characterData: true });
+  }
+
+  function ytStartPlayerTime() {
+    if (ytPlayerTimeWatcher) return;
+    prepareAddonNumericLabels();
+    ytAttachPlayerTime();
+    ytPlayerTimeWatcher = new MutationObserver((records) => {
+      const label = ytPlayerTime?.label;
+      const replaced = label && !label.isConnected;
+      const added = records.some(({ target, addedNodes }) => !label?.contains(target) &&
+        Array.from(addedNodes).some((node) => node.nodeType === 1 &&
+          (node.matches(YT_PLAYER_TIME_STRUCTURE) || node.querySelector(YT_PLAYER_TIME_STRUCTURE))));
+      if (replaced || added) ytAttachPlayerTime();
+    });
+    ytPlayerTimeWatcher.observe(document.body, { childList: true, subtree: true });
+  }
+
+  function ytStopPlayerTime() {
+    ytPlayerTimeWatcher?.disconnect();
+    ytPlayerTimeWatcher = null;
+    ytDetachPlayerTime();
+  }
+
   /* ---- player bar: a progress line that moves like time -------------------
      YouTube steps the seek slider in whole seconds, so the played line and the
      dot at its end jump a second at a time — the snap hit in fullscreen on a
@@ -4884,6 +4979,7 @@
     // On by default: a progress line that moves once a second reads as broken
     // next to everything else on this page.
     smoothProgress: true,
+    animatedPlayerTime: true,
   };
   let ytPrefs = Object.assign({}, DEFAULT_YT_PREFS);
   // Profiles saved before hold these values. Kept ONLY to recognise
@@ -4985,6 +5081,8 @@
     root.classList.toggle(YT_SMOOTHPROGRESS_CLASS, smoothProgress);
     if (smoothProgress) ytStartSmoothProgress();
     else ytStopSmoothProgress();
+    if (ytPrefs.animatedPlayerTime) ytStartPlayerTime();
+    else ytStopPlayerTime();
     // The capsule needs the selected tab's box the moment the lever turns on,
     // not at the next tab switch. One frame, because the class has to paint
     // before anything can be measured.
@@ -5450,7 +5548,7 @@
     scaleInput.addEventListener("input", () => {
       const previous = ytPrefs.scale;
       ytPrefs.scale = clampYtScale(scaleInput.value);
-      setAddonSliderValue(scaleValue, Math.round(ytPrefs.scale * 100) + "%", "live", ytPrefs.scale < previous);
+      setAddonNumericLabel(scaleValue, Math.round(ytPrefs.scale * 100) + "%", "live", ytPrefs.scale < previous);
       syncFill();
       applyYtPrefs();
       saveYtPrefs();
@@ -5584,6 +5682,11 @@
     // the bar reads exactly as it did before the theme.
     sec.appendChild(appleToggleRow("ytIcons", "Custom player-bar icons", ytPrefs.customIcons, (on) => {
       ytPrefs.customIcons = on;
+      applyYtPrefs();
+      saveYtPrefs();
+    }));
+    sec.appendChild(appleToggleRow("ytAnimatedPlayerTime", "Animated player time", ytPrefs.animatedPlayerTime, (on) => {
+      ytPrefs.animatedPlayerTime = on;
       applyYtPrefs();
       saveYtPrefs();
     }));
