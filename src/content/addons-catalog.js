@@ -411,12 +411,13 @@ const AVAILABLE = [
     category: "Snippets",
     stars: 5,
     tags: ["audio", "playback", "queue", "gapless", "albums"],
-    description: "Prepares the next song in your queue to reduce the pause between tracks. Lets YouTube Music handle the transition when it is ready.",
-    version: "0.1.1",
-    lastUpdated: "2026-12-02",
+    description: "Prepares the next song in your queue to reduce the pause between tracks. Can also cut a silent tail of 2 seconds or more before moving on; measuring it downloads the current track again.",
+    version: "0.2.0",
+    lastUpdated: "2026-12-03",
     jsUrl: chrome.runtime.getURL("src/extensions/snippet-gapless-playback.js"),
     settings: [
       { key: "trimSilence", label: "Trim short silence at track starts", type: "toggle", default: true },
+      { key: "trimEndSilence", label: "Skip long silence at the end of a track", type: "toggle", default: false },
     ],
   },
 ];

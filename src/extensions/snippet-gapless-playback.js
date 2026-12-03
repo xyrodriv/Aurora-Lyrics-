@@ -5,6 +5,8 @@
   const PREPARE_SECONDS = 40;
   const ARM_SECONDS = 1.2;
   const HEAD_SECONDS = 11;
+  const MIN_END_SILENCE = 2;
+  const END_SILENCE_MARGIN = 0.12;
   const TRACK_SWITCH_TIMEOUT_MS = 3500;
   const SYNC_TOLERANCE = 0.045;
   const SEAM_LOOKAHEAD = 0.24;
@@ -130,7 +132,9 @@
   let job;
   let handoff;
   let cachedHead;
+  let cachedTail;
   let trimSilence = true;
+  let trimEndSilence = false;
   let timer;
 
   function watchMediaRequests(entries) {
@@ -242,11 +246,19 @@
     const state = queue?.queue?.store?.getState?.();
     const from = trackId(player);
     if (isAd(player, queue) || !VIDEO_ID.test(from ?? "")) return null;
-    const next = queueSuccessor(queue, from);
+    let next = queueSuccessor(queue, from);
+    if (!next) {
+      // The queue can preselect the next row before the handoff is armed.
+      const selected = queueSelection(queue);
+      const rows = Array.isArray(queue?.data) ? queue.data : [];
+      const row = selected && selected !== from
+        ? rows.find((entry) => queueEntry(entry)?.videoId === selected) : null;
+      if (row) next = queueEntry(row);
+    }
     const endpoint = next?.navigationEndpoint?.watchEndpoint;
     const to = next?.videoId;
     if (!VIDEO_ID.test(to ?? "") || to === from || endpoint?.videoId !== to ||
-        player.isGaplessTransitionReady?.(to)) return null;
+        (!trimEndSilence && player.isGaplessTransitionReady?.(to))) return null;
 
     const quality = window.ytcfg?.get?.("AUDIO_QUALITY");
     const audioOnly = !!state?.player?.audioOnly ||
@@ -317,7 +329,24 @@
     return 0;
   }
 
-  async function decodeHead(request, audio, signal) {
+  function trailingSilence(buffer) {
+    const block = Math.round(buffer.sampleRate * 0.01);
+    const threshold = 10 ** (-72 / 20);
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    let silent = 0;
+    for (let end = buffer.length; end >= block; end -= block) {
+      let energy = 0;
+      for (const channel of channels) {
+        for (let i = end - block; i < end; i++) energy += channel[i] * channel[i];
+      }
+      if (energy / (block * channels.length) >= threshold * threshold) return silent / buffer.sampleRate;
+      silent += block;
+    }
+    // An entirely silent decode says nothing useful about the track.
+    return 0;
+  }
+
+  async function readAudio(request, audio, signal) {
     signal.throwIfAborted();
     const response = await window.fetch(request.url, { credentials: "omit", redirect: "error", signal });
     const type = response.headers.get("content-type")?.split(";")[0];
@@ -333,9 +362,15 @@
     if (!encoded) return null;
     const decoded = await audio.decodeAudioData(encoded.buffer);
     signal.throwIfAborted();
-    if (decoded.duration < 5 || decoded.duration > MAX_DURATION_SECONDS || decoded.numberOfChannels > 2 ||
-        (Number.isFinite(request.formatDuration) &&
-         !durationMatches(request.formatDuration, decoded.duration, request))) return null;
+    if (decoded.duration < 5 || decoded.duration > MAX_DURATION_SECONDS || decoded.numberOfChannels > 2) return null;
+    return decoded;
+  }
+
+  async function decodeHead(request, audio, signal) {
+    const decoded = await readAudio(request, audio, signal);
+    if (!decoded) return null;
+    if (Number.isFinite(request.formatDuration) &&
+        !durationMatches(request.formatDuration, decoded.duration, request)) return null;
     const length = Math.min(decoded.length, Math.ceil(HEAD_SECONDS * decoded.sampleRate));
     const buffer = audio.createBuffer(decoded.numberOfChannels, length, decoded.sampleRate);
     for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
@@ -344,15 +379,39 @@
     return { buffer, duration: decoded.duration, trim: leadingSilence(buffer) / buffer.sampleRate, timing: request };
   }
 
+  async function decodeTail(request, audio, signal) {
+    const decoded = await readAudio(request, audio, signal);
+    if (!decoded) return null;
+    if (Number.isFinite(request.formatDuration) &&
+        !durationMatches(request.formatDuration, decoded.duration, request)) return null;
+    return { seconds: trailingSilence(decoded), duration: decoded.duration };
+  }
+
+  async function currentTail(pair, info, audio, signal) {
+    if (!info) return null;
+    const history = observer ? mediaHistory : performance.getEntriesByType("resource");
+    const request = findTrackAudioRequest(info.formats, history);
+    if (!request) return null;
+    const key = `${pair.from}|${request.key}`;
+    if (cachedTail?.key === key) return cachedTail;
+    const result = await decodeTail({ ...request, reportedDuration: info.reportedDuration }, audio, signal);
+    if (!result) return null;
+    cachedTail = { key, ...result };
+    return cachedTail;
+  }
+
   async function prepare(pair, signal) {
     preload(pair, true);
     const request = await waitForHeadRequest(pair, signal);
     if (!request) return null;
     const audio = getContext();
-    if (cachedHead?.key === request.key) return cachedHead.clip;
-    const clip = await decodeHead(request, audio, signal);
-    signal.throwIfAborted();
-    if (clip) cachedHead = { key: request.key, clip };
+    let clip = cachedHead?.key === request.key ? cachedHead.clip : null;
+    if (!clip) {
+      clip = await decodeHead(request, audio, signal);
+      signal.throwIfAborted();
+      if (!clip) return null;
+      cachedHead = { key: request.key, clip };
+    }
     return clip;
   }
 
@@ -390,10 +449,13 @@
     return buffered.start(last) <= currentTime && Math.abs(buffered.end(last) - duration) <= 0.025;
   }
 
-  function armHandoff(pair, clip) {
+  function armHandoff(pair, clip, endGap = 0, endDuration = 0) {
     const audio = context;
     const { player, media: outgoing, queue, from, to } = pair;
     const control = new AbortController();
+    const endTrim = Math.max(0, Math.min(endGap, outgoing.duration - 1));
+    // Cut from the decoded length, not the element's rounded duration.
+    const endTime = endDuration > 0 ? endDuration : outgoing.duration;
     let media;
     let source;
     let gain;
@@ -409,6 +471,8 @@
     let silencedWas = false;
     let timer;
     let watchdog;
+    let trimTimer;
+    let advanced = false;
 
     const audiblePosition = () => offset + Math.max(0, outputTime(audio) - startAt);
 
@@ -438,6 +502,7 @@
       if (control.signal.aborted) return;
       control.abort();
       clearTimeout(watchdog);
+      clearTimeout(trimTimer);
       clearInterval(timer);
       if (preservePosition && source && media && trackId(player) === to &&
           media.readyState >= 1 && durationMatches(media.duration, clip.duration, clip.timing)) {
@@ -498,20 +563,55 @@
       pending.stop(audio.currentTime);
       // A corrected end time should be able to schedule the seam again.
       if (!outgoing.ended) seamScheduled = false;
+      clearTimeout(trimTimer);
+      trimTimer = 0;
+      advanced = false;
       clearTimeout(watchdog);
       watchdog = setTimeout(stop, TRACK_SWITCH_TIMEOUT_MS);
+    }
+
+    function advanceAtTrim() {
+      if (control.signal.aborted || advanced) return;
+      advanced = true;
+      if (outgoing.ended) { armAdvanceWatchdog(); return; }
+      if (trackId(player) !== from) return;
+      const queueState = queue?.queue?.store?.getState?.()?.queue;
+      if (queueState?.blockPlaybackAutostart || queueState?.repeatMode === "ONE") { stop(); return; }
+      const finish = () => {
+        try { outgoing.currentTime = Math.max(0, outgoing.duration - 0.05); } catch {}
+        armAdvanceWatchdog();
+      };
+      const selected = queueSelection(queue);
+      if (selected !== null && selected !== from && selected !== to) { stop(); return; }
+      // The queue may already point at the next row before the player switches;
+      // finishing the element makes it follow that selection, while nextVideo
+      // would skip to the row after it.
+      if (selected === to) { finish(); return; }
+      if (queueSuccessor(queue, from)?.videoId !== to) { stop(); return; }
+      if (typeof player.nextVideo === "function") {
+        try { player.nextVideo(); armAdvanceWatchdog(); return; } catch {}
+      }
+      finish();
+    }
+
+    function armAdvanceWatchdog() {
+      // If the player does not actually move to the next track, give the
+      // native player back instead of playing the intro over it.
+      trimTimer = setTimeout(() => {
+        if (!control.signal.aborted && trackId(player) !== to) stop(true);
+      }, TRACK_SWITCH_TIMEOUT_MS);
     }
 
     function onOutgoingTrack() {
       const remaining = outgoing.duration - outgoing.currentTime;
       const bridgeRendered = sourceStarted && audio.currentTime >= startAt;
       if (outgoing.muted || player.isMuted() || outgoing.volume <= 0 || outgoing.playbackRate !== 1 ||
-          (!bridgeRendered && player.isGaplessTransitionReady?.(to)) ||
-          (outgoing.paused && !outgoing.ended && remaining > 0.015)) { stop(); return; }
+          (!bridgeRendered && !trimEndSilence && player.isGaplessTransitionReady?.(to)) ||
+          (outgoing.paused && !outgoing.ended && remaining > 0.015 && !advanced)) { stop(); return; }
       // At the natural end the element pauses just before `ended`. Drop any
       // scheduled seam and let the ended branch restart it, so a pause in the
       // seam window cannot play the buffered intro over a paused player.
-      if (outgoing.paused && !outgoing.ended) {
+      if (outgoing.paused && !outgoing.ended && !advanced) {
         if (source) cancelPendingBridge();
         return;
       }
@@ -522,6 +622,26 @@
       const selected = queueSelection(queue);
       if (selected !== null && selected !== from && selected !== to) {
         if (!outgoing.ended) stop();
+        return;
+      }
+      if (endTrim > 0 && !outgoing.ended) {
+        // Start the next track where this one goes silent, then move the
+        // player on at that same moment so the queue does not sit through
+        // the gap. The bridge covers the player's own switch.
+        const untilTrim = endTime - endTrim - outgoing.currentTime;
+        const plannedStart = outputTime(audio) + Math.max(0, untilTrim) + SEAM_GUARD;
+        if (source) {
+          if (!advanced && audio.currentTime < startAt &&
+              Math.abs(plannedStart - startAt) > 0.04) cancelPendingBridge();
+          return;
+        }
+        const knownNext = selected === to || queueSuccessor(queue, from)?.videoId === to;
+        if (!knownNext || seamScheduled || untilTrim > SEAM_LOOKAHEAD || outgoing.seeking ||
+            outgoing.readyState < 3) return;
+        seamScheduled = true;
+        startBridge(outgoing.volume, Math.max(plannedStart, audio.currentTime + 0.006));
+        trimTimer = setTimeout(advanceAtTrim,
+          Math.max(0, (startAt - outputTime(audio)) * 1000 - 12));
         return;
       }
       const scheduledEnd = outputTime(audio) + remaining + SEAM_GUARD;
@@ -576,6 +696,11 @@
         onOutgoingTrack();
         return;
       }
+      if (current === to) {
+        // The player has moved on; a pending trim must not skip the new track.
+        clearTimeout(trimTimer);
+        trimTimer = 0;
+      }
       if (current !== to) return;
       const nextMedia = playerMedia(player);
       if (!canUsePlayer(player, nextMedia) || nextMedia.playbackRate !== 1) return;
@@ -618,7 +743,7 @@
         // The bridge was started at the old level; keep it following the slider.
         gain.gain.setTargetAtTime(media.volume, audio.currentTime, 0.008);
       }
-      if (current === from && event.type === "seeking") { stop(); return; }
+      if (current === from && event.type === "seeking" && !advanced) { stop(); return; }
       if (current === to && event.target === playerMedia(player) && !event.target.seeking) {
         if (event.type === "pause") {
           if (confirmedPlayback && event.target.readyState >= 3 && performance.now() - lastSeek > 140) {
@@ -674,19 +799,37 @@
     if (!job && left <= PREPARE_SECONDS && left > 1 && !pair.media.seeking) {
       const pending = {
         key: pair.key, media: pair.media, source: pair.media.currentSrc,
-        controller: new AbortController(), clip: null,
+        controller: new AbortController(), clip: null, tail: 0, tailDuration: 0,
       };
       job = pending;
+      // Read the current track's response before preload can replace it with
+      // the next track's response.
+      const currentInfo = trimEndSilence
+        ? audioInfo(pair.player.getPlayerResponse?.(), pair.from) : null;
       const signal = AbortSignal.any([pending.controller.signal, AbortSignal.timeout(29_000)]);
       void prepare(pair, signal).then((clip) => {
-        if (job === pending && !signal.aborted) pending.clip = clip;
+        if (job !== pending || signal.aborted || !clip) return;
+        pending.clip = clip;
+        if (!currentInfo) return;
+        // The tail only decides whether the transition can start early, so it
+        // runs after the head is ready rather than holding it up.
+        void currentTail(pair, currentInfo, getContext(), signal).then((tail) => {
+          if (job === pending && !signal.aborted && tail) {
+            pending.tail = tail.seconds;
+            pending.tailDuration = tail.duration;
+          }
+        }).catch(() => {});
       }).catch(() => {});
     }
     if (!job?.clip || job.used || context?.state !== "running" || pair.media.seeking) return;
-    if (left <= ARM_SECONDS) {
+    const endGap = trimEndSilence && job.tail >= MIN_END_SILENCE
+      ? Math.max(0, job.tail - END_SILENCE_MARGIN) : 0;
+    // Without a long tail to cut, let the player's own gapless transition win.
+    if (!endGap && pair.player.isGaplessTransitionReady?.(pair.to)) return;
+    if (left <= ARM_SECONDS + endGap) {
       job.used = true;
-      armHandoff(pair, job.clip);
-    } else if (left < ARM_SECONDS + 0.3) {
+      armHandoff(pair, job.clip, endGap, job.tailDuration);
+    } else if (left < ARM_SECONDS + endGap + 0.3) {
       return 40;
     }
   }
@@ -700,6 +843,7 @@
     formatsByTrack.clear();
     mediaHistory.length = 0;
     cachedHead = null;
+    cachedTail = null;
     if (window.fetch === observePlayerResponses) window.fetch = originalFetch;
     if (context && context.state !== "closed") void context.close().catch(() => {});
   }
@@ -721,7 +865,10 @@
   }, options);
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin || event.data?.id !== ID) return;
-    if (event.data.type === "ytmod-settings") trimSilence = event.data.settings?.trimSilence !== false;
+    if (event.data.type === "ytmod-settings") {
+      trimSilence = event.data.settings?.trimSilence !== false;
+      trimEndSilence = event.data.settings?.trimEndSilence === true;
+    }
     if (event.data.type === "ytmod-ext" && event.data.action === "disable") teardown();
   }, options);
   window.postMessage({ type: "ytmod-settings-request", id: ID }, location.origin);
