@@ -5,7 +5,7 @@
   const PREPARE_SECONDS = 40;
   const ARM_SECONDS = 1.2;
   const HEAD_SECONDS = 11;
-  const MIN_END_SILENCE = 2;
+  const MIN_END_SILENCE = 0.8;
   const END_SILENCE_MARGIN = 0.12;
   const TRACK_SWITCH_TIMEOUT_MS = 3500;
   const SYNC_TOLERANCE = 0.045;
