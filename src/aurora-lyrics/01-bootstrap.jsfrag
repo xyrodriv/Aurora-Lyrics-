@@ -107,6 +107,9 @@
     warpIntensity: 0.60,
     blurPasses: 5,
     animationSpeed: 0.1,
+    // Matches the page Kawarp: audio changes should read immediately instead of
+    // being eased in over half a second.
+    animationSpeedResponse: 0.45,
     saturation: 1.25,
     brightness: 0.75,
     contrast: 1.15,

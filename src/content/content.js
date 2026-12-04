@@ -322,6 +322,12 @@
   }
 
   const EXT_SETTINGS_KEY = "ytmod_settings";
+  // Audio reaction shipped its threshold at 50% and then 30% while it was being
+  // tuned; the final default is 65%. Profiles that enabled it before this
+  // change have one of those old defaults saved, so move that untouched old
+  // default once instead of leaving them on a value they never chose.
+  const KAWARP_AUDIO_DEFAULT_KEY = "ytmod_kawarp_audio_default_65";
+  let kawarpAudioDefaultMigration = null;
   let extensionSettingsStore = null;
   let extensionSettingsWrite = Promise.resolve();
   const getExtensionSettingsStore = () => {
@@ -330,6 +336,35 @@
       extensionSettingsStore = value || {};
       return extensionSettingsStore;
     });
+  };
+  const migrateKawarpAudioDefault = () => {
+    if (kawarpAudioDefaultMigration) return kawarpAudioDefaultMigration;
+    // Queue behind any settings write that is already in flight, and keep the
+    // marker and the rewritten store in one storage write. If that write fails
+    // or times out, neither lands, so the next read retries instead of leaving
+    // the old 50% value marked as migrated.
+    const task = extensionSettingsWrite.then(async () => {
+      const migrated = await safeStorageGet(KAWARP_AUDIO_DEFAULT_KEY, false);
+      if (migrated) return;
+      const store = await getExtensionSettingsStore();
+      // A failed storage read falls back to an empty object. Never write that
+      // back: it would erase every add-on's settings along with the migration.
+      if (storageReadFailed) return;
+      const saved = store["ytmod-dynamic"] || {};
+      const next = Object.assign({}, store);
+      const savedThreshold = Number(saved.audioReactiveThreshold);
+      if (savedThreshold === 0.3 || savedThreshold === 0.5) {
+        next["ytmod-dynamic"] = Object.assign({}, saved, { audioReactiveThreshold: 0.65 });
+        extensionSettingsStore = next;
+      }
+      await safeStorageSet({
+        [KAWARP_AUDIO_DEFAULT_KEY]: true,
+        [EXT_SETTINGS_KEY]: next,
+      });
+    });
+    extensionSettingsWrite = task.catch(() => {});
+    kawarpAudioDefaultMigration = task.catch(() => {});
+    return kawarpAudioDefaultMigration;
   };
   const settingNumber = (setting, value) => {
     const numeric = Number(value);
@@ -374,6 +409,7 @@
       .map((setting) => [setting.key, settingValue(setting, setting.default)])
   );
   const getExtensionSettings = async (ext) => {
+    await migrateKawarpAudioDefault();
     const store = await getExtensionSettingsStore();
     const defaults = getExtensionDefaults(ext);
     const saved = store[ext.id] || {};

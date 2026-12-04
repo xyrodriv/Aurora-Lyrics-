@@ -2,16 +2,20 @@
   "releases": [
     {
       "version": "1.7.2",
-      "date": "2026-12-02",
-      "title": "Winter mode, smoother Studio, and profile links.",
+      "date": "2026-12-04",
+      "title": "Winter mode, Apple Music lyrics, gapless playback, and an audio-reactive Kawarp.",
       "features": [
-        "**Winter mode** is here: turn it on for snowy backgrounds and a refreshed seasonal look.",
-        "TTML profiles now use your username in the link, like [aurora-lyrics.com/reckliv3](https://aurora-lyrics.com/reckliv3), instead of your Discord ID.",
-        "Community and Unison lyrics are cached for 30 days, so repeat songs load instantly; clear the cache in settings."
+        "**Winter mode** is here: turn it on for snowy backgrounds and a refreshed seasonal look. **Cold Lyrics** give the **Spicy Lyrics renderer** an icy blue glow on Christmas songs, with an option to use it on every track.",
+        "TTML profiles now use your username in the link, like [aurora-lyrics.com/reckliv3](https://aurora-lyrics.com/reckliv3), instead of your Discord ID. Community and Unison lyrics are cached for 30 days, so repeat songs load instantly; clear the cache in settings.",
+        "**Apple Music lyrics** now move more smoothly, with word-by-word animation and scrolling that keep up in the panel and fullscreen.",
+        "**Gapless playback** is new: Aurora can skip the silence at the end of a track, so albums move from one song to the next with less dead air.",
+        "**Kawarp** can now react to the music, speeding up on loud parts and slowing down on quiet ones. A loudness threshold lets you tune how much the music has to lift before it picks up."
       ],
       "fixes": [
         "Fullscreen Studio: the cover buttons and top controls now glide into place instead of snapping, in both directions and on either cover side.",
-        "Spicy Lyrics fullscreen: Space now pauses or plays instead of scrolling the lyrics."
+        "Spicy Lyrics fullscreen: Space now pauses or plays instead of scrolling the lyrics.",
+        "Community offset errors now say what failed, with a reference code, **Copy diagnostics**, and **Retry**.",
+        "Copy buttons now confirm when something is copied instead of leaving you guessing."
       ]
     },
     {

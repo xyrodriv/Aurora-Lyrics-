@@ -1,3 +1,8 @@
+  // The fullscreen instance follows the page analyser on its own faster clock;
+  // the 500 ms player-chrome tick was far too slow for an audio response.
+  let fsKawarpAudioTimer = 0;
+  let fsKawarpAppliedAudioSpeed = 0;
+
   function getKawarpConstructor() {
     if (!KAWARP_CORE_URL) return Promise.reject(new Error("Kawarp module URL unavailable."));
     if (!fsKawarpModulePromise) {
@@ -27,6 +32,8 @@
 
   function stopFullscreenKawarp() {
     fsKawarpActive = false;
+    if (fsKawarpAudioTimer) { window.clearInterval(fsKawarpAudioTimer); fsKawarpAudioTimer = 0; }
+    fsKawarpAppliedAudioSpeed = 0;
     ++fsKawarpSeq;
     if (fsKawarpResizeObserver) { try { fsKawarpResizeObserver.disconnect(); } catch (_) {} }
     fsKawarpResizeObserver = null;
@@ -73,6 +80,27 @@
   function applyFullscreenKawarpLook(changes) {
     if (!fsKawarp) return;
     try { fsKawarp.setOptions(fullscreenKawarpOptions(changes)); } catch (_) {}
+  }
+
+  // The page Kawarp is suspended while this one is on screen, but Dynamic keeps
+  // its audio analyser alive and exposes the current target through
+  // getAudioSpeed(). Drive this instance from the same signal so the audio
+  // reaction does not disappear in fullscreen.
+  function syncFullscreenKawarpAudioSpeed() {
+    if (!fsKawarpActive || !fsKawarp) return;
+    const dyn = window.__ymAuroraDynamic;
+    if (!dyn || typeof dyn.getAudioSpeed !== "function") return;
+    let speed = 1;
+    try { speed = dyn.getAudioSpeed(); } catch (_) { return; }
+    if (!Number.isFinite(speed)) return;
+    // Dynamic already clamps its target; let the core's setter own the absolute
+    // bounds so this copy cannot drift from the page's audio mapping.
+    const next = Math.max(0.1, speed);
+    if (Math.abs(next - fsKawarpAppliedAudioSpeed) < 0.01) return;
+    try {
+      fsKawarp.setOptions({ animationSpeed: next });
+      fsKawarpAppliedAudioSpeed = next;
+    } catch (_) {}
   }
 
   /* Cross-add-on bridge for the standalone Animated Artwork add-on. That add-on
@@ -200,6 +228,10 @@
       fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
       fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl));
       fsKawarp.start();
+      syncFullscreenKawarpAudioSpeed();
+      if (!fsKawarpAudioTimer) {
+        fsKawarpAudioTimer = window.setInterval(syncFullscreenKawarpAudioSpeed, 40);
+      }
       fsKawarpCanvas.classList.add("ready");
       return true;
     } catch (error) {

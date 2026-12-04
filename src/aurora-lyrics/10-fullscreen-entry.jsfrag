@@ -126,7 +126,10 @@
           if (height > 0) fsOverlay?.style.setProperty("--ym-sl-fs-portrait-controls-height", height + "px");
         }
       }
-      if (entries.some(({ target }) => target === fsTitleEl)) updateFsTitleMarquee();
+      // The title is stable now; only re-measure when its box actually changes.
+      if (entries.some(({ target }) => target === fsTitleEl)) {
+        updateFsTitleMarquee();
+      }
     });
     fsTitleRO.observe(fsTitleEl);
     // Request native browser fullscreen immediately while the user activation
@@ -525,9 +528,10 @@
     // Same for the "no lyrics" notice: its node went with the overlay, so this
     // only has to drop the ref and any pending dismiss timer.
     clearFsNoLyricsNotice();
-    // Drop any in-flight track-change crossfade so its swap cannot fire after
-    // the overlay is gone (the callback also null-checks, this is belt+braces).
-    if (fsTitleSwapTimer) { window.clearTimeout(fsTitleSwapTimer); fsTitleSwapTimer = 0; }
+    // Drop the pending year retry; it touches nodes that went with the overlay.
+    if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
+    fsTitleDeferWriters = false;
+    fsTitleParts = null;
     // The loading spinner lives inside fsOverlay too. Drop its pending timer so
     // it cannot fire after the overlay is gone.
     fsSpinnerEl = null;
@@ -1011,15 +1015,9 @@
   /**
    * Paint the fullscreen overlay title.
    *
-   * Rebuilt rather than patched so the artist/track split is right in every
-   * combination: no name, one name, or both. A single textContent write cannot
-   * hold the two halves at different weights, so the children are re-created
-   * and the separating space is skipped when either half is missing.
+   * Built once and patched in place so the artist/track split keeps its
+   * different weights. A track change updates the text while the whole block
+   * plays the cover-art scroll/fade; the old per-glyph NumericText transition is
+   * gone from this credit.
    */
-  // Track-change crossfade for the overlay title. The old credit fades out,
-  // the text swaps, and removing the leaving class re-arms the entrance
-  // animation so the new credit fades in. Must match the .24s transition in
-  // the .ym-sl-fs-title-leaving rule.
-  const FS_TITLE_SWAP_MS = 240;
-  let fsTitleSwapTimer = 0;
 

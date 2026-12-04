@@ -289,6 +289,7 @@ export class Kawarp {
     _blurPasses;
     _animationSpeed;
     _targetAnimationSpeed;
+    _animationSpeedResponse;
     _saturation;
     _brightness;
     _contrast;
@@ -386,6 +387,13 @@ export class Kawarp {
         this._blurPasses = options.blurPasses ?? 8;
         this._animationSpeed = options.animationSpeed ?? 1.0;
         this._targetAnimationSpeed = this._animationSpeed;
+        // Per-frame easing toward the target. The original 0.05 is a slow glide
+        // that suits deliberate theme changes; audio-reactive callers opt into a
+        // much snappier response so loudness changes are visible immediately.
+        const speedResponse = Number(options.animationSpeedResponse);
+        this._animationSpeedResponse = Number.isFinite(speedResponse)
+            ? Math.max(0.01, Math.min(1, speedResponse))
+            : 0.05;
         this._transitionDuration = options.transitionDuration ?? 1000;
         this._saturation = options.saturation ?? 1.5;
         // Output grade, the three values a CSS filter used to apply on the
@@ -505,6 +513,15 @@ export class Kawarp {
     set animationSpeed(value) {
         this._targetAnimationSpeed = Math.max(0, Math.min(16, value));
     }
+    get animationSpeedResponse() {
+        return this._animationSpeedResponse;
+    }
+    set animationSpeedResponse(value) {
+        const next = Number(value);
+        this._animationSpeedResponse = Number.isFinite(next)
+            ? Math.max(0.01, Math.min(1, next))
+            : 0.05;
+    }
     get transitionDuration() {
         return this._transitionDuration;
     }
@@ -582,6 +599,8 @@ export class Kawarp {
             this.blurPasses = options.blurPasses;
         if (options.animationSpeed !== undefined)
             this.animationSpeed = options.animationSpeed;
+        if (options.animationSpeedResponse !== undefined)
+            this.animationSpeedResponse = options.animationSpeedResponse;
         if (options.transitionDuration !== undefined)
             this.transitionDuration = options.transitionDuration;
         if (options.saturation !== undefined)
@@ -608,6 +627,7 @@ export class Kawarp {
             warpIntensity: this._warpIntensity,
             blurPasses: this._blurPasses,
             animationSpeed: this._targetAnimationSpeed,
+            animationSpeedResponse: this._animationSpeedResponse,
             transitionDuration: this._transitionDuration,
             saturation: this._saturation,
             brightness: this._brightness,
@@ -1309,7 +1329,7 @@ export class Kawarp {
             const dt = (now - this.lastFrameTime) / 1000;
             this.lastFrameTime = now;
             this._animationSpeed +=
-                (this._targetAnimationSpeed - this._animationSpeed) * 0.05;
+                (this._targetAnimationSpeed - this._animationSpeed) * this._animationSpeedResponse;
             this.accumulatedTime += dt * this._animationSpeed;
             this.render(this.accumulatedTime, now);
         }
@@ -1365,7 +1385,7 @@ export class Kawarp {
         const dt = (timestamp - this.lastFrameTime) / 1000;
         this.lastFrameTime = timestamp;
         this._animationSpeed +=
-            (this._targetAnimationSpeed - this._animationSpeed) * 0.05;
+            (this._targetAnimationSpeed - this._animationSpeed) * this._animationSpeedResponse;
         this.accumulatedTime += dt * this._animationSpeed;
         this.render(this.accumulatedTime, timestamp);
         this.animationId = requestAnimationFrame(this.renderLoop);

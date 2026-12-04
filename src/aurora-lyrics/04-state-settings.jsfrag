@@ -196,6 +196,10 @@
   // can change with layout, font size, or track info).
   let fsTitleInner = null;
   let fsTitleRO = null;
+  // Stable credit nodes, built once and patched with plain text. The whole
+  // block gets the cover-art scroll/fade on a track change.
+  let fsTitleParts = null;
+  let fsTitleDeferWriters = false;
   // Cover-card crossfade state. fsArtImgSeq invalidates stale onload handlers
   // when src changes mid-decode — without it a slow second load could land
   // AFTER a third src swap and "reveal" the wrong src.

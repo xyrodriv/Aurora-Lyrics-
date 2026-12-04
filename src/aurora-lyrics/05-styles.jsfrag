@@ -2711,14 +2711,11 @@
          behind the text. It had already been cut down once, from an 18px blurred
          layer that read as a dark BACKDROP on bright art. */
       text-shadow: none;
-      opacity: 0;
-      transform: translateX(-50%) translateY(6px);
-      animation: ym-sl-fs-title-in .34s cubic-bezier(.22,.61,.36,1) .08s forwards;
-      /* Crossfade on a track change - see .ym-sl-fs-title-leaving below.
-         NO top/bottom here: the position is static now, and
-         transitioning it was what made the credit glide after the media. */
-      transition: opacity .24s ease, transform .24s ease,
-        font-size .35s cubic-bezier(.22,.61,.36,1),
+      opacity: 1;
+      transform: translateX(-50%);
+      /* Track changes use the cover-art scroll/fade on the whole block; see
+         refreshFsTitle() in 11-fullscreen-next-up. */
+      transition: font-size .35s cubic-bezier(.22,.61,.36,1),
         filter .3s ease;
     }
     .ym-sl-fs-title-artist { font-weight: 800; }
@@ -2739,9 +2736,10 @@
        TITLE'S weight and brightness rather than the track's default 400/.82, so
        the year reads as the end of the title instead of a second, dimmer label.
        The bullet is full white and only a touch larger than the digits - enough
-       to separate them, not enough to become a shape of its own. Read from the
-       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up - and
-       absent (no spans at all) on tracks with no album year. */
+       to separate them, not enough to become a shape of its own.        Read from the
+       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up. The
+       label is stable now; on tracks with no album year the bullet and year are
+       hidden. */
     .ym-sl-fs-title-year-sep {
       margin: 0 .3em;
       font-size: .78em;
@@ -2826,13 +2824,11 @@
       mask-repeat: no-repeat;
       mask-size: 100% 100%;
     }
-    .ym-sl-fs-title-writers.is-writers-out { opacity: 0; }
     .ym-sl-fs-title-writers-track {
       display: inline-block;
       white-space: nowrap;
       will-change: transform;
     }
-    .ym-sl-fs-title-writers.is-writers-in,
     .ym-sl-fs-hits-writers.is-writers-in {
       animation: ym-sl-fs-writers-in .28s ease both;
     }
@@ -2848,7 +2844,7 @@
       from { transform: translateX(0); }
       to { transform: translateX(var(--ym-sl-fs-writers-shift, 0px)); }
     }
-    /* Rendered empty when there is no track yet: take up no space at all. */
+    /* Before the first credit structure is built, take up no space at all. */
     .ym-sl-fs-title:empty { display: none; }
     /* Fullscreen "Next up" list, bottom-right. Native queue-row look (rounded
        thumb + bold track + dimmer artist) in the Spicy Lyrics family. Anchored
@@ -3111,10 +3107,9 @@
       text-align: left;
       /* Explicit, viewport-relative size so it scales on smaller monitors. */
       font-size: clamp(20px, 2.9vh, 36px);
-      transform: translateY(6px);
-      /* MUST override the base keyframe: ym-sl-fs-title-in bakes in
-         translateX(-50%), which dragged the left-aligned title off-screen. */
-      animation-name: ym-sl-fs-title-in-l;
+      /* Left-aligned flow item: no base translateX. The track-change scroll/
+         fade is applied to the whole block in JS. */
+      transform: none;
     }
     /* COVER ART ONLY: pull the lyrics column in beside the artwork. The base rule
        keeps MVs at 57.4%. */
@@ -3170,29 +3165,7 @@
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
       transform: translateY(-1px);
     }
-    /* Cover-art credit swap is a SCROLL-UP, not a fade: the old credit lifts out
-       upward and the new one rises up into its place, so the track + artist read
-       as rolling over rather than dissolving. 22px (was 6px) so
-       the direction actually reads at the cover-art font size. */
-    @keyframes ym-sl-fs-title-in-l {
-      from { opacity: 0; transform: translateY(22px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    /* The leaving state for cover art. It MUST carry the full :not() chain PLUS
-       the leaving class (0,6,0): the cover rule above sets animation-name at
-       (0,5,0), so a plain .ym-sl-fs-title.ym-sl-fs-title-leaving (0,2,0) loses
-       to it. That is exactly why MVs animated on a track change and cover art
-       did not - MV has no cover rule to outrank.
-       Ease-IN on the way out: the credit accelerates away, so the new one
-       rising from below reads as one continuous roll. Duration matches
-       FS_TITLE_SWAP_MS (240ms). */
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-title.ym-sl-fs-title-leaving {
-      animation: ym-sl-fs-title-out-l .24s cubic-bezier(.4, 0, 1, 1) forwards;
-    }
-    @keyframes ym-sl-fs-title-out-l {
-      from { opacity: 1; transform: translateY(0); }
-      to   { opacity: 0; transform: translateY(-22px); }
-    }
+    /* Cover-art and MV credits use the same numeric-only transition. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
       display: flex;
       flex-direction: column;
@@ -3312,29 +3285,7 @@
       width: auto;
       min-width: 0;
     }
-    @keyframes ym-sl-fs-title-in {
-      from { opacity: 0; transform: translateX(-50%) translateY(6px); }
-      to   { opacity: 1; transform: translateX(-50%) translateY(0); }
-    }
-    /* Track change: the old credit lifts and fades out, refreshFsTitle() swaps
-       the text, then dropping this class re-arms the entrance animation above,
-       which fades the new credit back in from opacity 0 with a small rise.
-       The fade-out runs as its OWN animation instead of animation:none plus a
-       transition. The entrance animation ends with a forwards fill that keeps
-       forcing opacity:1, and releasing that fill in the SAME style recalc as a
-       class change did NOT reliably start the opacity transition in Chrome, so
-       the old credit just snapped away instead of fading, so the title
-       never appeared to fade out at the end of a song. A dedicated ym-sl-fs-title-out
-       animation overrides the entrance animation outright, so the fade-out
-       always runs; its forwards fill holds opacity 0 until paint() drops the
-       class and re-arms the entrance. */
-    .ym-sl-fs-title.ym-sl-fs-title-leaving {
-      animation: ym-sl-fs-title-out .24s ease forwards;
-    }
-    @keyframes ym-sl-fs-title-out {
-      from { opacity: 1; transform: translateX(-50%) translateY(0); }
-      to   { opacity: 0; transform: translateX(-50%) translateY(-8px); }
-    }
+    /* Track changes fade/scroll the whole credit; see refreshFsTitle(). */
     /* Long-title marquee + edge fade. Long artist + title
        strings used to wrap to two lines. The inner wrapper is forced
        to one line with white-space:nowrap; the container clips and
@@ -3425,13 +3376,11 @@
        pattern .ym-sl-fs-controls uses: hidden at rest, fades in on
        hover/focus-within, and hides again on idle - so the hover rule comes
        first and the idle rule after it, since they carry equal specificity.
-       animation:none is REQUIRED, not cosmetic: the entrance animation ends
-       with a forwards fill that keeps forcing opacity 1, and an animation-origin
-       value outranks a normal declaration, so without it the title would never
-       hide. Side and Lyrics Only are untouched - there the title is part of the
+       This opacity/transform transition is the CHROME reveal, not the old
+       track-change credit transition; the credit itself is numeric-only.
+       Side and Lyrics Only are untouched - there the title is part of the
        composition. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-title {
-      animation: none;
       opacity: 0;
       transform: translateX(-50%) translateY(-4px);
       transition: opacity .24s ease, transform .24s ease;
@@ -3511,22 +3460,12 @@
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-title { animation: none; opacity: 1; transition: none; }
+      .ym-sl-fs-title { transition: none; }
       .ym-sl-fs-title-writers-track.is-scrolling { animation: none; transform: none; }
       .ym-sl-fs-title-writers { transition: none; }
-      .ym-sl-fs-title-writers.is-writers-in,
       .ym-sl-fs-hits-writers.is-writers-in {
         animation: none;
         opacity: var(--ym-sl-fs-writers-opacity, 1);
-      }
-      .ym-sl-fs-title-writers.is-writers-out { opacity: 0; }
-      /* Keep the track-change swap, but make it an instant cut. */
-      .ym-sl-fs-title.ym-sl-fs-title-leaving { animation: none; opacity: 0; }
-      /* SAME specificity as the cover-art leaving rule (0,6,0) - without this
-         that rule beats this whole media block and animates anyway. */
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-title.ym-sl-fs-title-leaving {
-        animation: none;
-        opacity: 0;
       }
     }
 
@@ -3840,17 +3779,6 @@
       line-height: 1.16;
       letter-spacing: -.012em;
       transform: none;
-      /* ⭐ MUST swap the KEYFRAMES, not just the property. The base entrance
-         animation bakes translateX(-50%) into every frame and ends with a
-         forwards fill, so it keeps forcing the shift forever and outranks a
-         plain transform: none — that is why the caption sat 480px to the left
-         (measured: box x -442 with translateX(-480)). The -l
-         variant is the same rise without the translate. */
-      animation-name: ym-sl-fs-title-in-l;
-    }
-    /* Same for the leave animation, which also carries translateX(-50%). */
-    .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-title.ym-sl-fs-title-leaving {
-      animation: ym-sl-fs-title-out-l .24s cubic-bezier(.4, 0, 1, 1) forwards;
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-meta {
       display: flex;

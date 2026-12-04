@@ -107,6 +107,9 @@
     warpIntensity: 0.60,
     blurPasses: 5,
     animationSpeed: 0.1,
+    // Matches the page Kawarp: audio changes should read immediately instead of
+    // being eased in over half a second.
+    animationSpeedResponse: 0.45,
     saturation: 1.25,
     brightness: 0.75,
     contrast: 1.15,
@@ -1599,6 +1602,10 @@
   // can change with layout, font size, or track info).
   let fsTitleInner = null;
   let fsTitleRO = null;
+  // Stable credit nodes, built once and patched with plain text. The whole
+  // block gets the cover-art scroll/fade on a track change.
+  let fsTitleParts = null;
+  let fsTitleDeferWriters = false;
   // Cover-card crossfade state. fsArtImgSeq invalidates stale onload handlers
   // when src changes mid-decode — without it a slow second load could land
   // AFTER a third src swap and "reveal" the wrong src.
@@ -5015,14 +5022,11 @@
          behind the text. It had already been cut down once, from an 18px blurred
          layer that read as a dark BACKDROP on bright art. */
       text-shadow: none;
-      opacity: 0;
-      transform: translateX(-50%) translateY(6px);
-      animation: ym-sl-fs-title-in .34s cubic-bezier(.22,.61,.36,1) .08s forwards;
-      /* Crossfade on a track change - see .ym-sl-fs-title-leaving below.
-         NO top/bottom here: the position is static now, and
-         transitioning it was what made the credit glide after the media. */
-      transition: opacity .24s ease, transform .24s ease,
-        font-size .35s cubic-bezier(.22,.61,.36,1),
+      opacity: 1;
+      transform: translateX(-50%);
+      /* Track changes use the cover-art scroll/fade on the whole block; see
+         refreshFsTitle() in 11-fullscreen-next-up. */
+      transition: font-size .35s cubic-bezier(.22,.61,.36,1),
         filter .3s ease;
     }
     .ym-sl-fs-title-artist { font-weight: 800; }
@@ -5043,9 +5047,10 @@
        TITLE'S weight and brightness rather than the track's default 400/.82, so
        the year reads as the end of the title instead of a second, dimmer label.
        The bullet is full white and only a touch larger than the digits - enough
-       to separate them, not enough to become a shape of its own. Read from the
-       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up - and
-       absent (no spans at all) on tracks with no album year. */
+       to separate them, not enough to become a shape of its own.        Read from the
+       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up. The
+       label is stable now; on tracks with no album year the bullet and year are
+       hidden. */
     .ym-sl-fs-title-year-sep {
       margin: 0 .3em;
       font-size: .78em;
@@ -5130,13 +5135,11 @@
       mask-repeat: no-repeat;
       mask-size: 100% 100%;
     }
-    .ym-sl-fs-title-writers.is-writers-out { opacity: 0; }
     .ym-sl-fs-title-writers-track {
       display: inline-block;
       white-space: nowrap;
       will-change: transform;
     }
-    .ym-sl-fs-title-writers.is-writers-in,
     .ym-sl-fs-hits-writers.is-writers-in {
       animation: ym-sl-fs-writers-in .28s ease both;
     }
@@ -5152,7 +5155,7 @@
       from { transform: translateX(0); }
       to { transform: translateX(var(--ym-sl-fs-writers-shift, 0px)); }
     }
-    /* Rendered empty when there is no track yet: take up no space at all. */
+    /* Before the first credit structure is built, take up no space at all. */
     .ym-sl-fs-title:empty { display: none; }
     /* Fullscreen "Next up" list, bottom-right. Native queue-row look (rounded
        thumb + bold track + dimmer artist) in the Spicy Lyrics family. Anchored
@@ -5415,10 +5418,9 @@
       text-align: left;
       /* Explicit, viewport-relative size so it scales on smaller monitors. */
       font-size: clamp(20px, 2.9vh, 36px);
-      transform: translateY(6px);
-      /* MUST override the base keyframe: ym-sl-fs-title-in bakes in
-         translateX(-50%), which dragged the left-aligned title off-screen. */
-      animation-name: ym-sl-fs-title-in-l;
+      /* Left-aligned flow item: no base translateX. The track-change scroll/
+         fade is applied to the whole block in JS. */
+      transform: none;
     }
     /* COVER ART ONLY: pull the lyrics column in beside the artwork. The base rule
        keeps MVs at 57.4%. */
@@ -5474,29 +5476,7 @@
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
       transform: translateY(-1px);
     }
-    /* Cover-art credit swap is a SCROLL-UP, not a fade: the old credit lifts out
-       upward and the new one rises up into its place, so the track + artist read
-       as rolling over rather than dissolving. 22px (was 6px) so
-       the direction actually reads at the cover-art font size. */
-    @keyframes ym-sl-fs-title-in-l {
-      from { opacity: 0; transform: translateY(22px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    /* The leaving state for cover art. It MUST carry the full :not() chain PLUS
-       the leaving class (0,6,0): the cover rule above sets animation-name at
-       (0,5,0), so a plain .ym-sl-fs-title.ym-sl-fs-title-leaving (0,2,0) loses
-       to it. That is exactly why MVs animated on a track change and cover art
-       did not - MV has no cover rule to outrank.
-       Ease-IN on the way out: the credit accelerates away, so the new one
-       rising from below reads as one continuous roll. Duration matches
-       FS_TITLE_SWAP_MS (240ms). */
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-title.ym-sl-fs-title-leaving {
-      animation: ym-sl-fs-title-out-l .24s cubic-bezier(.4, 0, 1, 1) forwards;
-    }
-    @keyframes ym-sl-fs-title-out-l {
-      from { opacity: 1; transform: translateY(0); }
-      to   { opacity: 0; transform: translateY(-22px); }
-    }
+    /* Cover-art and MV credits use the same numeric-only transition. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
       display: flex;
       flex-direction: column;
@@ -5616,29 +5596,7 @@
       width: auto;
       min-width: 0;
     }
-    @keyframes ym-sl-fs-title-in {
-      from { opacity: 0; transform: translateX(-50%) translateY(6px); }
-      to   { opacity: 1; transform: translateX(-50%) translateY(0); }
-    }
-    /* Track change: the old credit lifts and fades out, refreshFsTitle() swaps
-       the text, then dropping this class re-arms the entrance animation above,
-       which fades the new credit back in from opacity 0 with a small rise.
-       The fade-out runs as its OWN animation instead of animation:none plus a
-       transition. The entrance animation ends with a forwards fill that keeps
-       forcing opacity:1, and releasing that fill in the SAME style recalc as a
-       class change did NOT reliably start the opacity transition in Chrome, so
-       the old credit just snapped away instead of fading, so the title
-       never appeared to fade out at the end of a song. A dedicated ym-sl-fs-title-out
-       animation overrides the entrance animation outright, so the fade-out
-       always runs; its forwards fill holds opacity 0 until paint() drops the
-       class and re-arms the entrance. */
-    .ym-sl-fs-title.ym-sl-fs-title-leaving {
-      animation: ym-sl-fs-title-out .24s ease forwards;
-    }
-    @keyframes ym-sl-fs-title-out {
-      from { opacity: 1; transform: translateX(-50%) translateY(0); }
-      to   { opacity: 0; transform: translateX(-50%) translateY(-8px); }
-    }
+    /* Track changes fade/scroll the whole credit; see refreshFsTitle(). */
     /* Long-title marquee + edge fade. Long artist + title
        strings used to wrap to two lines. The inner wrapper is forced
        to one line with white-space:nowrap; the container clips and
@@ -5729,13 +5687,11 @@
        pattern .ym-sl-fs-controls uses: hidden at rest, fades in on
        hover/focus-within, and hides again on idle - so the hover rule comes
        first and the idle rule after it, since they carry equal specificity.
-       animation:none is REQUIRED, not cosmetic: the entrance animation ends
-       with a forwards fill that keeps forcing opacity 1, and an animation-origin
-       value outranks a normal declaration, so without it the title would never
-       hide. Side and Lyrics Only are untouched - there the title is part of the
+       This opacity/transform transition is the CHROME reveal, not the old
+       track-change credit transition; the credit itself is numeric-only.
+       Side and Lyrics Only are untouched - there the title is part of the
        composition. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-title {
-      animation: none;
       opacity: 0;
       transform: translateX(-50%) translateY(-4px);
       transition: opacity .24s ease, transform .24s ease;
@@ -5815,22 +5771,12 @@
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-title { animation: none; opacity: 1; transition: none; }
+      .ym-sl-fs-title { transition: none; }
       .ym-sl-fs-title-writers-track.is-scrolling { animation: none; transform: none; }
       .ym-sl-fs-title-writers { transition: none; }
-      .ym-sl-fs-title-writers.is-writers-in,
       .ym-sl-fs-hits-writers.is-writers-in {
         animation: none;
         opacity: var(--ym-sl-fs-writers-opacity, 1);
-      }
-      .ym-sl-fs-title-writers.is-writers-out { opacity: 0; }
-      /* Keep the track-change swap, but make it an instant cut. */
-      .ym-sl-fs-title.ym-sl-fs-title-leaving { animation: none; opacity: 0; }
-      /* SAME specificity as the cover-art leaving rule (0,6,0) - without this
-         that rule beats this whole media block and animates anyway. */
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-title.ym-sl-fs-title-leaving {
-        animation: none;
-        opacity: 0;
       }
     }
 
@@ -6144,17 +6090,6 @@
       line-height: 1.16;
       letter-spacing: -.012em;
       transform: none;
-      /* ⭐ MUST swap the KEYFRAMES, not just the property. The base entrance
-         animation bakes translateX(-50%) into every frame and ends with a
-         forwards fill, so it keeps forcing the shift forever and outranks a
-         plain transform: none — that is why the caption sat 480px to the left
-         (measured: box x -442 with translateX(-480)). The -l
-         variant is the same rise without the translate. */
-      animation-name: ym-sl-fs-title-in-l;
-    }
-    /* Same for the leave animation, which also carries translateX(-50%). */
-    .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-title.ym-sl-fs-title-leaving {
-      animation: ym-sl-fs-title-out-l .24s cubic-bezier(.4, 0, 1, 1) forwards;
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-meta {
       display: flex;
@@ -15479,6 +15414,10 @@
       syncFsHitsCredits();
       syncFsHitsGeometry();
     }
+    // The Hits layout hides the overlay credit, so refreshFsTitle() skipped it
+    // while hidden. Patch it in now that the side/stage credit is laid out
+    // again, including anything that changed while the header owned the screen.
+    if (wasHits && fsLayoutMode !== "hits") refreshFsTitle();
     refreshFullscreenPlayerState();
     placeFsArtUi();
     // The flying card targets the side artwork's final box, measured after the
@@ -16442,10 +16381,10 @@
     loadNumericLabels();
   }
 
-  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
+  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false, options = {}) {
     if (!label) return;
     loadNumericLabels();
-    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock);
+    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock, options);
     else if (label.textContent !== text) label.textContent = text;
   }
 
@@ -18426,6 +18365,11 @@
   // same Kawarp WebGL fluid backdrop the Dynamic add-on uses page-wide. It is
   // gated on that add-on being active (its page-world handshake is present) and
   // it suspends the page Kawarp while open, so only one ever animates at a time.
+  // The fullscreen instance follows the page analyser on its own faster clock;
+  // the 500 ms player-chrome tick was far too slow for an audio response.
+  let fsKawarpAudioTimer = 0;
+  let fsKawarpAppliedAudioSpeed = 0;
+
   function getKawarpConstructor() {
     if (!KAWARP_CORE_URL) return Promise.reject(new Error("Kawarp module URL unavailable."));
     if (!fsKawarpModulePromise) {
@@ -18455,6 +18399,8 @@
 
   function stopFullscreenKawarp() {
     fsKawarpActive = false;
+    if (fsKawarpAudioTimer) { window.clearInterval(fsKawarpAudioTimer); fsKawarpAudioTimer = 0; }
+    fsKawarpAppliedAudioSpeed = 0;
     ++fsKawarpSeq;
     if (fsKawarpResizeObserver) { try { fsKawarpResizeObserver.disconnect(); } catch (_) {} }
     fsKawarpResizeObserver = null;
@@ -18501,6 +18447,27 @@
   function applyFullscreenKawarpLook(changes) {
     if (!fsKawarp) return;
     try { fsKawarp.setOptions(fullscreenKawarpOptions(changes)); } catch (_) {}
+  }
+
+  // The page Kawarp is suspended while this one is on screen, but Dynamic keeps
+  // its audio analyser alive and exposes the current target through
+  // getAudioSpeed(). Drive this instance from the same signal so the audio
+  // reaction does not disappear in fullscreen.
+  function syncFullscreenKawarpAudioSpeed() {
+    if (!fsKawarpActive || !fsKawarp) return;
+    const dyn = window.__ymAuroraDynamic;
+    if (!dyn || typeof dyn.getAudioSpeed !== "function") return;
+    let speed = 1;
+    try { speed = dyn.getAudioSpeed(); } catch (_) { return; }
+    if (!Number.isFinite(speed)) return;
+    // Dynamic already clamps its target; let the core's setter own the absolute
+    // bounds so this copy cannot drift from the page's audio mapping.
+    const next = Math.max(0.1, speed);
+    if (Math.abs(next - fsKawarpAppliedAudioSpeed) < 0.01) return;
+    try {
+      fsKawarp.setOptions({ animationSpeed: next });
+      fsKawarpAppliedAudioSpeed = next;
+    } catch (_) {}
   }
 
   /* Cross-add-on bridge for the standalone Animated Artwork add-on. That add-on
@@ -18628,6 +18595,10 @@
       fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
       fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl));
       fsKawarp.start();
+      syncFullscreenKawarpAudioSpeed();
+      if (!fsKawarpAudioTimer) {
+        fsKawarpAudioTimer = window.setInterval(syncFullscreenKawarpAudioSpeed, 40);
+      }
       fsKawarpCanvas.classList.add("ready");
       return true;
     } catch (error) {
@@ -19816,7 +19787,10 @@
           if (height > 0) fsOverlay?.style.setProperty("--ym-sl-fs-portrait-controls-height", height + "px");
         }
       }
-      if (entries.some(({ target }) => target === fsTitleEl)) updateFsTitleMarquee();
+      // The title is stable now; only re-measure when its box actually changes.
+      if (entries.some(({ target }) => target === fsTitleEl)) {
+        updateFsTitleMarquee();
+      }
     });
     fsTitleRO.observe(fsTitleEl);
     // Request native browser fullscreen immediately while the user activation
@@ -20215,9 +20189,10 @@
     // Same for the "no lyrics" notice: its node went with the overlay, so this
     // only has to drop the ref and any pending dismiss timer.
     clearFsNoLyricsNotice();
-    // Drop any in-flight track-change crossfade so its swap cannot fire after
-    // the overlay is gone (the callback also null-checks, this is belt+braces).
-    if (fsTitleSwapTimer) { window.clearTimeout(fsTitleSwapTimer); fsTitleSwapTimer = 0; }
+    // Drop the pending year retry; it touches nodes that went with the overlay.
+    if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
+    fsTitleDeferWriters = false;
+    fsTitleParts = null;
     // The loading spinner lives inside fsOverlay too. Drop its pending timer so
     // it cannot fire after the overlay is gone.
     fsSpinnerEl = null;
@@ -20701,17 +20676,11 @@
   /**
    * Paint the fullscreen overlay title.
    *
-   * Rebuilt rather than patched so the artist/track split is right in every
-   * combination: no name, one name, or both. A single textContent write cannot
-   * hold the two halves at different weights, so the children are re-created
-   * and the separating space is skipped when either half is missing.
+   * Built once and patched in place so the artist/track split keeps its
+   * different weights. A track change updates the text while the whole block
+   * plays the cover-art scroll/fade; the old per-glyph NumericText transition is
+   * gone from this credit.
    */
-  // Track-change crossfade for the overlay title. The old credit fades out,
-  // the text swaps, and removing the leaving class re-arms the entrance
-  // animation so the new credit fades in. Must match the .24s transition in
-  // the .ym-sl-fs-title-leaving rule.
-  const FS_TITLE_SWAP_MS = 240;
-  let fsTitleSwapTimer = 0;
 
   /* ---- fullscreen "Next up" list ----------------------------------------
      A native-looking list of the next few queue tracks, bottom-right of the
@@ -20867,7 +20836,7 @@
      The byline is filled a beat AFTER the track changes, so a title painted on
      the change often has no year yet; syncFsTitleYear() is therefore retried a
      few times and, when it lands, patches the existing credit in place instead
-     of rebuilding it (a rebuild would restart the entrance animation). */
+     of rebuilding it (a rebuild would restart the numeric glyphs). */
   function readPlayerBarYear() {
     try {
       const bar = document.querySelector("ytmusic-player-bar");
@@ -20885,127 +20854,204 @@
   let fsTitleYearTimer = 0;
   let fsTitleYearTries = 0;
 
+  // Hits owns its own credit and hides this node. The layout switch calls
+  // refreshFsTitle() again once the overlay credit is visible.
+  function fsTitleHiddenByHits() {
+    return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits"));
+  }
+
+  // The credit is built once and patched in place. A track change updates the
+  // plain text and plays the cover-art scroll/fade on the whole block; there is
+  // no per-glyph NumericText layout in this credit.
+  function ensureFsTitleStructure() {
+    if (!fsTitleEl) return null;
+    if (fsTitleParts && fsTitleParts.inner === fsTitleInner) return fsTitleParts;
+    const inner = h("div", { class: "ym-sl-fs-title-inner" });
+    const byline = h("div", { class: "ym-sl-fs-title-byline" });
+    const artist = h("span", { class: "ym-sl-fs-title-artist" });
+    const sep = h("span", { class: "ym-sl-fs-title-sep", text: "|", "aria-hidden": "true" });
+    const writers = h("span", { class: "ym-sl-fs-title-writers" });
+    const writersTrack = h("span", { class: "ym-sl-fs-title-writers-track" });
+    writers.appendChild(writersTrack);
+    byline.append(artist, sep, writers);
+    // The title and its release year are ONE flex item (see the CSS), so they
+    // share a baseline instead of taking separate column-reverse rows.
+    const line = h("span", { class: "ym-sl-fs-title-line" });
+    const title = h("span", { class: "ym-sl-fs-title-track" });
+    const yearSep = h("span", { class: "ym-sl-fs-title-year-sep", text: "\u2022", "aria-hidden": "true" });
+    const year = h("span", { class: "ym-sl-fs-title-year" });
+    yearSep.hidden = true;
+    line.append(title, yearSep, year);
+    // A real space keeps artist and track apart without becoming a separate
+    // flex row. It is empty unless both halves are present.
+    const spacer = document.createTextNode("");
+    inner.append(byline, spacer, line);
+    fsTitleEl.replaceChildren(inner);
+    fsTitleInner = inner;
+    fsTitleParts = { inner, byline, artist, writersTrack, title, yearSep, year, spacer };
+    // A fresh structure starts with empty text; do not let a previous session's
+    // writer key skip filling it.
+    fsTitleWritersKey = "";
+    return fsTitleParts;
+  }
+
+  function suspendFsTitleWritersMarquee() {
+    if (!fsTitleEl) return;
+    const box = fsTitleEl.querySelector(".ym-sl-fs-title-writers");
+    const track = box && box.querySelector(".ym-sl-fs-title-writers-track");
+    if (!box || !track) return;
+    box.classList.remove("is-overflowing");
+    track.classList.remove("is-scrolling");
+    track.style.removeProperty("--ym-sl-fs-writers-shift");
+    track.style.removeProperty("--ym-sl-fs-writers-duration");
+    stopFsWritersFade(box);
+  }
+
   // Returns true when a year is on the credit afterwards. Safe to call any time.
   function syncFsTitleYear() {
-    if (!fsTitleEl) return false;
-    const inner = fsTitleEl.querySelector(".ym-sl-fs-title-inner");
-    if (!inner) return false;
-    const year = readPlayerBarYear();
-    const existing = inner.querySelector(".ym-sl-fs-title-year");
-    if (!year) {
-      // A year that was on screen for the previous track must not linger.
-      if (existing) {
-        const sep = inner.querySelector(".ym-sl-fs-title-year-sep");
-        if (sep) sep.remove();
-        existing.remove();
-        updateFsTitleMarquee();
-      }
+    if (fsTitleHiddenByHits()) return false;
+    const parts = ensureFsTitleStructure();
+    if (!parts) return false;
+    const { title, yearSep, year } = parts;
+    // A year belongs to the title line; there is nothing to attach it to when
+    // the new track has no title yet.
+    const value = title.dataset.fsTitle ? readPlayerBarYear() : "";
+    if (!value) {
+      yearSep.hidden = true;
+      if (year.textContent) year.textContent = "";
       return false;
     }
-    if (existing) {
-      if (existing.textContent !== year) {
-        existing.textContent = year;
-        updateFsTitleMarquee();
-      }
-      return true;
-    }
-    const track = inner.querySelector(".ym-sl-fs-title-track");
-    if (!track) return false;
-    // Stay inside the title's own line: a direct child of .ym-sl-fs-title-inner
-    // would become a separate (and, because it is column-reverse, ABOVE-title)
-    // row. Fall back to the track's parent for any older painted credit.
-    const line = track.closest(".ym-sl-fs-title-line") || track.parentElement || inner;
-    const sep = h("span", { class: "ym-sl-fs-title-year-sep", text: "\u2022", "aria-hidden": "true" });
-    const label = h("span", { class: "ym-sl-fs-title-year", text: year });
-    line.appendChild(sep);
-    line.appendChild(label);
-    // The credit is wider now; the marquee is measured, not guessed.
-    updateFsTitleMarquee();
+    yearSep.hidden = false;
+    if (year.textContent !== value) year.textContent = value;
     return true;
   }
 
-  // Up to four passes over ~1.2s: the byline can land after the title paint.
+  // Up to five passes over ~1.5s. The player-bar byline can still carry the
+  // previous track's year at the instant of a change, so every pass keeps
+  // checking even when the value already matches what is on screen.
   function retryFsTitleYear() {
     if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
-    if (fsTitleYearTries >= 4) return;
+    if (fsTitleYearTries >= 5) return;
     fsTitleYearTries += 1;
     fsTitleYearTimer = window.setTimeout(() => {
       fsTitleYearTimer = 0;
       if (!fsTitleEl) return;
-      if (!syncFsTitleYear()) retryFsTitleYear();
+      syncFsTitleYear();
+      retryFsTitleYear();
     }, 300);
   }
 
+  // Old credit transition, restored after the NumericText experiment: the
+  // outgoing block lifts and fades on cover art, the text swaps while it is
+  // invisible, then the new block rises and fades in. Duration and distance
+  // match the pre-numeric cover-art animation (240ms out / 340ms in / 22px).
+  const FS_TITLE_SWAP_MS = 240;
+  const FS_TITLE_ENTER_MS = 340;
+  const FS_TITLE_SCROLL_PX = 22;
+  let fsTitleSwapAnim = null;
+  let fsTitleSwapSeq = 0;
+
+  function stopFsTitleSwap() {
+    fsTitleSwapSeq += 1;
+    if (fsTitleSwapAnim) {
+      try { fsTitleSwapAnim.cancel(); } catch (_) {}
+      fsTitleSwapAnim = null;
+    }
+  }
+
   function refreshFsTitle() {
-    renderFsNextUp();
-    // Hits owns its own credit; it refreshes from the same track-change signal.
-    refreshFsHits();
-    if (!fsTitleEl) return;
+    if (fsTitleYearTimer) {
+      window.clearTimeout(fsTitleYearTimer);
+      fsTitleYearTimer = 0;
+    }
+    fsTitleYearTries = 0;
+    // syncFsHitsCredits() also refreshes the overlay writers. Skip that path
+    // while this track change is being applied; the swap below owns the batch.
+    fsTitleDeferWriters = true;
+    try {
+      renderFsNextUp();
+      // Hits owns its own credit; it refreshes from the same track-change signal.
+      refreshFsHits();
+    } finally {
+      fsTitleDeferWriters = false;
+    }
+    if (!fsTitleEl || fsTitleHiddenByHits()) return;
     const track = getCurrentTrack();
     const artist = (track && track.artist) || "";
     const title = (track && track.title) || "";
+
     const paint = () => {
-      if (!fsTitleEl) return;
-      // The text sits in a single nowrap inline-block inner so overflow can
-      // be measured against the container and a translateX tween applied to
-      // it without affecting the container's own entrance/leave animation.
-      const inner = h("div", { class: "ym-sl-fs-title-inner" });
-      const byline = h("div", { class: "ym-sl-fs-title-byline" });
-      if (artist) {
-        byline.appendChild(h("span", { class: "ym-sl-fs-title-artist", text: artist }));
-      }
-      // The separator and writer viewport are always built so lyrics that
-      // arrive after fullscreen entry can fill them without rebuilding the
-      // title. CSS hides the separator when either side is missing.
-      byline.appendChild(h("span", {
-        class: "ym-sl-fs-title-sep",
-        text: "|",
-        "aria-hidden": "true",
-      }));
-      const writers = h("span", { class: "ym-sl-fs-title-writers" });
-      writers.appendChild(h("span", { class: "ym-sl-fs-title-writers-track" }));
-      byline.appendChild(writers);
-      inner.appendChild(byline);
-      if (title) {
-        if (artist) inner.appendChild(document.createTextNode(" "));
-        // The credit is a column-reverse stack (see the CSS), so every direct
-        // child is its own ROW: appending the year beside the track put it on
-        // the row above the title. Title and year therefore share one flex item
-        // that lays them out in a baseline row, and the year is appended into
-        // it by syncFsTitleYear().
-        inner.appendChild(h("span", { class: "ym-sl-fs-title-line" },
-          h("span", { class: "ym-sl-fs-title-track", text: title })));
-      }
+      if (!fsTitleEl) return false;
+      const parts = ensureFsTitleStructure();
+      if (!parts) return false;
       fsTitleEl.dataset.trackKey = fullscreenTrackKey(track);
-      fsTitleEl.replaceChildren(inner);
-      fsTitleInner = inner;
+      parts.byline.classList.toggle("has-artist", !!artist);
+      parts.artist.textContent = artist;
+      parts.spacer.nodeValue = artist && title ? " " : "";
+      parts.title.textContent = title;
+      parts.title.dataset.fsTitle = title;
       syncFsTitleWriters();
-      // Release year rides next to the title as "Title • 2026". Written here so
-      // the first paint already carries it when the bar is ahead of us, with a
-      // bounded retry for the usual case where it is not.
-      fsTitleYearTries = 0;
-      if (!syncFsTitleYear()) retryFsTitleYear();
-      // Apply (or remove) the marquee now that the text is in the DOM and
-      // measurable. No band re-measure follows: the chip no longer stacks off the
-      // title's height.
+      syncFsTitleYear();
+      retryFsTitleYear();
       updateFsTitleMarquee();
+      return true;
     };
-    if (fsTitleSwapTimer) {
-      window.clearTimeout(fsTitleSwapTimer);
-      fsTitleSwapTimer = 0;
-    }
-    // Nothing on screen yet (first entry): there is no old credit to fade.
+
+    // First paint has no outgoing credit to animate.
     if (!fsTitleEl.firstChild) {
       paint();
       return;
     }
-    fsTitleEl.classList.add("ym-sl-fs-title-leaving");
-    fsTitleSwapTimer = window.setTimeout(() => {
-      fsTitleSwapTimer = 0;
-      if (!fsTitleEl) return;
+    stopFsTitleSwap();
+    if (!fsMotionOK() || !fsTitleEl.animate) {
       paint();
-      fsTitleEl.classList.remove("ym-sl-fs-title-leaving");
-    }, FS_TITLE_SWAP_MS);
+      return;
+    }
+    const seq = fsTitleSwapSeq;
+    let out;
+    try {
+      out = fsTitleEl.animate(
+        [
+          { opacity: 1, translate: "0 0" },
+          { opacity: 0, translate: `0 -${FS_TITLE_SCROLL_PX}px` },
+        ],
+        { duration: FS_TITLE_SWAP_MS, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "both" }
+      );
+    } catch (_) {
+      paint();
+      return;
+    }
+    fsTitleSwapAnim = out;
+    out.finished.then(() => {
+      if (seq !== fsTitleSwapSeq || !fsTitleEl) return;
+      // Drop the outgoing fill before painting, then start the incoming block
+      // from its start value in the same task. No unstyled frame is painted.
+      try { out.cancel(); } catch (_) {}
+      if (fsTitleSwapAnim === out) fsTitleSwapAnim = null;
+      if (!paint()) return;
+      let enter;
+      try {
+        enter = fsTitleEl.animate(
+          [
+            { opacity: 0, translate: `0 ${FS_TITLE_SCROLL_PX}px` },
+            { opacity: 1, translate: "0 0" },
+          ],
+          {
+            duration: FS_TITLE_ENTER_MS,
+            easing: "cubic-bezier(.22, .61, .36, 1)",
+            fill: "both",
+          }
+        );
+      } catch (_) {
+        return;
+      }
+      fsTitleSwapAnim = enter;
+      const clear = () => {
+        if (fsTitleSwapAnim === enter) fsTitleSwapAnim = null;
+        try { enter.cancel(); } catch (_) {}
+      };
+      enter.finished.then(clear, clear);
+    }, () => {});
   }
 
   /* The stage dock owns the title while the chrome is up. On idle it moves to
@@ -21107,34 +21153,23 @@
   }
 
   function syncFsTitleWriters() {
-    if (!fsTitleEl) return;
-    const byline = fsTitleEl.querySelector(".ym-sl-fs-title-byline");
-    const writers = byline && byline.querySelector(".ym-sl-fs-title-writers");
-    const track = writers && writers.querySelector(".ym-sl-fs-title-writers-track");
-    if (!byline || !writers || !track) return;
-    // Let the old title finish its leave animation with its own writers. The
-    // new title carries a new track key and gets the cleared/incoming set.
-    const liveKey = fullscreenTrackKey();
-    const paintedKey = fsTitleEl.dataset.trackKey || "";
-    if (paintedKey && liveKey && paintedKey !== liveKey) {
-      const oldWriters = fsTitleEl.querySelector(".ym-sl-fs-title-writers");
-      if (oldWriters) {
-        oldWriters.classList.remove("is-writers-in");
-        oldWriters.classList.add("is-writers-out");
-      }
-      return;
-    }
+    if (fsTitleHiddenByHits() || fsTitleDeferWriters) return;
+    const parts = ensureFsTitleStructure();
+    if (!parts) return;
+    const { byline, writersTrack: track } = parts;
     const next = fullscreenSongwriters();
     const text = next
       .filter((name) => typeof name === "string" && name.trim())
       .map((name) => name.trim())
       .join(", ");
-    byline.classList.toggle("has-artist", !!byline.querySelector(".ym-sl-fs-title-artist"));
+    byline.classList.toggle("has-artist", !!parts.artist.textContent.trim());
     byline.classList.toggle("has-writers", !!text);
     if (text === fsTitleWritersKey && track.textContent === text) return;
     fsTitleWritersKey = text;
     if (text) fsFullscreenWritersSourceRef = next;
-    writers.classList.remove("is-writers-in");
+    const writers = track.parentElement;
+    suspendFsTitleWritersMarquee();
+    writers.classList.remove("is-writers-in", "is-writers-out");
     track.textContent = text;
     if (text) {
       void writers.offsetWidth;

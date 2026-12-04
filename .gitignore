@@ -160,8 +160,9 @@ DEVELOPERS/
 # part of the extension and is not published with the source.
 website/
 
-# Chrome Web Store packaging output
+# Chrome Web Store packaging output and release ZIPs
 build/
+builds/
 
 # The store-packaging helper stays local; the extension is zipped by hand.
 scripts/package-extension.mjs

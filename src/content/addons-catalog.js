@@ -40,7 +40,7 @@ const AVAILABLE = [
       { key: "intensity", label: "Snowfall intensity", min: 0, max: 1, step: 0.01, default: 0.5, display: "percent" },
       { key: "wind", label: "Wind", min: 0, max: 1, step: 0.01, default: 0.2, display: "percent" },
       { type: "header", label: "Lyrics" },
-      { key: "coldLyrics", label: "Cold Lyrics", note: "Gives Spicy Lyrics an icy blue glow. Applies to Christmas songs by default.", type: "toggle", default: true },
+      { key: "coldLyrics", label: "Cold Lyrics", note: "Gives the Spicy Lyrics renderer an icy blue glow. Applies to Christmas songs by default.", type: "toggle", default: true },
       { key: "coldLyricsAllSongs", label: "Show Cold Lyrics for all songs", type: "toggle", default: false, childOf: "coldLyrics" },
       { type: "header", label: "Garland" },
       { key: "lights", label: "Garland lights", type: "select", default: "redgreen", options: [
@@ -63,10 +63,10 @@ const AVAILABLE = [
     author: "Aurora Lyrics",
     category: "Themes",
     stars: 5,
-    tags: ["theme", "dynamic", "kawarp", "artwork"],
-    description: "Turns the playing track into a flowing, full-page Kawarp backdrop.",
-    version: "1.0.0",
-    lastUpdated: "2026-09-28",
+    tags: ["theme", "dynamic", "kawarp", "artwork", "audio"],
+    description: "Turns the playing track into a flowing, full-page Kawarp backdrop that can react to the music.",
+    version: "1.1.0",
+    lastUpdated: "2026-12-04",
     website: "https://kawarp.vercel.app/",
     jsUrl: chrome.runtime.getURL("src/extensions/dynamic.js"),
     settings: [
@@ -91,6 +91,13 @@ const AVAILABLE = [
       // brightness/saturation above. Keep it above the collapsible custom
       // background block so it stays visible with the image controls closed.
       { key: "contrast", label: "Contrast", min: 0.6, max: 1.6, step: 0.01, default: 1.15, display: "decimal" },
+      // Audio reaction is opt-in because it opens a Web Audio analyser. The
+      // threshold is the loudness above which the flow starts to speed up;
+      // below it, the flow eases down. Keep both above the custom background
+      // block so the audio controls stay together.
+      { type: "header", label: "Audio reaction" },
+      { key: "audioReactive", label: "React to the music", note: "Loud passages speed the flow up; quiet passages let it slow down.", type: "toggle", default: false },
+      { key: "audioReactiveThreshold", label: "Loudness threshold", note: "Lower values react sooner; higher values need louder passages.", min: 0, max: 1, step: 0.01, default: 0.65, display: "percent", childOf: "audioReactive" },
       // Custom background. The blob lives in IndexedDB; the
       // key is only the boolean "an image is set and should be used".
       // The disclosure keeps the image controls out of the way until they are

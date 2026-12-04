@@ -806,6 +806,10 @@
       syncFsHitsCredits();
       syncFsHitsGeometry();
     }
+    // The Hits layout hides the overlay credit, so refreshFsTitle() skipped it
+    // while hidden. Patch it in now that the side/stage credit is laid out
+    // again, including anything that changed while the header owned the screen.
+    if (wasHits && fsLayoutMode !== "hits") refreshFsTitle();
     refreshFullscreenPlayerState();
     placeFsArtUi();
     // The flying card targets the side artwork's final box, measured after the
@@ -1769,10 +1773,10 @@
     loadNumericLabels();
   }
 
-  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
+  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false, options = {}) {
     if (!label) return;
     loadNumericLabels();
-    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock);
+    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock, options);
     else if (label.textContent !== text) label.textContent = text;
   }
 

@@ -152,7 +152,7 @@
      The byline is filled a beat AFTER the track changes, so a title painted on
      the change often has no year yet; syncFsTitleYear() is therefore retried a
      few times and, when it lands, patches the existing credit in place instead
-     of rebuilding it (a rebuild would restart the entrance animation). */
+     of rebuilding it (a rebuild would restart the numeric glyphs). */
   function readPlayerBarYear() {
     try {
       const bar = document.querySelector("ytmusic-player-bar");
@@ -170,127 +170,204 @@
   let fsTitleYearTimer = 0;
   let fsTitleYearTries = 0;
 
+  // Hits owns its own credit and hides this node. The layout switch calls
+  // refreshFsTitle() again once the overlay credit is visible.
+  function fsTitleHiddenByHits() {
+    return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits"));
+  }
+
+  // The credit is built once and patched in place. A track change updates the
+  // plain text and plays the cover-art scroll/fade on the whole block; there is
+  // no per-glyph NumericText layout in this credit.
+  function ensureFsTitleStructure() {
+    if (!fsTitleEl) return null;
+    if (fsTitleParts && fsTitleParts.inner === fsTitleInner) return fsTitleParts;
+    const inner = h("div", { class: "ym-sl-fs-title-inner" });
+    const byline = h("div", { class: "ym-sl-fs-title-byline" });
+    const artist = h("span", { class: "ym-sl-fs-title-artist" });
+    const sep = h("span", { class: "ym-sl-fs-title-sep", text: "|", "aria-hidden": "true" });
+    const writers = h("span", { class: "ym-sl-fs-title-writers" });
+    const writersTrack = h("span", { class: "ym-sl-fs-title-writers-track" });
+    writers.appendChild(writersTrack);
+    byline.append(artist, sep, writers);
+    // The title and its release year are ONE flex item (see the CSS), so they
+    // share a baseline instead of taking separate column-reverse rows.
+    const line = h("span", { class: "ym-sl-fs-title-line" });
+    const title = h("span", { class: "ym-sl-fs-title-track" });
+    const yearSep = h("span", { class: "ym-sl-fs-title-year-sep", text: "\u2022", "aria-hidden": "true" });
+    const year = h("span", { class: "ym-sl-fs-title-year" });
+    yearSep.hidden = true;
+    line.append(title, yearSep, year);
+    // A real space keeps artist and track apart without becoming a separate
+    // flex row. It is empty unless both halves are present.
+    const spacer = document.createTextNode("");
+    inner.append(byline, spacer, line);
+    fsTitleEl.replaceChildren(inner);
+    fsTitleInner = inner;
+    fsTitleParts = { inner, byline, artist, writersTrack, title, yearSep, year, spacer };
+    // A fresh structure starts with empty text; do not let a previous session's
+    // writer key skip filling it.
+    fsTitleWritersKey = "";
+    return fsTitleParts;
+  }
+
+  function suspendFsTitleWritersMarquee() {
+    if (!fsTitleEl) return;
+    const box = fsTitleEl.querySelector(".ym-sl-fs-title-writers");
+    const track = box && box.querySelector(".ym-sl-fs-title-writers-track");
+    if (!box || !track) return;
+    box.classList.remove("is-overflowing");
+    track.classList.remove("is-scrolling");
+    track.style.removeProperty("--ym-sl-fs-writers-shift");
+    track.style.removeProperty("--ym-sl-fs-writers-duration");
+    stopFsWritersFade(box);
+  }
+
   // Returns true when a year is on the credit afterwards. Safe to call any time.
   function syncFsTitleYear() {
-    if (!fsTitleEl) return false;
-    const inner = fsTitleEl.querySelector(".ym-sl-fs-title-inner");
-    if (!inner) return false;
-    const year = readPlayerBarYear();
-    const existing = inner.querySelector(".ym-sl-fs-title-year");
-    if (!year) {
-      // A year that was on screen for the previous track must not linger.
-      if (existing) {
-        const sep = inner.querySelector(".ym-sl-fs-title-year-sep");
-        if (sep) sep.remove();
-        existing.remove();
-        updateFsTitleMarquee();
-      }
+    if (fsTitleHiddenByHits()) return false;
+    const parts = ensureFsTitleStructure();
+    if (!parts) return false;
+    const { title, yearSep, year } = parts;
+    // A year belongs to the title line; there is nothing to attach it to when
+    // the new track has no title yet.
+    const value = title.dataset.fsTitle ? readPlayerBarYear() : "";
+    if (!value) {
+      yearSep.hidden = true;
+      if (year.textContent) year.textContent = "";
       return false;
     }
-    if (existing) {
-      if (existing.textContent !== year) {
-        existing.textContent = year;
-        updateFsTitleMarquee();
-      }
-      return true;
-    }
-    const track = inner.querySelector(".ym-sl-fs-title-track");
-    if (!track) return false;
-    // Stay inside the title's own line: a direct child of .ym-sl-fs-title-inner
-    // would become a separate (and, because it is column-reverse, ABOVE-title)
-    // row. Fall back to the track's parent for any older painted credit.
-    const line = track.closest(".ym-sl-fs-title-line") || track.parentElement || inner;
-    const sep = h("span", { class: "ym-sl-fs-title-year-sep", text: "\u2022", "aria-hidden": "true" });
-    const label = h("span", { class: "ym-sl-fs-title-year", text: year });
-    line.appendChild(sep);
-    line.appendChild(label);
-    // The credit is wider now; the marquee is measured, not guessed.
-    updateFsTitleMarquee();
+    yearSep.hidden = false;
+    if (year.textContent !== value) year.textContent = value;
     return true;
   }
 
-  // Up to four passes over ~1.2s: the byline can land after the title paint.
+  // Up to five passes over ~1.5s. The player-bar byline can still carry the
+  // previous track's year at the instant of a change, so every pass keeps
+  // checking even when the value already matches what is on screen.
   function retryFsTitleYear() {
     if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
-    if (fsTitleYearTries >= 4) return;
+    if (fsTitleYearTries >= 5) return;
     fsTitleYearTries += 1;
     fsTitleYearTimer = window.setTimeout(() => {
       fsTitleYearTimer = 0;
       if (!fsTitleEl) return;
-      if (!syncFsTitleYear()) retryFsTitleYear();
+      syncFsTitleYear();
+      retryFsTitleYear();
     }, 300);
   }
 
+  // Old credit transition, restored after the NumericText experiment: the
+  // outgoing block lifts and fades on cover art, the text swaps while it is
+  // invisible, then the new block rises and fades in. Duration and distance
+  // match the pre-numeric cover-art animation (240ms out / 340ms in / 22px).
+  const FS_TITLE_SWAP_MS = 240;
+  const FS_TITLE_ENTER_MS = 340;
+  const FS_TITLE_SCROLL_PX = 22;
+  let fsTitleSwapAnim = null;
+  let fsTitleSwapSeq = 0;
+
+  function stopFsTitleSwap() {
+    fsTitleSwapSeq += 1;
+    if (fsTitleSwapAnim) {
+      try { fsTitleSwapAnim.cancel(); } catch (_) {}
+      fsTitleSwapAnim = null;
+    }
+  }
+
   function refreshFsTitle() {
-    renderFsNextUp();
-    // Hits owns its own credit; it refreshes from the same track-change signal.
-    refreshFsHits();
-    if (!fsTitleEl) return;
+    if (fsTitleYearTimer) {
+      window.clearTimeout(fsTitleYearTimer);
+      fsTitleYearTimer = 0;
+    }
+    fsTitleYearTries = 0;
+    // syncFsHitsCredits() also refreshes the overlay writers. Skip that path
+    // while this track change is being applied; the swap below owns the batch.
+    fsTitleDeferWriters = true;
+    try {
+      renderFsNextUp();
+      // Hits owns its own credit; it refreshes from the same track-change signal.
+      refreshFsHits();
+    } finally {
+      fsTitleDeferWriters = false;
+    }
+    if (!fsTitleEl || fsTitleHiddenByHits()) return;
     const track = getCurrentTrack();
     const artist = (track && track.artist) || "";
     const title = (track && track.title) || "";
+
     const paint = () => {
-      if (!fsTitleEl) return;
-      // The text sits in a single nowrap inline-block inner so overflow can
-      // be measured against the container and a translateX tween applied to
-      // it without affecting the container's own entrance/leave animation.
-      const inner = h("div", { class: "ym-sl-fs-title-inner" });
-      const byline = h("div", { class: "ym-sl-fs-title-byline" });
-      if (artist) {
-        byline.appendChild(h("span", { class: "ym-sl-fs-title-artist", text: artist }));
-      }
-      // The separator and writer viewport are always built so lyrics that
-      // arrive after fullscreen entry can fill them without rebuilding the
-      // title. CSS hides the separator when either side is missing.
-      byline.appendChild(h("span", {
-        class: "ym-sl-fs-title-sep",
-        text: "|",
-        "aria-hidden": "true",
-      }));
-      const writers = h("span", { class: "ym-sl-fs-title-writers" });
-      writers.appendChild(h("span", { class: "ym-sl-fs-title-writers-track" }));
-      byline.appendChild(writers);
-      inner.appendChild(byline);
-      if (title) {
-        if (artist) inner.appendChild(document.createTextNode(" "));
-        // The credit is a column-reverse stack (see the CSS), so every direct
-        // child is its own ROW: appending the year beside the track put it on
-        // the row above the title. Title and year therefore share one flex item
-        // that lays them out in a baseline row, and the year is appended into
-        // it by syncFsTitleYear().
-        inner.appendChild(h("span", { class: "ym-sl-fs-title-line" },
-          h("span", { class: "ym-sl-fs-title-track", text: title })));
-      }
+      if (!fsTitleEl) return false;
+      const parts = ensureFsTitleStructure();
+      if (!parts) return false;
       fsTitleEl.dataset.trackKey = fullscreenTrackKey(track);
-      fsTitleEl.replaceChildren(inner);
-      fsTitleInner = inner;
+      parts.byline.classList.toggle("has-artist", !!artist);
+      parts.artist.textContent = artist;
+      parts.spacer.nodeValue = artist && title ? " " : "";
+      parts.title.textContent = title;
+      parts.title.dataset.fsTitle = title;
       syncFsTitleWriters();
-      // Release year rides next to the title as "Title • 2026". Written here so
-      // the first paint already carries it when the bar is ahead of us, with a
-      // bounded retry for the usual case where it is not.
-      fsTitleYearTries = 0;
-      if (!syncFsTitleYear()) retryFsTitleYear();
-      // Apply (or remove) the marquee now that the text is in the DOM and
-      // measurable. No band re-measure follows: the chip no longer stacks off the
-      // title's height.
+      syncFsTitleYear();
+      retryFsTitleYear();
       updateFsTitleMarquee();
+      return true;
     };
-    if (fsTitleSwapTimer) {
-      window.clearTimeout(fsTitleSwapTimer);
-      fsTitleSwapTimer = 0;
-    }
-    // Nothing on screen yet (first entry): there is no old credit to fade.
+
+    // First paint has no outgoing credit to animate.
     if (!fsTitleEl.firstChild) {
       paint();
       return;
     }
-    fsTitleEl.classList.add("ym-sl-fs-title-leaving");
-    fsTitleSwapTimer = window.setTimeout(() => {
-      fsTitleSwapTimer = 0;
-      if (!fsTitleEl) return;
+    stopFsTitleSwap();
+    if (!fsMotionOK() || !fsTitleEl.animate) {
       paint();
-      fsTitleEl.classList.remove("ym-sl-fs-title-leaving");
-    }, FS_TITLE_SWAP_MS);
+      return;
+    }
+    const seq = fsTitleSwapSeq;
+    let out;
+    try {
+      out = fsTitleEl.animate(
+        [
+          { opacity: 1, translate: "0 0" },
+          { opacity: 0, translate: `0 -${FS_TITLE_SCROLL_PX}px` },
+        ],
+        { duration: FS_TITLE_SWAP_MS, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "both" }
+      );
+    } catch (_) {
+      paint();
+      return;
+    }
+    fsTitleSwapAnim = out;
+    out.finished.then(() => {
+      if (seq !== fsTitleSwapSeq || !fsTitleEl) return;
+      // Drop the outgoing fill before painting, then start the incoming block
+      // from its start value in the same task. No unstyled frame is painted.
+      try { out.cancel(); } catch (_) {}
+      if (fsTitleSwapAnim === out) fsTitleSwapAnim = null;
+      if (!paint()) return;
+      let enter;
+      try {
+        enter = fsTitleEl.animate(
+          [
+            { opacity: 0, translate: `0 ${FS_TITLE_SCROLL_PX}px` },
+            { opacity: 1, translate: "0 0" },
+          ],
+          {
+            duration: FS_TITLE_ENTER_MS,
+            easing: "cubic-bezier(.22, .61, .36, 1)",
+            fill: "both",
+          }
+        );
+      } catch (_) {
+        return;
+      }
+      fsTitleSwapAnim = enter;
+      const clear = () => {
+        if (fsTitleSwapAnim === enter) fsTitleSwapAnim = null;
+        try { enter.cancel(); } catch (_) {}
+      };
+      enter.finished.then(clear, clear);
+    }, () => {});
   }
 
   /* The stage dock owns the title while the chrome is up. On idle it moves to
@@ -392,34 +469,23 @@
   }
 
   function syncFsTitleWriters() {
-    if (!fsTitleEl) return;
-    const byline = fsTitleEl.querySelector(".ym-sl-fs-title-byline");
-    const writers = byline && byline.querySelector(".ym-sl-fs-title-writers");
-    const track = writers && writers.querySelector(".ym-sl-fs-title-writers-track");
-    if (!byline || !writers || !track) return;
-    // Let the old title finish its leave animation with its own writers. The
-    // new title carries a new track key and gets the cleared/incoming set.
-    const liveKey = fullscreenTrackKey();
-    const paintedKey = fsTitleEl.dataset.trackKey || "";
-    if (paintedKey && liveKey && paintedKey !== liveKey) {
-      const oldWriters = fsTitleEl.querySelector(".ym-sl-fs-title-writers");
-      if (oldWriters) {
-        oldWriters.classList.remove("is-writers-in");
-        oldWriters.classList.add("is-writers-out");
-      }
-      return;
-    }
+    if (fsTitleHiddenByHits() || fsTitleDeferWriters) return;
+    const parts = ensureFsTitleStructure();
+    if (!parts) return;
+    const { byline, writersTrack: track } = parts;
     const next = fullscreenSongwriters();
     const text = next
       .filter((name) => typeof name === "string" && name.trim())
       .map((name) => name.trim())
       .join(", ");
-    byline.classList.toggle("has-artist", !!byline.querySelector(".ym-sl-fs-title-artist"));
+    byline.classList.toggle("has-artist", !!parts.artist.textContent.trim());
     byline.classList.toggle("has-writers", !!text);
     if (text === fsTitleWritersKey && track.textContent === text) return;
     fsTitleWritersKey = text;
     if (text) fsFullscreenWritersSourceRef = next;
-    writers.classList.remove("is-writers-in");
+    const writers = track.parentElement;
+    suspendFsTitleWritersMarquee();
+    writers.classList.remove("is-writers-in", "is-writers-out");
     track.textContent = text;
     if (text) {
       void writers.offsetWidth;

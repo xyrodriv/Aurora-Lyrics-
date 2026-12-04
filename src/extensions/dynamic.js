@@ -19,6 +19,9 @@
     warpIntensity: 0.60,
     blurPasses: 5,
     animationSpeed: 0.1,
+    // Keep normal playback transitions quick; Kawarp's core default is a very
+    // slow 5% per frame, which swallowed most of the audio reaction.
+    animationSpeedResponse: 0.45,
     saturation: 1.25,
     brightness: 0.75,
     contrast: 1.15,
@@ -64,6 +67,12 @@
     // feeds the backdrop also tints the player bar. ON, which is what Ambient
     // shipped with.
     artworkAccent: true,
+    // Audio-reactive flow is opt-in. The threshold is the loudness level above
+    // which the flow starts speeding up; below it, it eases back down.
+    audioReactive: false,
+    // 65% is the default: only clearly loud passages push the flow faster,
+    // while quieter parts sit below it and slow down.
+    audioReactiveThreshold: 0.65,
   };
   let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
 
@@ -105,6 +114,44 @@
   let kawarpLostTimer = 0;
   let kawarpLostBackoffMs = 400;
   let kawarpLastRebuildAt = 0;
+
+  /* ===== audio-reactive flow =============================
+     Kawarp's core already exposes an eased animationSpeed. Sample the player's
+     own audio with a Web Audio analyser and feed that speed, so loud sections
+     move faster and quiet sections slow down. The analyser is fed from
+     captureStream(), never createMediaElementSource(): captureStream is
+     read-only, so YouTube Music's audio keeps playing exactly as it did. */
+  // Sound should visibly change the motion, so quiet passages get close to a
+  // stop and loud ones get fast enough to read as a different speed. 1x is the
+  // threshold itself; playback without an audio reading still uses 1x.
+  const AUDIO_MIN_SPEED = 0.2;
+  const AUDIO_BASE_SPEED = 1;
+  const AUDIO_MAX_SPEED = 4.2;
+  // 30 samples a second: fast enough to feel attached to the music, still a
+  // little spaced so the speed does not flicker every frame.
+  const AUDIO_SAMPLE_MS = 33;
+  // Keep only a touch of smoothing. The old 0.35/0.12 pair took most of a
+  // second to catch a loud section; these follow in roughly 30-70 ms.
+  const AUDIO_ATTACK = 0.82;
+  const AUDIO_RELEASE = 0.52;
+  // Calibrated against YouTube Music's normalised music output: the default
+  // 0.3 threshold leaves quiet passages below it while normal music and peaks
+  // push above it.
+  const AUDIO_LEVEL_GAIN = 4.8;
+  let audioContext = null;
+  let audioAnalyser = null;
+  let audioSilentGain = null;
+  let audioSource = null;
+  let audioStream = null;
+  let audioVideo = null;
+  let audioData = null;
+  let audioLevel = 0;
+  let audioReady = false;
+  let audioLastSampleAt = 0;
+  let audioLastTickAt = 0;
+  let audioAttachRetryAt = 0;
+  let audioUnlockBound = false;
+  let appliedAnimationSpeed = 1;
 
   // Performance mode, mirrored into every add-on's settings by
   // the content script. Ultra = the untouched theme; Normal = 30fps backdrop and
@@ -164,6 +211,13 @@
     // !== false, so a settings message that arrives before the key exists keeps
     // the glow rather than reading "missing" as off.
     currentSettings.artworkAccent = currentSettings.artworkAccent !== false;
+    // Audio reaction is opt-in, and 0 is a real threshold (always react), so it
+    // cannot use the Number(value) || default shape.
+    currentSettings.audioReactive = currentSettings.audioReactive === true;
+    const audioThreshold = Number(currentSettings.audioReactiveThreshold);
+    currentSettings.audioReactiveThreshold = Number.isFinite(audioThreshold)
+      ? Math.min(1, Math.max(0, audioThreshold))
+      : DEFAULT_SETTINGS.audioReactiveThreshold;
     // The panel writes a replacement image straight into IndexedDB; the settings
     // message that follows is the only notification this side gets. Re-check the
     // record instead of trusting the cached "ready" state.
@@ -210,6 +264,16 @@
       if (currentSettings.customBgKawarp) removeCustomImg();
       updateKawarpBackground(getCurrentTrack());
     });
+    // The analyser is cheap, but it is only allowed to exist while the Kawarp
+    // add-on asks for it. Turning the switch off releases the AudioContext and
+    // the captured stream immediately; turning it on lets the next tick attach
+    // to whatever the player is currently using.
+    if (!currentSettings.audioReactive) {
+      if (audioContext || audioSource) stopAudioReactive();
+    } else {
+      syncAudioReactive();
+    }
+    applyKawarpSpeed();
   }
 
   /* ===== artwork accent =================================
@@ -905,14 +969,263 @@
     if (kawarpInstance) kawarpInstance.resize();
   }
 
-  function syncKawarpPlaybackState() {
-    if (!kawarpInstance) return;
-    if (kawarpSuspended || editorOwnsBackdrop()) { kawarpInstance.stop(); return; }
-    const paused = window.YTMod && window.YTMod.player &&
+  function playbackPaused() {
+    return window.YTMod && window.YTMod.player &&
       typeof window.YTMod.player.isPaused === "function"
       ? window.YTMod.player.isPaused()
       : null;
-    kawarpInstance.setOptions({ animationSpeed: paused === true ? 0.1 : 1 });
+  }
+
+  function setKawarpAnimationSpeed(speed) {
+    if (!kawarpInstance) return;
+    const next = Math.max(0.05, Math.min(16, Number(speed) || AUDIO_BASE_SPEED));
+    if (Math.abs(next - appliedAnimationSpeed) < 0.01) return;
+    try {
+      kawarpInstance.setOptions({ animationSpeed: next });
+      appliedAnimationSpeed = next;
+    } catch (_) {}
+  }
+
+  function audioReactiveSpeed() {
+    const threshold = Math.min(1, Math.max(0.01, currentSettings.audioReactiveThreshold));
+    const level = Math.min(1, Math.max(0, audioLevel));
+    if (level <= threshold) {
+      return AUDIO_MIN_SPEED + (AUDIO_BASE_SPEED - AUDIO_MIN_SPEED) * (level / threshold);
+    }
+    return AUDIO_BASE_SPEED + (AUDIO_MAX_SPEED - AUDIO_BASE_SPEED) *
+      ((level - threshold) / Math.max(0.001, 1 - threshold));
+  }
+
+  function currentKawarpSpeed(paused) {
+    if (paused === true) return 0.1;
+    if (!currentSettings.audioReactive || !audioReady) return AUDIO_BASE_SPEED;
+    return audioReactiveSpeed();
+  }
+
+  function applyKawarpSpeed() {
+    if (!kawarpInstance) return;
+    setKawarpAnimationSpeed(currentKawarpSpeed(playbackPaused()));
+  }
+
+  function findAudioMedia() {
+    const selectors = [
+      "ytmusic-player video.html5-main-video",
+      "ytmusic-player #movie_player video",
+      "#movie_player video.html5-main-video",
+      "ytmusic-miniplayer video",
+      "ytmusic-player audio",
+    ];
+    for (const selector of selectors) {
+      const media = document.querySelector(selector);
+      if (!media || !media.isConnected) continue;
+      if (!Number.isFinite(media.currentTime) || media.readyState < 2 || media.paused) continue;
+      return media;
+    }
+    return null;
+  }
+
+  function releaseAudioStream() {
+    if (audioSource) {
+      try { audioSource.disconnect(); } catch (_) {}
+    }
+    if (audioStream) {
+      try { audioStream.getTracks().forEach((track) => track.stop()); } catch (_) {}
+    }
+    audioSource = null;
+    audioStream = null;
+    audioVideo = null;
+    audioAttachRetryAt = 0;
+    audioReady = false;
+    audioLevel = 0;
+  }
+
+  function resumeAudioContext() {
+    if (audioContext && audioContext.state === "suspended") {
+      audioContext.resume().catch(() => {});
+    }
+  }
+
+  function bindAudioUnlock() {
+    if (audioUnlockBound) return;
+    audioUnlockBound = true;
+    document.addEventListener("pointerdown", resumeAudioContext, true);
+    document.addEventListener("keydown", resumeAudioContext, true);
+  }
+
+  function unbindAudioUnlock() {
+    if (!audioUnlockBound) return;
+    audioUnlockBound = false;
+    document.removeEventListener("pointerdown", resumeAudioContext, true);
+    document.removeEventListener("keydown", resumeAudioContext, true);
+  }
+
+  function ensureAudioContext() {
+    if (audioContext && audioContext.state !== "closed") return audioContext;
+    // The old context can be closed by the browser while our source still
+    // points at it. Drop that stale graph before creating the replacement, or
+    // the media check below would see the old element/source as already
+    // attached and never reconnect the analyser.
+    if (audioContext) {
+      releaseAudioStream();
+      audioAnalyser = null;
+      audioSilentGain = null;
+      audioData = null;
+    }
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (typeof AudioCtor !== "function") return null;
+    try {
+      audioContext = new AudioCtor({ latencyHint: "playback" });
+      audioAnalyser = audioContext.createAnalyser();
+      // About 20 ms at 48 kHz: long enough for a stable loudness reading, short
+      // enough that the flow still follows a chorus rather than lagging behind it.
+      audioAnalyser.fftSize = 1024;
+      audioSilentGain = audioContext.createGain();
+      audioSilentGain.gain.value = 0;
+      audioAnalyser.connect(audioSilentGain);
+      audioSilentGain.connect(audioContext.destination);
+      audioData = new Uint8Array(audioAnalyser.fftSize);
+      bindAudioUnlock();
+      resumeAudioContext();
+      return audioContext;
+    } catch (_) {
+      audioContext = null;
+      audioAnalyser = null;
+      audioSilentGain = null;
+      audioData = null;
+      return null;
+    }
+  }
+
+  function attachAudioStream(media) {
+    if (!audioContext || !audioAnalyser) return false;
+    const capture = media.captureStream || media.webkitCaptureStream || media.mozCaptureStream;
+    if (typeof capture !== "function") return false;
+    let stream = null;
+    // A frame rate of 0 keeps the captured video track from producing frames;
+    // only the audio is read. Audio elements have no frame rate argument.
+    const isVideo = media.tagName === "VIDEO";
+    try {
+      stream = isVideo ? capture.call(media, 0) : capture.call(media);
+    } catch (_) { return false; }
+    const track = stream && stream.getAudioTracks ? stream.getAudioTracks()[0] : null;
+    if (!track) {
+      try { stream.getTracks().forEach((item) => item.stop()); } catch (_) {}
+      return false;
+    }
+    try {
+      const source = audioContext.createMediaStreamSource(stream);
+      source.connect(audioAnalyser);
+      audioStream = stream;
+      audioSource = source;
+      // A track can end when YouTube replaces the MSE source. Drop the stale
+      // graph; the next tick attaches to the new media element.
+      track.addEventListener("ended", () => {
+        if (audioStream === stream) releaseAudioStream();
+      }, { once: true });
+      return true;
+    } catch (_) {
+      try { stream.getTracks().forEach((item) => item.stop()); } catch (_) {}
+      return false;
+    }
+  }
+
+  function stopAudioReactive() {
+    releaseAudioStream();
+    unbindAudioUnlock();
+    if (audioAnalyser) {
+      try { audioAnalyser.disconnect(); } catch (_) {}
+    }
+    if (audioSilentGain) {
+      try { audioSilentGain.disconnect(); } catch (_) {}
+    }
+    if (audioContext && audioContext.state !== "closed") {
+      try { audioContext.close().catch(() => {}); } catch (_) {}
+    }
+    audioContext = null;
+    audioAnalyser = null;
+    audioSilentGain = null;
+    audioData = null;
+    audioLevel = 0;
+    audioReady = false;
+    audioLastSampleAt = 0;
+  }
+
+  function syncAudioReactive() {
+    if (!currentSettings.audioReactive) {
+      if (audioContext || audioSource) stopAudioReactive();
+      return;
+    }
+    if (!kawarpInstance || editorOwnsBackdrop()) {
+      if (editorOwnsBackdrop() && audioContext) stopAudioReactive();
+      return;
+    }
+    const paused = playbackPaused();
+    if (paused === true) {
+      audioLevel = 0;
+      audioReady = false;
+      setKawarpAnimationSpeed(0.1);
+      return;
+    }
+    const media = findAudioMedia();
+    if (!media) {
+      releaseAudioStream();
+      setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
+      return;
+    }
+    if (!ensureAudioContext()) return;
+    if (audioSource && audioSource.context !== audioContext) releaseAudioStream();
+    const now = performance.now();
+    // Retry a media element that briefly had no audio track (an ad or a source
+    // swap can do this) without hammering captureStream every frame.
+    if (media !== audioVideo || (!audioSource && now >= audioAttachRetryAt)) {
+      releaseAudioStream();
+      audioVideo = media;
+      if (!attachAudioStream(media)) {
+        audioAttachRetryAt = now + 2000;
+        setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
+        return;
+      }
+      audioLastSampleAt = 0;
+    }
+    if (!audioSource || !audioAnalyser || !audioData) {
+      setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
+      return;
+    }
+    resumeAudioContext();
+    // A context created before the page has a user gesture can stay suspended;
+    // its analyser would report pure silence. Keep the normal speed until the
+    // context actually renders (the unlock listeners resume it on interaction).
+    if (audioContext.state !== "running") {
+      audioReady = false;
+      audioLevel = 0;
+      setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
+      return;
+    }
+    if (now - audioLastSampleAt < AUDIO_SAMPLE_MS) return;
+    audioLastSampleAt = now;
+    try { audioAnalyser.getByteTimeDomainData(audioData); } catch (_) {
+      audioReady = false;
+      setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
+      return;
+    }
+    let energy = 0;
+    for (let i = 0; i < audioData.length; i++) {
+      const sample = (audioData[i] - 128) / 128;
+      energy += sample * sample;
+    }
+    const raw = Math.min(1, Math.sqrt(energy / audioData.length) * AUDIO_LEVEL_GAIN);
+    const target = media.muted ? 0 : raw;
+    // A very light touch of smoothing: quick enough to read as instant on a
+    // chorus, just slow enough that individual beats do not make it twitch.
+    audioLevel += (target - audioLevel) * (target > audioLevel ? AUDIO_ATTACK : AUDIO_RELEASE);
+    audioReady = true;
+    setKawarpAnimationSpeed(audioReactiveSpeed());
+  }
+
+  function syncKawarpPlaybackState() {
+    if (!kawarpInstance) return;
+    if (kawarpSuspended || editorOwnsBackdrop()) { kawarpInstance.stop(); return; }
+    setKawarpAnimationSpeed(currentKawarpSpeed(playbackPaused()));
     if (pageBgHost && pageBgHost.isConnected) kawarpInstance.start();
     else kawarpInstance.stop();
   }
@@ -1307,11 +1620,14 @@
     // presence also signals "Dynamic is active", which gates the fullscreen
     // Kawarp. Removed in teardown so a disabled add-on leaves no trace.
     // getSettings() lets other add-ons (the NPV rail) render their own Kawarp
-    // with the SAME bloom settings instead of hard-coded values.
+    // with the SAME bloom settings instead of hard-coded values. getAudioSpeed()
+    // lets the fullscreen Kawarp use the same audio-driven target while the page
+    // instance is suspended.
     window.__ymAuroraDynamic = {
       suspend: suspendKawarp,
       resume: resumeKawarp,
       getSettings: () => ({ ...currentSettings }),
+      getAudioSpeed: () => currentKawarpSpeed(playbackPaused()),
     };
 
     updateKawarpBackground(getCurrentTrack());
@@ -1322,6 +1638,13 @@
     raf = requestAnimationFrame(tick);
     if (!window.YTMod || !window.YTMod.player) return;
     const now = performance.now();
+    // Audio levels move faster than the 500 ms track/player sync. Sample here so
+    // Kawarp gets a fresh target at ~15 fps, while the player's UI stays on its
+    // existing cadence.
+    if (now - audioLastTickAt >= AUDIO_SAMPLE_MS) {
+      audioLastTickAt = now;
+      syncAudioReactive();
+    }
     if (now - lastTrackCheckAt > 500) {
       lastTrackCheckAt = now;
       if (editorOwnsBackdrop()) {
@@ -1360,6 +1683,9 @@
 
   function teardown() {
     disposed = true;
+    stopAudioReactive();
+    appliedAnimationSpeed = 1;
+    audioLastTickAt = 0;
     window.removeEventListener("message", onMessage);
     customBgReadSeq++;
     if (customBgUrl) { URL.revokeObjectURL(customBgUrl); customBgUrl = ""; }
