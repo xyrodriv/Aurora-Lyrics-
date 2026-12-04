@@ -1,3 +1,25 @@
+/*
+ * Snippet — "Gapless playback".
+ *
+ * Prepares the next queue item's audio before the current track ends, and can
+ * trim a short silent tail or head, so album playback does not fall through a
+ * gap. Matching is done on the player's own media request, which is why this
+ * snippet is the only one that watches the network at all.
+ *
+ * FIXME: this is the most invasive script in the extension and the only add-on
+ * with no lifecycle convention of its own. It replaces `window.fetch` for the
+ * whole page, constructs an AudioContext, and runs a timed state machine. Before
+ * it is changed or extended, check three things in a real browser:
+ *   1. the fetch patch is restored on teardown even if another feature patched
+ *      fetch after this one (the restore is guarded on identity, not on a flag);
+ *   2. a second injection cannot double-patch or leak a second AudioContext —
+ *      there is no `__ym_*_loaded__` guard here, only content.js's applied[];
+ *   3. the trim paths are silent-safe: they must never clip a real attack.
+ * Reviewed by reading only. Nothing in this file has been exercised in a browser.
+ *
+ * Runs in the page world (injected as <script src>), so it can read YTM's player
+ * and receive settings over window.postMessage like the other add-ons.
+ */
 (() => {
   "use strict";
 

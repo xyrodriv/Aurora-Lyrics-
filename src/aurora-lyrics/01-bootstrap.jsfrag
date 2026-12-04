@@ -70,6 +70,16 @@
   // is unavailable. Resolve the local font CSS from this script's own extension
   // URL instead of resolving it against music.youtube.com.
   const SCRIPT_URL = document.currentScript && document.currentScript.src || "";
+  // content.js stamps the manifest version on the injected script tag; the page
+  // world cannot call chrome.runtime.getManifest(). Public API is the fallback.
+  const EXTENSION_VERSION = (() => {
+    try {
+      const script = document.currentScript;
+      if (script && script.dataset && script.dataset.ymVersion) return script.dataset.ymVersion;
+      if (window.YTMod && typeof window.YTMod.version === "string") return window.YTMod.version;
+    } catch (_) {}
+    return "";
+  })();
   const SPICY_LYRICS_FONT_CSS = SCRIPT_URL
     ? new URL("fonts/spicy-lyrics.css", SCRIPT_URL).href
     : "https://fonts.spikerko.org/spicy-lyrics/source.css";

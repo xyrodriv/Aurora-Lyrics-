@@ -730,6 +730,13 @@
     else return null;
     s.className = "ym-ext-script";
     s.dataset.ymExt = ext.id;
+    // The page-world bundle cannot call chrome.runtime.getManifest(). Stamp the
+    // version where it can read it (document.currentScript.dataset).
+    try {
+      if (chrome.runtime && typeof chrome.runtime.getManifest === "function") {
+        s.dataset.ymVersion = chrome.runtime.getManifest().version;
+      }
+    } catch (_) {}
     (document.head || document.documentElement).appendChild(s);
     return s;
   }

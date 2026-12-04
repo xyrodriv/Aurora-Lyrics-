@@ -70,6 +70,16 @@
   // is unavailable. Resolve the local font CSS from this script's own extension
   // URL instead of resolving it against music.youtube.com.
   const SCRIPT_URL = document.currentScript && document.currentScript.src || "";
+  // content.js stamps the manifest version on the injected script tag; the page
+  // world cannot call chrome.runtime.getManifest(). Public API is the fallback.
+  const EXTENSION_VERSION = (() => {
+    try {
+      const script = document.currentScript;
+      if (script && script.dataset && script.dataset.ymVersion) return script.dataset.ymVersion;
+      if (window.YTMod && typeof window.YTMod.version === "string") return window.YTMod.version;
+    } catch (_) {}
+    return "";
+  })();
   const SPICY_LYRICS_FONT_CSS = SCRIPT_URL
     ? new URL("fonts/spicy-lyrics.css", SCRIPT_URL).href
     : "https://fonts.spikerko.org/spicy-lyrics/source.css";
@@ -391,6 +401,20 @@
     }
   }
 
+  // The body of a <p> with its backing vocals taken out. A line-synced export
+  // writes its lead as bare text and its backing vocals as <span ttm:role="x-bg">,
+  // so stripping tags alone would read the backing vocal as part of the line —
+  // the whole point of this helper (used for the span-less text fallback below).
+  function leadBodyWithoutBackground(markup, backgroundNodes) {
+    return backgroundNodes
+      .slice()
+      .sort((a, b) => b.openStart - a.openStart)
+      .reduce(
+        (rest, node) => rest.slice(0, node.openStart) + " " + rest.slice(node.closeEnd),
+        String(markup)
+      );
+  }
+
   // Returns the compact TTML form used by the YTMod adapter.
   function parseTTML(xml) {
     const parsed = [];
@@ -528,7 +552,7 @@
           // `continue` below, the parse returns nothing, and loadTTML reports a
           // failure. That is why lrc.red fetched line-level TTML and then silently
           // fell through to the next source.
-          decodeEntities(String(body).replace(/<[^>]*>/g, " "))
+          decodeEntities(leadBodyWithoutBackground(body, backgroundNodes).replace(/<[^>]*>/g, " "))
             .replace(/\s+/g, " ")
             .trim();
       if (!plainText && !words.length && !background.length) continue;
@@ -1075,13 +1099,13 @@
   ]);
 
   // Upstream's residual-glow point for a sung letter in a word with no active
-  // letter. NOTE it evaluates to ~1.21 (the natural spline overshoots its own
-  // 0 -> 1 rise), NOT a small dim value — see the letter branch in
-  // animateLetters() for why we deliberately do NOT apply it. Kept here as the
-  // documented upstream value so an A/B can flip the behaviour in one line.
+  // letter is 0.2. NOTE it evaluates to ~1.21 (the natural spline overshoots
+  // its own 0 -> 1 rise), NOT a small dim value — see the letter branch in
+  // animateLetters() for why we deliberately do NOT apply it. The value is not
+  // bound to a name here because this build never reads it; 18-animation.jsfrag
+  // documents the one-line swap (`GlowSpline.at(0.2)`) for an A/B.
   // (Was documented as ~1.07 before the spline fix; the corrected
   // curve moves it to 1.21, which is 18.5px blur / 224% opacity, not less.)
-  const SungLetterGlow = 0.2;
 
   // Simple lyrics (Apple Music style): upstream STUBS the Scale and Glow springs
   // out in this mode. createWordSprings and createDotSprings both return no-ops
@@ -1661,6 +1685,8 @@
   // File actions and status updates share these references with buildUI().
   let deletePermanentButton = null;
   let fileImportedNote = null;
+  let exportFormatControl = null;   // TTML / ALRC picker in the File tab
+  let exportButton = null;          // the single, format-aware export action
   let songCacheStatus = null;       // this-song cache line
   let songCacheClearButton = null;  // "Clear cache for this song"
   // { trackKey, track } queued by that button and released on the next track
@@ -1719,6 +1745,18 @@
   let communityOffsetRequestSeq = 0;
   let communityOffsetNotice = "";
   let communityOffsetNoticeError = false;
+  let communityOffsetErrorInfo = null;
+  let communityOffsetError = null;
+  let communityOffsetErrorCode = null;
+  let communityOffsetErrorMessage = null;
+  let communityOffsetErrorTitle = null;
+  let communityOffsetErrorRef = null;
+  let communityOffsetErrorCopy = null;
+  let communityOffsetErrorRetry = null;
+  // The ref whose error card is currently painted. The copy pill's "Copied"
+  // feedback survives ordinary re-renders; only a new failure or a hidden card
+  // resets it (see renderCommunityOffsetUI).
+  let communityOffsetErrorRenderedRef = "";
   const communityOffsetReported = new Set();
 
   let manualLyricsTrackKey = "";
@@ -1733,6 +1771,12 @@
   // the original file. Auto-fetched lyrics never populate this value.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";
+  // What the File tab's export card will write. It follows the file on screen
+  // (a TTML exports as TTML, everything else as ALRC); a manual pick holds for
+  // that track and import, then the recommendation takes over again. See
+  // refreshExportFormat / exportLyricsFile.
+  let exportFileFormat = "";
+  let exportFileFormatSource = "";
   // "Delete saved" should only act on the stored file currently on screen.
   let currentLyricsFromSavedFile = false;
   // True when the currently displayed lyrics are plain (unsynced) text loaded
@@ -2941,6 +2985,69 @@
       opacity: .45;
       cursor: default;
     }
+    /* Load failure card: the code is the API's HTTP status, the reference ties
+       a copied report to this request, and Retry re-runs the same track. */
+    .ym-sl-community-offset-error {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 9px 10px;
+      border: 1px solid rgba(255,120,105,.22);
+      border-radius: 10px;
+      background: rgba(255,120,105,.07);
+    }
+    .ym-sl-community-offset-error.hidden { display: none; }
+    .ym-sl-community-offset-error-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .ym-sl-community-offset-error-code {
+      flex: 0 0 auto;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(255,120,105,.14);
+      color: #ffb3a8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .04em;
+    }
+    .ym-sl-community-offset-error-title {
+      color: rgba(255,224,218,.92);
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .ym-sl-community-offset-error-msg {
+      color: rgba(255,255,255,.64);
+      font-size: 11.5px;
+      line-height: 1.4;
+    }
+    .ym-sl-community-offset-error-ref {
+      color: rgba(255,255,255,.55);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 9.5px;
+      letter-spacing: .04em;
+    }
+    .ym-sl-community-offset-error-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ym-sl-community-offset-ghost {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.14);
+      transition: background .15s ease, box-shadow .34s cubic-bezier(.22,1,.36,1),
+        transform .34s cubic-bezier(.22,1,.36,1), color .15s ease;
+    }
+    .ym-sl-community-offset-ghost:hover {
+      background: rgba(255,255,255,.08);
+    }
+    .ym-sl-community-offset-ghost.is-done {
+      color: rgba(140,245,210,.95);
+      box-shadow: inset 0 0 0 0 rgba(63,224,197,0);
+      transform: scale(.96);
+    }
     .ym-sl-community-offset-account.hidden,
     .ym-sl-community-offset-name.hidden,
     .ym-sl-community-offset-btn.hidden { display: none; }
@@ -3172,9 +3279,18 @@
       justify-content: center;
       text-align: center;
     }
-    /* ALF export is useful for any loaded lyrics, not just a saved upload, so it
-       takes its own full-width row under Upload + Delete saved. */
-    .ym-sl-options-file-actions .ym-sl-export-alf-button { grid-column: 1 / -1; }
+    /* Export card: the format picker is full width like the import mode, and the
+       one button under it writes whatever format is picked. */
+    .ym-sl-options-export-actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .ym-sl-options-export-actions .ym-sl-import {
+      width: 100%;
+      justify-content: center;
+      text-align: center;
+    }
     /* This stylesheet has NO global .hidden rule, so the class the JS toggles on
        this button was cosmetic and "Delete saved" stayed on screen even with a
        track saved. Made it real here, scoped to the button. */
@@ -3274,19 +3390,6 @@
     }
     .ym-sl-cache-cancel:hover { background: rgba(255,255,255,.06); }
     .ym-sl-cache-cancel:disabled { opacity: .5; cursor: default; }
-    .ym-sl-export-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      padding-top: 2px;
-    }
-    .ym-sl-export-actions.hidden {
-      display: none;
-    }
-    .ym-sl-export-actions .ym-sl-import {
-      flex: 1 1 140px;
-      min-width: 0;
-    }
     /* Fullscreen overlay is always block; media + lyrics are absolute so
        layout changes (side / background / lyrics-only) animate via CSS
        transitions instead of snapping. */
@@ -6639,6 +6742,86 @@
     .ym-sl-empty-search:hover {
       background: rgba(255,255,255,.14);
       transform: translateY(-1px);
+    }
+    /* Rich terminal state: a code badge names the failure (404 / ERR / OUTAGE),
+       the actions offer the escape hatch, and the reference ties a copied
+       report to this exact lookup. */
+    .ym-sl-empty-error {
+      width: min(100%, 32em);
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .ym-sl-empty-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .ym-sl-empty-code {
+      color: rgba(255,255,255,.92);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      line-height: 1;
+    }
+    .ym-sl-empty-kicker-label {
+      color: rgba(255,255,255,.82);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .11em;
+      text-transform: uppercase;
+    }
+    .ym-sl-empty-error .ym-sl-empty-msg {
+      font-size: 1.45em;
+    }
+    .ym-sl-empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 1.35em;
+    }
+    .ym-sl-empty-actions .ym-sl-empty-search {
+      margin-top: 0;
+      font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
+        "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
+        BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    }
+    .ym-sl-empty-copy {
+      background: rgba(255,255,255,.035);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+      color: rgba(255,255,255,.8);
+      transition: background .18s ease, box-shadow .34s cubic-bezier(.22,1,.36,1),
+        transform .34s cubic-bezier(.22,1,.36,1), color .18s ease;
+    }
+    .ym-sl-empty-copy:hover {
+      background: rgba(255,255,255,.08);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.18);
+    }
+    /* Must follow the hover rule: while the pointer is still on the pill, the
+       hover shadow would otherwise win and the shrink would never show. */
+    .ym-sl-empty-copy.is-done {
+      color: rgba(140,245,210,.95);
+      box-shadow: inset 0 0 0 0 rgba(63,224,197,0);
+      transform: scale(.96);
+    }
+    .ym-sl-empty-ref {
+      margin-top: 1.05em;
+      color: rgba(255,255,255,.55);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      letter-spacing: .06em;
+    }
+    .ym-sl-empty-help {
+      margin-top: .7em;
+      color: rgba(255,255,255,.65);
+      font-size: .82em;
+      text-decoration: none;
+    }
+    .ym-sl-empty-help:hover {
+      color: rgba(255,255,255,.9);
+      text-decoration: underline;
     }
     @keyframes ym-sl-notice-in {
       from { opacity: 0; transform: translateY(8px); }
@@ -12422,7 +12605,6 @@
        hidden. Keep every conditional control genuinely out of the layout. */
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-import.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-file-note.hidden,
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-cache-confirm.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-account.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-name.hidden,
@@ -12450,16 +12632,12 @@
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-import {
       width: 100%;
     }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-export-alf-button {
-      grid-column: 1 / -1;
-    }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions {
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-export-actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 10px;
-      padding: 0;
     }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions .ym-sl-import {
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-export-actions .ym-sl-import {
       width: 100%;
       min-width: 0;
     }
@@ -12661,7 +12839,7 @@
       gap: 8px;
     }
     .ym-sl-options-docked .ym-sl-options-file-actions,
-    .ym-sl-options-docked .ym-sl-export-actions { grid-template-columns: 1fr; }
+    .ym-sl-options-docked .ym-sl-options-export-actions { grid-template-columns: 1fr; }
 
     @media (max-width: 780px) {
       .ym-sl-options-overlay.ym-sl-op2 {
@@ -13663,6 +13841,33 @@
       "aria-live": "polite",
       text: "Play a track to share an offset.",
     });
+    // Load failures get more than a status line: the HTTP status, a local
+    // reference, and a copy/retry pair the listener can act on. Rendered by
+    // renderCommunityOffsetUI (12-track-offset-sync) when a check fails.
+    const communityOffsetErrorHead = h("div", { class: "ym-sl-community-offset-error-head" });
+    communityOffsetErrorCode = h("span", { class: "ym-sl-community-offset-error-code" });
+    communityOffsetErrorTitle = h("span", { class: "ym-sl-community-offset-error-title", text: "Offset check failed" });
+    communityOffsetErrorHead.append(communityOffsetErrorCode, communityOffsetErrorTitle);
+    communityOffsetErrorMessage = h("div", { class: "ym-sl-community-offset-error-msg" });
+    communityOffsetErrorRef = h("div", { class: "ym-sl-community-offset-error-ref" });
+    communityOffsetErrorCopy = h("button", {
+      class: "ym-sl-community-offset-btn ym-sl-community-offset-ghost",
+      type: "button",
+      text: "Copy diagnostics",
+    });
+    communityOffsetErrorRetry = h("button", {
+      class: "ym-sl-community-offset-btn",
+      type: "button",
+      text: "Retry",
+    });
+    communityOffsetErrorCopy.addEventListener("click", () => { copyCommunityOffsetDiagnostics(communityOffsetErrorCopy); });
+    communityOffsetErrorRetry.addEventListener("click", () => { retryCommunityOffsetAction(); });
+    communityOffsetError = h("div", { class: "ym-sl-community-offset-error hidden" },
+      communityOffsetErrorHead,
+      communityOffsetErrorMessage,
+      communityOffsetErrorRef,
+      h("div", { class: "ym-sl-community-offset-error-actions" }, communityOffsetErrorCopy, communityOffsetErrorRetry)
+    );
     communityOffsetName = h("input", {
       class: "ym-sl-community-offset-name",
       type: "text",
@@ -13729,7 +13934,7 @@
       communityOffsetPostButton, communityOffsetUndoButton, communityOffsetReportButton
     );
     communityOffsetWrap.append(
-      communityOffsetHead, communityOffsetStatus, communityOffsetAccount, communityOffsetName, communityOffsetActions
+      communityOffsetHead, communityOffsetStatus, communityOffsetError, communityOffsetAccount, communityOffsetName, communityOffsetActions
     );
 
     // Options is a pill beside the song-layout switcher, in the empty band
@@ -13755,35 +13960,26 @@
     // containing block for fixed-position descendants and would trap + clip a
     // nested overlay (the panel also has overflow: hidden).
     const optionsOverlay = h("div", { class: "ym-sl-options-overlay ym-sl-op2 hidden" });
-    const optionsBottom = h("div", { class: "ym-sl-options-section" });
-    const exportButton = h("button", {
+    // Export is ONE card: a format picker and the button that writes it. The
+    // picker follows the file on screen (a TTML exports as TTML, everything else
+    // as ALRC), so neither format can hide behind the other or be stuck. See
+    // refreshExportFormat and exportLyricsFile.
+    exportFormatControl = buildSegmentedControl({
+      "aria-label": "Lyrics export format",
+      value: exportFileFormat || "alrc",
+      options: [
+        { value: "ttml", label: "TTML" },
+        { value: "alrc", label: "ALRC" },
+      ],
+      onChange: (format) => setExportFileFormat(format),
+    });
+    exportButton = h("button", {
       class: "ym-sl-import ym-sl-export-button",
       type: "button",
-      title: "Download the imported TTML without applying the current offset",
-      "aria-label": "Export imported TTML",
-      text: "Export",
-    });
-    const exportSyncButton = h("button", {
-      class: "ym-sl-import ym-sl-export-sync-button",
-      type: "button",
-      title: "Download the imported TTML with the current offset applied",
-      "aria-label": "Export imported TTML with sync",
-      text: "Export + sync",
-    });
-    const exportActions = h("div", { class: "ym-sl-export-actions hidden" }, exportButton, exportSyncButton);
-    exportButton.addEventListener("click", () => exportImportedTTML(false));
-    exportSyncButton.addEventListener("click", () => exportImportedTTML(true));
-    // ALRC export works from whatever the panel is drawing (LRC, TTML or a
-    // fetched file), not just from an imported TTML, so it sits outside the
-    // TTML-only group above.
-    const alfExportButton = h("button", {
-      class: "ym-sl-import ym-sl-export-alf-button",
-      type: "button",
-      title: "Download the current lyrics as an ALRC (.alrc) file with the offset applied",
-      "aria-label": "Export the current lyrics as an ALRC file",
       text: "Export .alrc",
     });
-    alfExportButton.addEventListener("click", () => exportALF(true));
+    exportButton.addEventListener("click", () => exportLyricsFile());
+    const exportActions = h("div", { class: "ym-sl-options-export-actions" }, exportFormatControl, exportButton);
     deletePermanentButton = h("button", {
       class: "ym-sl-import ym-sl-delete-permanent-button hidden",
       type: "button",
@@ -13792,7 +13988,6 @@
       text: "Delete saved",
     });
     deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
-    optionsBottom.append(importMode, importButton, alfExportButton, exportActions, deletePermanentButton);
 
     // (H) Cache section. Spicy Lyrics, Aurora Community and Unison results are
     // cached for up to 30 days; this exposes an explicit purge so a stale or
@@ -14001,15 +14196,19 @@
     },
       optionPageHead(
         "Lyrics file",
-        "Import a lyrics file, export ALRC or a TTML sync, or clear this song's lookup."
+        "Import a lyrics file, export the lyrics as TTML or ALRC, or clear this song's lookup."
       ),
       optionCard(
         "Import",
         "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
         importMode,
-        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton, alfExportButton),
-        exportActions,
+        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
         fileImportedNote
+      ),
+      optionCard(
+        "Export",
+        "Download the lyrics on screen in the chosen format, with this track's offset applied.",
+        exportActions
       ),
       optionCard(
         "This song's cache",
@@ -14412,6 +14611,7 @@
     lineScrollEl.addEventListener("pointerleave", clearSungRowHover, { passive: true });
     applySettings(currentSettings);
     document.body.appendChild(panelEl);
+    preloadNumericLabels();
     refreshTrack();
     mountTab();
     mountOptionsPill();
@@ -16227,13 +16427,24 @@
   let numericLabelsLoad = null;
   const fsClockSeconds = new WeakMap();
 
-  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
-    if (!label) return;
+  function loadNumericLabels() {
     if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
       numericLabelsLoad = import(NUMERIC_LABEL_URL)
         .then((module) => { numericLabels = module; })
         .catch(() => {});
     }
+    return numericLabelsLoad;
+  }
+
+  // Start the dynamic import at panel boot so the first Copy click already has
+  // NumericText instead of falling back to a plain text swap.
+  function preloadNumericLabels() {
+    loadNumericLabels();
+  }
+
+  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
+    if (!label) return;
+    loadNumericLabels();
     if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock);
     else if (label.textContent !== text) label.textContent = text;
   }
@@ -21240,8 +21451,8 @@
     // waiting up to 2s for the refresh tick. The tick still covers the case
     // where the new artwork URL is not published yet at this instant.
     reconcileFsMediaArt();
-    const exportActions = document.querySelector(".ym-sl-options-overlay .ym-sl-export-actions");
-    if (exportActions) exportActions.classList.toggle("hidden", currentTTMLSource !== "imported" || !importedTTMLXml);
+    // The File tab's export format follows the track, so a new song re-derives it.
+    refreshExportFormat();
   }
 
   function getCurrentTrack() {
@@ -21682,6 +21893,41 @@
       communityOffsetStatus.dataset.state = communityOffsetNoticeError ? "error" : (state || "none");
       communityOffsetStatus.title = offset ? "Offset ID: " + offset.id : "";
     };
+    // Any failed community-offset action (check, post, undo, report) gets the
+    // code, reference, copy and retry. The status line above stays the short
+    // summary; this card carries the details a report needs.
+    const showError = !!communityOffsetErrorInfo;
+    const errorRef = showError ? (communityOffsetErrorInfo.ref || "unknown") : "";
+    const errorChanged = errorRef !== communityOffsetErrorRenderedRef;
+    if (communityOffsetError) {
+      communityOffsetError.classList.toggle("hidden", !showError);
+      if (showError) {
+        const action = communityOffsetErrorInfo.action || "load";
+        communityOffsetErrorTitle.textContent =
+          action === "post" ? "Couldn't post the offset"
+            : action === "undo" ? "Couldn't undo the offset"
+              : action === "report" ? "Couldn't report the offset"
+                : "Offset check failed";
+        communityOffsetErrorCode.textContent = communityOffsetErrorInfo.status
+          ? "HTTP " + communityOffsetErrorInfo.status
+          : "NETWORK";
+        communityOffsetErrorMessage.textContent = communityOffsetErrorInfo.message ||
+          "The community server could not be reached.";
+        communityOffsetErrorRef.textContent = "Ref " + communityOffsetErrorInfo.ref;
+        communityOffsetErrorRetry.classList.toggle("hidden", communityOffsetErrorInfo.retryable === false);
+      }
+      // Starting a new failure (or hiding the card) owns a fresh copy label.
+      // Re-renders for the same ref must leave the 1.8s Copied feedback alone.
+      if (errorChanged && communityOffsetErrorCopy) {
+        if (communityOffsetErrorCopy._copyTimer) {
+          window.clearTimeout(communityOffsetErrorCopy._copyTimer);
+          communityOffsetErrorCopy._copyTimer = 0;
+        }
+        setAuroraNumericLabel(communityOffsetErrorCopy, "Copy diagnostics");
+        communityOffsetErrorCopy.classList.remove("is-done");
+      }
+    }
+    communityOffsetErrorRenderedRef = errorRef;
 
     communityOffsetPostButton.disabled = busy;
     communityOffsetUndoButton.disabled = busy;
@@ -21760,7 +22006,9 @@
     communityOffsetPostButton.disabled = busy;
     setStatus(
       communityOffsetLoadError
-        ? "Could not check the shared offset. You can still post one."
+        ? "Could not check the shared offset" +
+          (communityOffsetErrorInfo && communityOffsetErrorInfo.status ? " (" + communityOffsetErrorInfo.status + ")" : "") +
+          ". You can still post one."
         : "No shared offset for this track yet. Set an offset and post it for everyone.",
       communityOffsetLoadError ? "error" : "none"
     );
@@ -21790,6 +22038,7 @@
     communityOffsetData = { video: null, song: null };
     communityOffsetManual = false;
     communityOffsetLoadError = false;
+    communityOffsetErrorInfo = null;
     communityOffsetBusy = false;
     communityOffsetNotice = "";
     communityOffsetNoticeError = false;
@@ -21806,10 +22055,13 @@
       if (!response.ok || !body || !body.ok) {
         communityOffsetLoadError = true;
         const detail = body && body.error ? ` (${body.error})` : "";
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "load");
         alWarn(`shared offset check failed for ${videoId}: HTTP ${response.status}${detail}.`, url);
         renderCommunityOffsetUI();
         return;
       }
+      communityOffsetLoadError = false;
+      communityOffsetErrorInfo = null;
       const offsets = body.data && body.data.offsets;
       const sharedCount = (offsets && offsets.video ? 1 : 0) + (offsets && offsets.song ? 1 : 0);
       alLog(`shared offset check for ${videoId}: ${sharedCount ? `${sharedCount} shared offset${sharedCount === 1 ? "" : "s"} found.` : "none found."}`);
@@ -21825,6 +22077,7 @@
       if (requestId !== communityOffsetRequestSeq) return;
       communityOffsetLoading = false;
       communityOffsetLoadError = true;
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "load");
       alWarn(
         `shared offset check failed for ${videoId}: ${error && error.name ? error.name + " — " : ""}${error && error.message ? error.message : error}`,
         url
@@ -21869,9 +22122,11 @@
     communityOffsetBusy = true;
     communityOffsetNotice = "";
     communityOffsetNoticeError = false;
+    communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
+    const url = AURORA_COMMUNITY_API + "/v1/offset";
     try {
-      const { response, body } = await communityOffsetRequest(AURORA_COMMUNITY_API + "/v1/offset", {
+      const { response, body } = await communityOffsetRequest(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -21893,13 +22148,17 @@
         return;
       }
       if (!response.ok || !body || !body.ok) {
-        communityOffsetNotice = communityOffsetErrorText(body, "Could not post the offset. Try again.");
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "post");
+        communityOffsetNotice = communityOffsetErrorInfo.message;
         communityOffsetNoticeError = true;
         return;
       }
       const offset = body.data && body.data.offset;
       if (!offset) {
-        communityOffsetNotice = "The server did not return the posted offset.";
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "post");
+        communityOffsetErrorInfo.message = "The server did not return the posted offset.";
+        communityOffsetErrorInfo.retryable = true;
+        communityOffsetNotice = communityOffsetErrorInfo.message;
         communityOffsetNoticeError = true;
         return;
       }
@@ -21911,11 +22170,14 @@
       }
       communityOffsetManual = false;
       communityOffsetLoadError = false;
+      communityOffsetErrorInfo = null;
       communityOffsetNotice = "";
       communityOffsetNoticeError = false;
     } catch (error) {
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "post");
       communityOffsetNotice = "Could not reach the community server. Try again.";
       communityOffsetNoticeError = true;
+      communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset post failed:", error && error.message);
     } finally {
       communityOffsetBusy = false;
@@ -21937,10 +22199,12 @@
     communityOffsetBusy = true;
     communityOffsetNotice = "";
     communityOffsetNoticeError = false;
+    communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
+    const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id);
     try {
       const { response, body } = await communityOffsetRequest(
-        AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id),
+        url,
         { method: "DELETE", headers: { "X-Offset-Token": ownerToken } }
       );
       if (response.status === 404) {
@@ -21956,21 +22220,28 @@
         persistCommunityOffsetTokens();
         communityOffsetNotice = "This browser's owner token was rejected. Only the poster can undo it.";
         communityOffsetNoticeError = true;
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
+        communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
       }
       if (!response.ok || !body || !body.ok) {
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
         communityOffsetNotice = communityOffsetErrorText(body, "Could not undo the shared offset.");
         communityOffsetNoticeError = true;
+        communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
       }
       delete communityOffsetTokens[offset.id];
       persistCommunityOffsetTokens();
       communityOffsetData[offset.mode] = null;
+      communityOffsetErrorInfo = null;
       communityOffsetNotice = "Your shared offset was removed.";
       communityOffsetNoticeError = false;
     } catch (error) {
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "undo");
       communityOffsetNotice = "Could not reach the community server. Try again.";
       communityOffsetNoticeError = true;
+      communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset undo failed:", error && error.message);
     } finally {
       communityOffsetBusy = false;
@@ -21993,10 +22264,12 @@
     communityOffsetBusy = true;
     communityOffsetNotice = "";
     communityOffsetNoticeError = false;
+    communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
+    const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id) + "/report";
     try {
       const { response, body } = await communityOffsetRequest(
-        AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id) + "/report",
+        url,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -22012,16 +22285,21 @@
         return;
       }
       if (!response.ok || !body || !body.ok) {
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "report");
         communityOffsetNotice = communityOffsetErrorText(body, "Could not send the report. Try again.");
         communityOffsetNoticeError = true;
+        communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
       }
       communityOffsetReported.add(offset.id);
+      communityOffsetErrorInfo = null;
       communityOffsetNotice = "Report sent to the moderators. Thanks.";
       communityOffsetNoticeError = false;
     } catch (error) {
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "report");
       communityOffsetNotice = "Could not reach the community server. Try again.";
       communityOffsetNoticeError = true;
+      communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset report failed:", error && error.message);
     } finally {
       communityOffsetBusy = false;
@@ -22076,7 +22354,7 @@
     importedLyricsFormat = "";
     currentTTMLSource = "none";
     importedTTMLXml = "";
-    setTTMLExportVisibility();
+    refreshExportFormat();
     // Clearing the loaded-track key takes syncTrackLyrics past its
     // `key === currentTrackKey` guard, which would otherwise keep the deleted
     // file on screen until the next song.
@@ -22234,7 +22512,61 @@
     songCacheClearButton.classList.toggle("hidden", !cached);
   }
 
+  // What is on screen decides the recommended export format: any TTML (imported,
+  // saved or fetched) exports as TTML again, while LRC, ALRC and plain lyrics
+  // export as ALRC, the line-synced format the TTML editor opens. The File tab
+  // shows this in its format picker instead of hard-wiring one export button.
+  function recommendedExportFormat() {
+    return currentTTMLSource === "imported" || currentTTMLSource === "external"
+      ? "ttml"
+      : "alrc";
+  }
+
+  // The import and the track are what the recommendation is about, so a manual
+  // pick only has to hold while those stay the same.
+  function exportFormatSignature() {
+    const key = currentTrackKey || getTrackKey(getCurrentTrack());
+    return [key, importedLyricsFormat, currentTTMLSource].join("|");
+  }
+
+  function setExportFileFormat(format) {
+    exportFileFormat = format === "ttml" ? "ttml" : "alrc";
+    exportFileFormatSource = exportFormatSignature();
+    if (exportFormatControl && exportFormatControl.setValue) {
+      exportFormatControl.setValue(exportFileFormat);
+    }
+    refreshExportButton();
+  }
+
+  function refreshExportFormat() {
+    const signature = exportFormatSignature();
+    if (!exportFileFormat || signature !== exportFileFormatSource) {
+      exportFileFormat = recommendedExportFormat();
+      exportFileFormatSource = signature;
+    }
+    if (exportFormatControl && exportFormatControl.setValue) {
+      exportFormatControl.setValue(exportFileFormat);
+    }
+    refreshExportButton();
+  }
+
+  // The button names the format it will write, so the picker and the button can
+  // never claim different formats.
+  function refreshExportButton() {
+    if (!exportButton) return;
+    const ttml = exportFileFormat === "ttml";
+    const label = ttml ? "Export .ttml" : "Export .alrc";
+    const description = "Download the lyrics on screen with this track's offset applied";
+    exportButton.textContent = label;
+    exportButton.title = ttml ? `${description} as a TTML file` : `${description} as an ALRC (.alrc) file`;
+    exportButton.setAttribute(
+      "aria-label",
+      ttml ? "Export the lyrics on screen as TTML" : "Export the lyrics on screen as ALRC"
+    );
+  }
+
   async function refreshFileTabState() {
+    refreshExportFormat();
     await refreshPermanentDeleteState();
     await refreshSongCacheRow();
   }
@@ -22262,6 +22594,9 @@
     // empty state and the skeleton need opposite values and each sets its own.
     modelLines = [];
     lineElements = [];
+    // An export writes the lyrics on screen, so the previous track's content
+    // must not linger behind an empty state and get written instead.
+    lastRendererContent = null;
     scrollCandidateIndices = [];
     lastActiveLine = -1;
     // New lines mean the next position is not a "backwards jump" from the old
@@ -22305,6 +22640,167 @@
   // "no lyrics" is self-explanatory; a failed fetch is almost always rate
   // limiting, so it gets an explicit ERR line instead.
   let lastLyricsError = "";
+
+  const AURORA_DISCORD_INVITE = "https://discord.gg/wsZxTSnaMa";
+
+  // Diagnostics are built only when something fails, and only copied on a click.
+  // Nothing here is sent anywhere: the reference is local to this lookup.
+  function makeDiagnosticRef(prefix) {
+    let id = "";
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        id = window.crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+      }
+    } catch (_) {}
+    if (!id) {
+      id = Math.random().toString(36).slice(2, 10);
+      while (id.length < 8) id += "0";
+    }
+    return (prefix ? prefix.toUpperCase() + "-" : "") + id.toUpperCase();
+  }
+
+  function cleanDiagnosticValue(value) {
+    if (value == null || value === "") return "";
+    return String(value).replace(/\s+/g, " ").trim();
+  }
+
+  function formatDiagnostics(title, rows) {
+    const lines = [title];
+    for (const row of rows) {
+      if (!row) continue;
+      const value = cleanDiagnosticValue(row[1]);
+      if (!row[0] || !value) continue;
+      lines.push(row[0] + ": " + value);
+    }
+    return lines.join("\n");
+  }
+
+  function copyTextToClipboard(text, done) {
+    const finish = (ok) => { if (typeof done === "function") done(ok); };
+    const legacyCopy = () => {
+      try {
+        const box = document.createElement("textarea");
+        box.value = text;
+        box.setAttribute("readonly", "");
+        box.style.cssText = "position:fixed;top:-1000px;left:-1000px;opacity:0";
+        document.body.appendChild(box);
+        box.select();
+        const ok = document.execCommand("copy");
+        box.remove();
+        return ok;
+      } catch (_) { return false; }
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(text).then(() => finish(true), () => finish(legacyCopy()));
+        return;
+      }
+    } catch (_) {}
+    finish(legacyCopy());
+  }
+
+  function flashCopyButton(button, ok) {
+    if (!button) return;
+    if (!button.dataset.copyLabel) button.dataset.copyLabel = button.textContent;
+    const label = button.dataset.copyLabel;
+    // The same rolling glyphs the fullscreen clock uses. The label is a button,
+    // not a span, but NumericText only needs a container it can replace children
+    // in; its hidden text keeps the accessible name intact.
+    setAuroraNumericLabel(button, ok ? "Copied" : "Copy failed", "tick");
+    button.classList.toggle("is-done", ok);
+    if (button._copyTimer) window.clearTimeout(button._copyTimer);
+    button._copyTimer = window.setTimeout(() => {
+      setAuroraNumericLabel(button, label, "tick", true);
+      button.classList.remove("is-done");
+      button._copyTimer = 0;
+    }, 1800);
+  }
+
+  function diagnosticTrackRows(track) {
+    return [
+      ["Track", track && track.title],
+      ["Artist", track && track.artist],
+      ["Video", track && track.videoId],
+      ["Track key", currentTrackKey],
+      ["Duration", track && track.durationMs ? Math.round(Number(track.durationMs)) + " ms" : ""],
+    ];
+  }
+
+  function buildLyricsDiagnostics(details) {
+    const track = getCurrentTrack();
+    return formatDiagnostics("Aurora Lyrics diagnostics", [
+      ["Ref", details.ref],
+      ["State", details.state],
+      ["Code", details.code],
+      ["Message", details.message],
+      ...diagnosticTrackRows(track),
+      ["Page", location.href],
+      ["Provider", currentProvider || "none"],
+      ["Lookup", lastLyricsError || "none"],
+      ["Version", EXTENSION_VERSION || "unknown"],
+      ["Time", new Date().toISOString()],
+      ["User agent", navigator.userAgent],
+    ]);
+  }
+
+  function buildCommunityOffsetDiagnostics() {
+    const info = communityOffsetErrorInfo || {};
+    const track = getCurrentTrack();
+    return formatDiagnostics("Aurora Lyrics diagnostics", [
+      ["Ref", info.ref],
+      ["State", "community-offset-" + (info.action === "load" || !info.action ? "check" : info.action) + "-failed"],
+      ["Action", info.action || "load"],
+      ["HTTP", info.status ? info.status : "network"],
+      ["Code", info.code || "unknown"],
+      ["Detail", info.message],
+      ["Endpoint", info.url],
+      ...diagnosticTrackRows(track),
+      ["Page", location.href],
+      ["Version", EXTENSION_VERSION || "unknown"],
+      ["Time", info.at || new Date().toISOString()],
+      ["User agent", navigator.userAgent],
+    ]);
+  }
+
+  function copyCommunityOffsetDiagnostics(button) {
+    copyTextToClipboard(buildCommunityOffsetDiagnostics(), (ok) => flashCopyButton(button, ok));
+  }
+
+  function communityOffsetFailureInfo(response, body, url, error, action) {
+    const status = response ? response.status : 0;
+    const code = body && body.error
+      ? String(body.error)
+      : error && error.name
+        ? String(error.name)
+        : "network";
+    const fallback = error
+      ? (error.name === "AbortError"
+        ? "The community server took too long to answer. Try again."
+        : "Could not reach the community server. Check the connection and try again.")
+      : response && response.ok
+        ? "The community server returned an unexpected response."
+        : "The community server returned HTTP " + status + ".";
+    return {
+      status,
+      code,
+      action: action || "load",
+      // A retry only helps when the server or the connection was the problem.
+      // A 4xx (bad token, invalid value) repeats exactly the same rejection.
+      retryable: status === 0 || status >= 500 || status === 429,
+      message: communityOffsetErrorText(body, fallback),
+      url,
+      ref: makeDiagnosticRef("offset"),
+      at: new Date().toISOString(),
+    };
+  }
+
+  function retryCommunityOffsetAction() {
+    const action = communityOffsetErrorInfo && communityOffsetErrorInfo.action;
+    if (action === "post") { postCommunityOffset(); return; }
+    if (action === "undo") { undoCommunityOffset(); return; }
+    if (action === "report") { reportCommunityOffset(); return; }
+    loadCommunityOffsetForTrack(getCurrentTrack());
+  }
 
   function showLyricsMessage(message) {
     // A message means the lookup is OVER, so the fullscreen loading spinner has to
@@ -22350,29 +22846,80 @@
     // Centred box, the way an empty state should read.
     if (lineScrollEl) lineScrollEl.classList.add("offline");
     const outage = message === LRCLIB_OUTAGE_MESSAGE;
+    const failed = message === LOAD_FAILED_MESSAGE;
+    const noLyrics = message === NO_LYRICS_MESSAGE;
+    const terminalError = outage || failed || noLyrics;
     const empty = h("div", { class: "ym-sl-empty" });
-    // An outage still means no lyrics for this track; the reason belongs on the
-    // smaller body line so the two facts read together, not as alternatives.
-    empty.appendChild(h("div", {
-      class: "ym-sl-empty-msg",
-      text: outage ? NO_LYRICS_TRACK_MESSAGE : message,
-    }));
-    if (outage) {
-      // LRCLIB is the thing that is down, so a Search button would only send
-      // the listener back to the same failing service.
-      empty.appendChild(h("div", {
-        class: "ym-sl-empty-body",
-        text: message,
+
+    if (terminalError) {
+      const code = outage ? "OUTAGE" : failed ? "ERR" : "404";
+      const kicker = outage ? "Source offline" : failed ? "Lookup failed" : "Lyrics not found";
+      const title = outage || noLyrics ? NO_LYRICS_TRACK_MESSAGE : LOAD_FAILED_MESSAGE;
+      const body = outage
+        ? message
+        : failed
+          ? "The last lookup failed, often because a source is rate limiting. Try again in a couple of minutes."
+          : "Every lyrics source came back empty. Search LRCLIB for a match, or copy the details if you want to report it.";
+      const ref = makeDiagnosticRef("al");
+      const diagnostics = buildLyricsDiagnostics({
+        ref,
+        state: outage ? "lyrics-source-outage" : failed ? "lyrics-load-failed" : "lyrics-not-found",
+        code,
+        message: title,
+      });
+      empty.className = "ym-sl-empty ym-sl-empty-error";
+      empty.appendChild(h("div", { class: "ym-sl-empty-kicker" },
+        h("span", { class: "ym-sl-empty-code", text: code }),
+        h("span", { class: "ym-sl-empty-kicker-label", text: kicker })
+      ));
+      empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: title }));
+      empty.appendChild(h("div", { class: "ym-sl-empty-body", text: body }));
+      const actions = h("div", { class: "ym-sl-empty-actions" });
+      if (outage || failed) {
+        // A retry is the useful move when the lookup itself broke. Searching
+        // LRCLIB during an outage only asks the same dead service again.
+        const retry = h("button", {
+          class: "ym-sl-empty-search",
+          type: "button",
+          "aria-label": "Try loading the lyrics again",
+          text: "Try again",
+        });
+        retry.addEventListener("click", () => syncTrackLyrics(true));
+        actions.appendChild(retry);
+      } else {
+        const emptySearch = h("button", {
+          class: "ym-sl-empty-search",
+          type: "button",
+          "aria-label": "Search lyrics",
+          text: "Search lyrics",
+        });
+        emptySearch.addEventListener("click", () => toggleSearchPanel());
+        actions.appendChild(emptySearch);
+      }
+      const copy = h("button", {
+        class: "ym-sl-empty-search ym-sl-empty-copy",
+        type: "button",
+        text: "Copy diagnostics",
+      });
+      copy.addEventListener("click", () => copyTextToClipboard(diagnostics, (ok) => flashCopyButton(copy, ok)));
+      actions.appendChild(copy);
+      empty.append(actions);
+      empty.appendChild(h("div", { class: "ym-sl-empty-ref", text: "Ref " + ref }));
+      empty.appendChild(h("a", {
+        class: "ym-sl-empty-help",
+        href: AURORA_DISCORD_INVITE,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        text: "Report in Discord",
       }));
     } else {
-      // Spicy-style body line: tells the user the Search button looks on LRCLIB,
-      // which is the actual escape hatch when auto-sync finds nothing.
+      empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: message }));
+      // Keep the old non-terminal escape hatch: a message can still be a track
+      // with no lookup result yet, and Search is the useful next step there.
       empty.appendChild(h("div", {
         class: "ym-sl-empty-body",
         text: "Search LRCLIB to pull in synced lyrics for this track.",
       }));
-      // Surface a Search button under the empty-state message — that's the
-      // manual-escape hatch when LRCLIB auto-sync couldn't find lyrics.
       const emptySearch = h("button", {
         class: "ym-sl-import ym-sl-empty-search",
         type: "button",
@@ -23652,12 +24199,6 @@
     return true;
   }
 
-  function setTTMLExportVisibility() {
-    const exportActions = document.querySelector(".ym-sl-options-overlay .ym-sl-export-actions");
-    if (!exportActions) return;
-    exportActions.classList.toggle("hidden", currentTTMLSource !== "imported" || !importedTTMLXml);
-  }
-
   const LOCAL_LYRICS_UPLOADER = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
 
   function loadTTML(xml, source) {
@@ -23672,7 +24213,7 @@
       currentLyricsIsTTML = false;
       currentTTMLSource = "none";
       importedTTMLXml = "";
-      setTTMLExportVisibility();
+      refreshExportFormat();
       showLyricsMessage("Could not parse that TTML. Try an .ttml export with timed <p> lines.");
       return false;
     }
@@ -23719,7 +24260,7 @@
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    setTTMLExportVisibility();
+    refreshExportFormat();
     return applied;
   }
 
@@ -23746,7 +24287,7 @@
     staticLyricsActive = false;
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    setTTMLExportVisibility();
+    refreshExportFormat();
     return applied;
   }
 
@@ -23781,7 +24322,7 @@
           parsedLyricsfile.some((line) => line && line.timed === true);
         const applied = applyParsedLyrics(parsedLyricsfile);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-        setTTMLExportVisibility();
+        refreshExportFormat();
         return applied;
       }
       if (data.hasWordSync === true) {
@@ -23799,13 +24340,13 @@
       const parsed = parsePlain(data.plainLyrics);
       const applied = applyParsedLyrics(parsed);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-      setTTMLExportVisibility();
+      refreshExportFormat();
       return applied;
     }
     staticLyricsActive = false;
     adBreakNoteResult("none", "");
     showLyricsMessage(NO_LYRICS_MESSAGE);
-    setTTMLExportVisibility();
+    refreshExportFormat();
     return false;
   }
 
@@ -27679,33 +28220,184 @@
       });
   }
 
-  function exportImportedTTML(withSync) {
-    if (currentTTMLSource !== "imported" || !importedTTMLXml) {
-      showLyricsMessage("Export is available only for imported TTML files.");
-      return;
-    }
-    const offset = withSync ? getActiveOffsetMs() : 0;
-    const output = withSync ? shiftTTMLSync(importedTTMLXml, offset) : importedTTMLXml;
+  // ---- export ---------------------------------------------------------------
+  // The File tab exports in the format it shows, always with this track's offset
+  // applied. One button, one decision: pick TTML or ALRC and that is what the
+  // file is, whichever source the lyrics came from.
+  function exportLyricsFile() {
+    if (exportFileFormat === "ttml") exportTTMLFile();
+    else exportALF();
+  }
+
+  function downloadLyricsFile(output, extension, note) {
     const track = getCurrentTrack();
     const title = escapeDownloadName(track && track.title ? track.title : "lyrics");
-    const suffix = withSync && offset ? "-synced" : "";
-    const blob = new Blob([output], { type: "application/ttml+xml;charset=utf-8" });
+    const blob = new Blob([output], {
+      type: extension === "ttml"
+        ? "application/ttml+xml;charset=utf-8"
+        : "text/plain;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${title}${suffix}.ttml`;
+    link.download = `${title}.${extension}`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFileImportedNote(note);
+  }
+
+  // An imported TTML is written back from its own XML, so its styles, metadata
+  // and word markup survive the offset. Anything else on screen (LRC, ALRC, a
+  // fetched or saved file) is written from the current lyrics below.
+  function exportTTMLFile() {
+    const offset = getActiveOffsetMs();
+    if (currentTTMLSource === "imported" && importedTTMLXml) {
+      downloadLyricsFile(
+        offset ? shiftTTMLSync(importedTTMLXml, offset) : importedTTMLXml,
+        "ttml",
+        offset
+          ? "Exported the imported TTML with this track's offset applied."
+          : "Exported the imported TTML."
+      );
+      return;
+    }
+    const output = stringifyTTMLContent(
+      Array.isArray(lastRendererContent) ? lastRendererContent : [],
+      offset
+    );
+    if (!output) {
+      setFileImportedNote("Load lyrics before exporting a TTML file.");
+      return;
+    }
+    downloadLyricsFile(output, "ttml", "Exported the current lyrics as a TTML file.");
+  }
+
+  // The lyrics on screen written as TTML, in the dialect this panel and the TTML
+  // editor both read: <p> lines, one timed <span> per syllable (whitespace
+  // between spans is the word break), <span ttm:role="x-bg"> backing vocals and
+  // ttm:agent="v2" for the duet lane. A line with no word timing keeps its text
+  // as one run under the <p>'s own window, so LRC/ALRC export as line-synced
+  // TTML instead of inventing word sync.
+  function stringifyTTMLContent(content, offsetMs) {
+    const lines = Array.isArray(content) ? content : [];
+    const offset = Number(offsetMs) || 0;
+    const hasTime = (value) => typeof value === "number" && Number.isFinite(value);
+    const writeTime = (value) => {
+      const totalMs = Math.max(0, Math.round(value * 1000 + offset));
+      const seconds = ((totalMs % 60000) / 1000).toFixed(3).padStart(6, "0");
+      const minutes = String(Math.floor(totalMs / 60000) % 60);
+      const hours = Math.floor(totalMs / 3600000);
+      return hours > 0
+        ? `${String(hours).padStart(2, "0")}:${minutes.padStart(2, "0")}:${seconds}`
+        : `${minutes.padStart(2, "0")}:${seconds}`;
+    };
+    const windowOf = (start, end) =>
+      hasTime(start) && hasTime(end) && end > start ? { start, end } : null;
+    const writeSyllables = (syllables) => {
+      const list = Array.isArray(syllables) ? syllables : [];
+      let markup = "";
+      list.forEach((syllable, index) => {
+        const text = syllable && syllable.Text != null ? String(syllable.Text) : "";
+        if (!text) return;
+        if (index) {
+          const previous = list[index - 1];
+          if (syllable.HasSpaceBefore === true || !(previous && previous.IsPartOfWord)) {
+            markup += " ";
+          }
+        }
+        const window = windowOf(syllable.StartTime, syllable.EndTime);
+        const escaped = escapeSpicyText(text);
+        markup += window
+          ? `<span begin="${writeTime(window.start)}" end="${writeTime(window.end)}">${escaped}</span>`
+          : escaped;
+      });
+      return markup;
+    };
+    const writeLine = (line) => {
+      const lead = line && line.Lead;
+      if (!lead) return null;
+      const leadWords = Array.isArray(lead.Syllables) ? lead.Syllables : [];
+      const leadText = syllablesToText(leadWords);
+      if (!leadText.trim()) return null;
+      // A line-synced line (LRC, ALRC) is ONE row: its window belongs on the <p>
+      // and its text is a plain run. Only real per-word timing writes spans, and
+      // a one-syllable row is the same thing either way.
+      const lineSynced = line.LineTimed === true || leadWords.length <= 1;
+      const wordByWord = !lineSynced && leadWords.some((syllable) =>
+        hasTime(syllable.StartTime) &&
+        hasTime(syllable.EndTime) &&
+        syllable.EndTime > syllable.StartTime
+      );
+      // A line-synced lead is a bare text node: that is how this format marks a
+      // line as line-synced, and the TTML editor only builds a word from a span
+      // that carries begin/end.
+      const parts = [wordByWord ? writeSyllables(leadWords) : escapeSpicyText(leadText)];
+      let wordTimed = wordByWord;
+      (Array.isArray(line.Background) ? line.Background : []).forEach((row) => {
+        const rowWords = row && Array.isArray(row.Syllables) ? row.Syllables : [];
+        const rowText = syllablesToText(rowWords);
+        if (!rowText.trim()) return;
+        const rowWindow = windowOf(row && row.StartTime, row && row.EndTime);
+        const rowWordByWord = rowWords.length > 1 && rowWords.some((syllable) =>
+          hasTime(syllable.StartTime) &&
+          hasTime(syllable.EndTime) &&
+          syllable.EndTime > syllable.StartTime
+        );
+        if (rowWordByWord) wordTimed = true;
+        const wordWindow = rowWindow ||
+          windowOf(rowWords[0] && rowWords[0].StartTime, rowWords[0] && rowWords[0].EndTime);
+        // A line-level backing row still needs ONE timed span: an untimed one is
+        // not a word to the TTML editor, so the backing vocal would be dropped.
+        const inner = rowWordByWord
+          ? writeSyllables(rowWords)
+          : (wordWindow
+              ? `<span begin="${writeTime(wordWindow.start)}" end="${writeTime(wordWindow.end)}">${escapeSpicyText(rowText)}</span>`
+              : escapeSpicyText(rowText));
+        const timing = rowWindow
+          ? ` begin="${writeTime(rowWindow.start)}" end="${writeTime(rowWindow.end)}"`
+          : "";
+        parts.push(`<span ttm:role="x-bg"${timing}>(${inner})</span>`);
+      });
+      const lineWindow = windowOf(lead.StartTime, lead.EndTime);
+      const timing = lineWindow
+        ? ` begin="${writeTime(lineWindow.start)}" end="${writeTime(lineWindow.end)}"`
+        : "";
+      const agent = line.OppositeAligned ? ` ttm:agent="v2"` : ` ttm:agent="v1"`;
+      return { markup: `<p${agent}${timing}>${parts.join("")}</p>`, wordTimed };
+    };
+    const rows = [];
+    let anyWordTiming = false;
+    lines.forEach((line) => {
+      const written = writeLine(line);
+      if (!written) return;
+      anyWordTiming = anyWordTiming || written.wordTimed;
+      rows.push(written.markup);
+    });
+    if (!rows.length) return "";
+    const songwriters = (Array.isArray(currentSongwriters) ? currentSongwriters : [])
+      .map((name) => String(name == null ? "" : name).trim())
+      .filter(Boolean);
+    const head = songwriters.length
+      ? "<head><metadata><iTunesMetadata xmlns=\"http://music.apple.com/lyric-ttml-internal\"><songwriters>" +
+        songwriters.map((name) => `<songwriter>${escapeSpicyText(name)}</songwriter>`).join("") +
+        "</songwriters></iTunesMetadata></metadata></head>"
+      : "";
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+      "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"" +
+      " xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" xml:lang=\"en\"" +
+      ` itunes:timing="${anyWordTiming ? "Word" : "Line"}">` +
+      head +
+      `<body><div>${rows.join("")}</div></body></tt>`;
   }
 
   // Export whatever the panel is drawing as ALRC, so it can be opened in the
   // TTML editor (or brought back as an .alrc). The content model carries the
   // already-resolved line windows, including overlaps and backing vocals.
-  function exportALF(withSync) {
+  function exportALF() {
     const content = Array.isArray(lastRendererContent) ? lastRendererContent : [];
     const track = getCurrentTrack();
     const title = track && track.title ? track.title : "lyrics";
-    const offset = withSync ? getActiveOffsetMs() : 0;
+    const offset = getActiveOffsetMs();
     const shift = (value) => Math.max(0, Math.round(Number(value) * 1000 + offset));
     const lines = [];
     content.forEach((line) => {
@@ -27748,15 +28440,7 @@
       setFileImportedNote(error && error.message ? error.message : "Could not export these lyrics.");
       return;
     }
-    const suffix = withSync && offset ? "-synced" : "";
-    const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${escapeDownloadName(title)}${suffix}.alrc`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setFileImportedNote("Exported the current lyrics as an ALRC (.alrc) file.");
+    downloadLyricsFile(output, "alrc", "Exported the current lyrics as an ALRC (.alrc) file.");
   }
 
   function readFile(file, importMode) {
@@ -27922,7 +28606,7 @@
         targetYOffset = LetterYOffsetSpline.at(1);
         // DELIBERATE DIVERGENCE FROM UPSTREAM.
         //
-        // Upstream uses targetGlow = GlowSpline.at(SungLetterGlow /* 0.2 */) for
+        // Upstream uses targetGlow = GlowSpline.at(0.2) for
         // a sung letter in an active word where no letter is currently active
         // (i.e. the playhead sits in a gap between letters). That LOOKS like a
         // small dim value, but the natural spline OVERSHOOTS on its 0 -> 1 rise,
@@ -27935,7 +28619,7 @@
         //
         // We keep the fix (settle to GlowSpline.at(1) = 0) rather than copying
         // upstream, because matching a known-bad artifact is not parity worth
-        // having. Swapping this line to `GlowSpline.at(SungLetterGlow)` restores
+        // having. Swapping this line to `GlowSpline.at(0.2)` restores
         // exact upstream behaviour if it is ever wanted for A/B comparison.
         //
         // NOTE this branch is normally UNREACHABLE, because a TTML word's letter

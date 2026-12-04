@@ -1754,13 +1754,24 @@
   let numericLabelsLoad = null;
   const fsClockSeconds = new WeakMap();
 
-  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
-    if (!label) return;
+  function loadNumericLabels() {
     if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
       numericLabelsLoad = import(NUMERIC_LABEL_URL)
         .then((module) => { numericLabels = module; })
         .catch(() => {});
     }
+    return numericLabelsLoad;
+  }
+
+  // Start the dynamic import at panel boot so the first Copy click already has
+  // NumericText instead of falling back to a plain text swap.
+  function preloadNumericLabels() {
+    loadNumericLabels();
+  }
+
+  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false) {
+    if (!label) return;
+    loadNumericLabels();
     if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock);
     else if (label.textContent !== text) label.textContent = text;
   }

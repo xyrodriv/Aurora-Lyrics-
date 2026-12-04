@@ -681,6 +681,69 @@
       opacity: .45;
       cursor: default;
     }
+    /* Load failure card: the code is the API's HTTP status, the reference ties
+       a copied report to this request, and Retry re-runs the same track. */
+    .ym-sl-community-offset-error {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 9px 10px;
+      border: 1px solid rgba(255,120,105,.22);
+      border-radius: 10px;
+      background: rgba(255,120,105,.07);
+    }
+    .ym-sl-community-offset-error.hidden { display: none; }
+    .ym-sl-community-offset-error-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .ym-sl-community-offset-error-code {
+      flex: 0 0 auto;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(255,120,105,.14);
+      color: #ffb3a8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .04em;
+    }
+    .ym-sl-community-offset-error-title {
+      color: rgba(255,224,218,.92);
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .ym-sl-community-offset-error-msg {
+      color: rgba(255,255,255,.64);
+      font-size: 11.5px;
+      line-height: 1.4;
+    }
+    .ym-sl-community-offset-error-ref {
+      color: rgba(255,255,255,.55);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 9.5px;
+      letter-spacing: .04em;
+    }
+    .ym-sl-community-offset-error-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ym-sl-community-offset-ghost {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.14);
+      transition: background .15s ease, box-shadow .34s cubic-bezier(.22,1,.36,1),
+        transform .34s cubic-bezier(.22,1,.36,1), color .15s ease;
+    }
+    .ym-sl-community-offset-ghost:hover {
+      background: rgba(255,255,255,.08);
+    }
+    .ym-sl-community-offset-ghost.is-done {
+      color: rgba(140,245,210,.95);
+      box-shadow: inset 0 0 0 0 rgba(63,224,197,0);
+      transform: scale(.96);
+    }
     .ym-sl-community-offset-account.hidden,
     .ym-sl-community-offset-name.hidden,
     .ym-sl-community-offset-btn.hidden { display: none; }
@@ -912,9 +975,18 @@
       justify-content: center;
       text-align: center;
     }
-    /* ALF export is useful for any loaded lyrics, not just a saved upload, so it
-       takes its own full-width row under Upload + Delete saved. */
-    .ym-sl-options-file-actions .ym-sl-export-alf-button { grid-column: 1 / -1; }
+    /* Export card: the format picker is full width like the import mode, and the
+       one button under it writes whatever format is picked. */
+    .ym-sl-options-export-actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .ym-sl-options-export-actions .ym-sl-import {
+      width: 100%;
+      justify-content: center;
+      text-align: center;
+    }
     /* This stylesheet has NO global .hidden rule, so the class the JS toggles on
        this button was cosmetic and "Delete saved" stayed on screen even with a
        track saved. Made it real here, scoped to the button. */
@@ -1014,19 +1086,6 @@
     }
     .ym-sl-cache-cancel:hover { background: rgba(255,255,255,.06); }
     .ym-sl-cache-cancel:disabled { opacity: .5; cursor: default; }
-    .ym-sl-export-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      padding-top: 2px;
-    }
-    .ym-sl-export-actions.hidden {
-      display: none;
-    }
-    .ym-sl-export-actions .ym-sl-import {
-      flex: 1 1 140px;
-      min-width: 0;
-    }
     /* Fullscreen overlay is always block; media + lyrics are absolute so
        layout changes (side / background / lyrics-only) animate via CSS
        transitions instead of snapping. */
@@ -4379,6 +4438,86 @@
     .ym-sl-empty-search:hover {
       background: rgba(255,255,255,.14);
       transform: translateY(-1px);
+    }
+    /* Rich terminal state: a code badge names the failure (404 / ERR / OUTAGE),
+       the actions offer the escape hatch, and the reference ties a copied
+       report to this exact lookup. */
+    .ym-sl-empty-error {
+      width: min(100%, 32em);
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .ym-sl-empty-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .ym-sl-empty-code {
+      color: rgba(255,255,255,.92);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      line-height: 1;
+    }
+    .ym-sl-empty-kicker-label {
+      color: rgba(255,255,255,.82);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .11em;
+      text-transform: uppercase;
+    }
+    .ym-sl-empty-error .ym-sl-empty-msg {
+      font-size: 1.45em;
+    }
+    .ym-sl-empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 1.35em;
+    }
+    .ym-sl-empty-actions .ym-sl-empty-search {
+      margin-top: 0;
+      font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
+        "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
+        BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    }
+    .ym-sl-empty-copy {
+      background: rgba(255,255,255,.035);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+      color: rgba(255,255,255,.8);
+      transition: background .18s ease, box-shadow .34s cubic-bezier(.22,1,.36,1),
+        transform .34s cubic-bezier(.22,1,.36,1), color .18s ease;
+    }
+    .ym-sl-empty-copy:hover {
+      background: rgba(255,255,255,.08);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.18);
+    }
+    /* Must follow the hover rule: while the pointer is still on the pill, the
+       hover shadow would otherwise win and the shrink would never show. */
+    .ym-sl-empty-copy.is-done {
+      color: rgba(140,245,210,.95);
+      box-shadow: inset 0 0 0 0 rgba(63,224,197,0);
+      transform: scale(.96);
+    }
+    .ym-sl-empty-ref {
+      margin-top: 1.05em;
+      color: rgba(255,255,255,.55);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      letter-spacing: .06em;
+    }
+    .ym-sl-empty-help {
+      margin-top: .7em;
+      color: rgba(255,255,255,.65);
+      font-size: .82em;
+      text-decoration: none;
+    }
+    .ym-sl-empty-help:hover {
+      color: rgba(255,255,255,.9);
+      text-decoration: underline;
     }
     @keyframes ym-sl-notice-in {
       from { opacity: 0; transform: translateY(8px); }
@@ -10162,7 +10301,6 @@
        hidden. Keep every conditional control genuinely out of the layout. */
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-import.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-file-note.hidden,
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-cache-confirm.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-account.hidden,
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-name.hidden,
@@ -10190,16 +10328,12 @@
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-import {
       width: 100%;
     }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-file-actions .ym-sl-export-alf-button {
-      grid-column: 1 / -1;
-    }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions {
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-export-actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 10px;
-      padding: 0;
     }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-export-actions .ym-sl-import {
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-options-export-actions .ym-sl-import {
       width: 100%;
       min-width: 0;
     }
@@ -10401,7 +10535,7 @@
       gap: 8px;
     }
     .ym-sl-options-docked .ym-sl-options-file-actions,
-    .ym-sl-options-docked .ym-sl-export-actions { grid-template-columns: 1fr; }
+    .ym-sl-options-docked .ym-sl-options-export-actions { grid-template-columns: 1fr; }
 
     @media (max-width: 780px) {
       .ym-sl-options-overlay.ym-sl-op2 {

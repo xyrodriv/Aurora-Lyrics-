@@ -258,12 +258,15 @@
   let autoPause = true;
   let statusText = "";
   let lastCountdownAt = 0; // throttles the countdown repaint (see tick)
+  let disposed = false;
 
   function player() {
     return (window.YTMod && window.YTMod.player) || null;
   }
 
   function whenYTMod(callback, tries) {
+    // A disable that lands before the player exists must not be undone later.
+    if (disposed) return;
     if (window.YTMod && window.YTMod.player) return callback();
     // Cap the poll: an add-on that never finds the player must not keep a timer
     // alive for the page's lifetime (200 x 200ms is ~40s).
@@ -719,12 +722,15 @@
 
   // ---- lifecycle -----------------------------------------------------------
   function start() {
+    if (disposed) return;
     ensureStyle();
     applySettings(settings);
     window.postMessage({ type: "ytmod-settings-request", id: EXT_ID }, "*");
   }
 
   function teardown() {
+    disposed = true;
+    window.removeEventListener("message", onMessage);
     cancelTimer("");
     closePopup();
     document.removeEventListener("keydown", onKeyDown, true);
@@ -735,17 +741,20 @@
     popup = null;
     const style = document.getElementById(STYLE_ID);
     if (style) style.remove();
+    // Cleared last: the host re-injects the script on the next enable.
+    window.__ym_sleep_timer_loaded__ = false;
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") { applySettings(data.settings); return; }
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
 
+  window.addEventListener("message", onMessage);
   whenYTMod(() => {
     start();
   });

@@ -1,8 +1,9 @@
 /*
  * Smooth Motion — Aurora Lyrics add-on.
  *
- * Adds tasteful motion to YouTube Music. Every module is independently
- * toggleable from the extension settings (master + 4 modules):
+ * Adds tasteful motion to YouTube Music. Seven modules, all on: the catalog
+ * ships an empty settings list, so the add-on's settings panel renders empty by
+ * design and every module below runs unconditionally.
  *
  *   1. guide   — eases the left guide open/close. YTM pins an inline
  *                "transition-duration: 0ms" on the drawer, so the panel snaps
@@ -33,13 +34,6 @@
  */
 (function () {
   "use strict";
-
-  // Diagnostics. Flip SM_DEBUG to true to get the "[SmoothMotion] ..." trace back
-  // (build marker, nav triggers, container switches, reveal reasons) — the whole
-  // debug loop is: set true, reload the tab, drive the page, read the console.
-  const SM_DEBUG = false;
-  const dbg = (...args) => { if (SM_DEBUG) console.log("[SmoothMotion]", ...args); };
-  dbg("build r29 loaded");
 
   const EXT_ID = "ytmod-smooth-motion";
   const STYLE_ID = "ym-sm-style";
@@ -891,7 +885,6 @@
       if (prev) applyFlip(flipEl, prev, next);
     });
     flipObserver.observe(el);
-    dbg("video glide observing", el.tagName);
   }
 
   /* ---- video re-fit --------------------------------------------------------
@@ -1059,13 +1052,6 @@
     return page ? page.el : null;
   }
 
-  // Diagnostics: identify a container in the log (tag, id, hidden state).
-  function describe(el) {
-    if (!el) return "none";
-    return el.tagName + (el.id ? "#" + el.id : "") +
-           (el.hasAttribute("hidden") ? "[hidden]" : "[shown]");
-  }
-
   // The node that actually gets re-stamped when the page changes. Null until YTM
   // has rendered it — and while it is null we cannot tell a page change from
   // <dom-if> chrome, so we deliberately do nothing rather than guess.
@@ -1117,7 +1103,7 @@
     pageHidden = true;
   }
 
-  function revealPage(reason) {
+  function revealPage() {
     if (revealTimer) { clearTimeout(revealTimer); revealTimer = 0; }
     if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = 0; }
     if (!pageHidden) return;
@@ -1133,7 +1119,6 @@
       });
       return;
     }
-    dbg("reveal", reason, describe(el));
     shownEl = el;
     el.classList.remove("ym-sm-page-out");
     el.classList.remove("ym-sm-page-in");
@@ -1150,7 +1135,7 @@
   // than a partial render.
   function scheduleReveal() {
     if (revealTimer) clearTimeout(revealTimer);
-    revealTimer = window.setTimeout(() => revealPage("settled"), REVEAL_QUIET_MS);
+    revealTimer = window.setTimeout(() => revealPage(), REVEAL_QUIET_MS);
   }
 
   function onPageMutations(mutations) {
@@ -1166,7 +1151,6 @@
     //     the new page first and only then fades it, which reads as a flicker.
     if (el !== shownEl) {
       shownEl = el;
-      dbg("page container -> ", describe(el));
       hidePage();
       navUntil = performance.now() + NAV_WINDOW_MS;
       scheduleReveal();
@@ -1176,7 +1160,6 @@
     //     playlist -> playlist).
     if (pageHidden) { scheduleReveal(); return; }
     if (!looksLikeSwap(mutations)) return; // dom-if noise / lazy load
-    dbg("page swap detected", describe(contentHost()));
     hidePage();
     navUntil = performance.now() + NAV_WINDOW_MS; // keep watching while it renders
     scheduleReveal();
@@ -1202,12 +1185,10 @@
       attributes: true,
       attributeFilter: ["hidden"],
     });
-    dbg("page observer on", target.tagName);
   }
 
   function markNavigating() {
     if (!pagesOn()) return;
-    dbg("markNavigating");
     navUntil = performance.now() + NAV_WINDOW_MS;
     navStartUrl = location.href;
     ensurePageObserver();
@@ -1219,9 +1200,8 @@
     fallbackTimer = window.setTimeout(() => {
       fallbackTimer = 0;
       if (!navUntil) return;                        // already resolved
-      if (pageHidden) { revealPage("settled (late)"); return; }
+      if (pageHidden) { revealPage(); return; }
       if (location.href === navStartUrl) return;    // no real navigation
-      dbg("swap never detected -> late fallback");
       hidePage();
       scheduleReveal();
     }, FALLBACK_MS);
@@ -1260,7 +1240,6 @@
       const href = hit.getAttribute("href") || "";
       if (href.charAt(0) !== "/" && href.indexOf("music.youtube.com") === -1) return;
     }
-    dbg("nav click", hit.tagName);
     markNavigating();
   }
 
@@ -1272,7 +1251,6 @@
     const target = event.target;
     if (!target || typeof target.closest !== "function") return;
     if (!target.closest("ytmusic-search-box")) return;
-    dbg("search submit");
     markNavigating();
   }
 
@@ -1730,14 +1708,12 @@
     });
     songObserver.observe(app, { attributes: true, attributeFilter: ["player-page-open"] });
     songObserver.__target = app;
-    dbg("song observer on", app.tagName);
   }
 
   // ---- lifecycle -----------------------------------------------------------
   function start() {
     ensureStyle();
     applySettings(settings);
-    dbg("start", JSON.stringify(settings));
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("click", onGuideClick, true);
     document.addEventListener("click", onTabSelect, true);

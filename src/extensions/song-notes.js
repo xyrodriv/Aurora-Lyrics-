@@ -438,6 +438,7 @@
   let pollTimer = 0;
   let lastCheckAt = 0;
   let started = false;
+  let disposed = false;
   let unsubLines = null;
 
   /* ---- storage -------------------------------------------------------------
@@ -1267,6 +1268,7 @@
   }
 
   function buildUI() {
+    if (disposed) return;
     injectStyles();
     ensurePopup();
     if (!buttonHandle) {
@@ -1299,6 +1301,8 @@
   }
 
   function teardown() {
+    disposed = true;
+    window.removeEventListener("message", onMessage);
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = 0;
@@ -1337,17 +1341,23 @@
     if (style) style.remove();
     started = false;
     currentVideoId = null;
+    // Cleared last: the host re-injects the script on the next enable.
+    window.__ym_song_notes_loaded__ = false;
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
+
+  window.addEventListener("message", onMessage);
 
   function whenYTMod(callback, tries) {
+    // A disable that lands before the player exists must not be undone later.
+    if (disposed) return;
     if (window.YTMod && window.YTMod.player) return callback();
     // Cap the poll: an add-on that never finds the player must not keep a timer
     // alive for the page's lifetime (200 x 200ms is ~40s).

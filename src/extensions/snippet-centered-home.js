@@ -33,7 +33,6 @@
   window.__ym_centered_home_loaded__ = true;
 
   const EXT_ID = "snippet-centered-home";
-  const TAG = "[snippet:centered-home]";
   const STYLE_ID = "ym-ch-style";
 
   let armed = false;
@@ -293,27 +292,28 @@ ytmusic-nav-bar ytmusic-search-box .search-container {
     // The search box is re-centred on resize, and the nav is laid out after the
     // first paint of a SPA navigation, so re-measure on both.
     window.addEventListener("resize", syncLogoNavOffset);
-    console.log(TAG, "armed");
   }
 
   function teardown() {
     if (!armed) return;
     armed = false;
     if (logoPoll) { window.clearInterval(logoPoll); logoPoll = 0; }
+    window.removeEventListener("message", onMessage);
     window.removeEventListener("resize", syncLogoNavOffset);
     restoreLogo();
     const s = document.getElementById(STYLE_ID);
     if (s) s.remove();
     window.__ym_centered_home_loaded__ = false;
-    console.log(TAG, "torn down");
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.type !== "ytmod-ext" || data.id !== EXT_ID) return;
     if (data.action === "disable") teardown();
-  });
+  }
+
+  window.addEventListener("message", onMessage);
 
   arm();
 })();

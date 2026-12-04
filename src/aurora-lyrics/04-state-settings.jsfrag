@@ -282,6 +282,8 @@
   // File actions and status updates share these references with buildUI().
   let deletePermanentButton = null;
   let fileImportedNote = null;
+  let exportFormatControl = null;   // TTML / ALRC picker in the File tab
+  let exportButton = null;          // the single, format-aware export action
   let songCacheStatus = null;       // this-song cache line
   let songCacheClearButton = null;  // "Clear cache for this song"
   // { trackKey, track } queued by that button and released on the next track
@@ -340,6 +342,18 @@
   let communityOffsetRequestSeq = 0;
   let communityOffsetNotice = "";
   let communityOffsetNoticeError = false;
+  let communityOffsetErrorInfo = null;
+  let communityOffsetError = null;
+  let communityOffsetErrorCode = null;
+  let communityOffsetErrorMessage = null;
+  let communityOffsetErrorTitle = null;
+  let communityOffsetErrorRef = null;
+  let communityOffsetErrorCopy = null;
+  let communityOffsetErrorRetry = null;
+  // The ref whose error card is currently painted. The copy pill's "Copied"
+  // feedback survives ordinary re-renders; only a new failure or a hidden card
+  // resets it (see renderCommunityOffsetUI).
+  let communityOffsetErrorRenderedRef = "";
   const communityOffsetReported = new Set();
 
   let manualLyricsTrackKey = "";
@@ -354,6 +368,12 @@
   // the original file. Auto-fetched lyrics never populate this value.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";
+  // What the File tab's export card will write. It follows the file on screen
+  // (a TTML exports as TTML, everything else as ALRC); a manual pick holds for
+  // that track and import, then the recommendation takes over again. See
+  // refreshExportFormat / exportLyricsFile.
+  let exportFileFormat = "";
+  let exportFileFormatSource = "";
   // "Delete saved" should only act on the stored file currently on screen.
   let currentLyricsFromSavedFile = false;
   // True when the currently displayed lyrics are plain (unsynced) text loaded

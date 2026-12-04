@@ -103,7 +103,7 @@
         targetYOffset = LetterYOffsetSpline.at(1);
         // DELIBERATE DIVERGENCE FROM UPSTREAM.
         //
-        // Upstream uses targetGlow = GlowSpline.at(SungLetterGlow /* 0.2 */) for
+        // Upstream uses targetGlow = GlowSpline.at(0.2) for
         // a sung letter in an active word where no letter is currently active
         // (i.e. the playhead sits in a gap between letters). That LOOKS like a
         // small dim value, but the natural spline OVERSHOOTS on its 0 -> 1 rise,
@@ -116,7 +116,7 @@
         //
         // We keep the fix (settle to GlowSpline.at(1) = 0) rather than copying
         // upstream, because matching a known-bad artifact is not parity worth
-        // having. Swapping this line to `GlowSpline.at(SungLetterGlow)` restores
+        // having. Swapping this line to `GlowSpline.at(0.2)` restores
         // exact upstream behaviour if it is ever wanted for A/B comparison.
         //
         // NOTE this branch is normally UNREACHABLE, because a TTML word's letter

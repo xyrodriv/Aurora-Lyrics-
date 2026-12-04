@@ -270,6 +270,33 @@
       "aria-live": "polite",
       text: "Play a track to share an offset.",
     });
+    // Load failures get more than a status line: the HTTP status, a local
+    // reference, and a copy/retry pair the listener can act on. Rendered by
+    // renderCommunityOffsetUI (12-track-offset-sync) when a check fails.
+    const communityOffsetErrorHead = h("div", { class: "ym-sl-community-offset-error-head" });
+    communityOffsetErrorCode = h("span", { class: "ym-sl-community-offset-error-code" });
+    communityOffsetErrorTitle = h("span", { class: "ym-sl-community-offset-error-title", text: "Offset check failed" });
+    communityOffsetErrorHead.append(communityOffsetErrorCode, communityOffsetErrorTitle);
+    communityOffsetErrorMessage = h("div", { class: "ym-sl-community-offset-error-msg" });
+    communityOffsetErrorRef = h("div", { class: "ym-sl-community-offset-error-ref" });
+    communityOffsetErrorCopy = h("button", {
+      class: "ym-sl-community-offset-btn ym-sl-community-offset-ghost",
+      type: "button",
+      text: "Copy diagnostics",
+    });
+    communityOffsetErrorRetry = h("button", {
+      class: "ym-sl-community-offset-btn",
+      type: "button",
+      text: "Retry",
+    });
+    communityOffsetErrorCopy.addEventListener("click", () => { copyCommunityOffsetDiagnostics(communityOffsetErrorCopy); });
+    communityOffsetErrorRetry.addEventListener("click", () => { retryCommunityOffsetAction(); });
+    communityOffsetError = h("div", { class: "ym-sl-community-offset-error hidden" },
+      communityOffsetErrorHead,
+      communityOffsetErrorMessage,
+      communityOffsetErrorRef,
+      h("div", { class: "ym-sl-community-offset-error-actions" }, communityOffsetErrorCopy, communityOffsetErrorRetry)
+    );
     communityOffsetName = h("input", {
       class: "ym-sl-community-offset-name",
       type: "text",
@@ -336,7 +363,7 @@
       communityOffsetPostButton, communityOffsetUndoButton, communityOffsetReportButton
     );
     communityOffsetWrap.append(
-      communityOffsetHead, communityOffsetStatus, communityOffsetAccount, communityOffsetName, communityOffsetActions
+      communityOffsetHead, communityOffsetStatus, communityOffsetError, communityOffsetAccount, communityOffsetName, communityOffsetActions
     );
 
     // Options is a pill beside the song-layout switcher, in the empty band
@@ -362,35 +389,26 @@
     // containing block for fixed-position descendants and would trap + clip a
     // nested overlay (the panel also has overflow: hidden).
     const optionsOverlay = h("div", { class: "ym-sl-options-overlay ym-sl-op2 hidden" });
-    const optionsBottom = h("div", { class: "ym-sl-options-section" });
-    const exportButton = h("button", {
+    // Export is ONE card: a format picker and the button that writes it. The
+    // picker follows the file on screen (a TTML exports as TTML, everything else
+    // as ALRC), so neither format can hide behind the other or be stuck. See
+    // refreshExportFormat and exportLyricsFile.
+    exportFormatControl = buildSegmentedControl({
+      "aria-label": "Lyrics export format",
+      value: exportFileFormat || "alrc",
+      options: [
+        { value: "ttml", label: "TTML" },
+        { value: "alrc", label: "ALRC" },
+      ],
+      onChange: (format) => setExportFileFormat(format),
+    });
+    exportButton = h("button", {
       class: "ym-sl-import ym-sl-export-button",
       type: "button",
-      title: "Download the imported TTML without applying the current offset",
-      "aria-label": "Export imported TTML",
-      text: "Export",
-    });
-    const exportSyncButton = h("button", {
-      class: "ym-sl-import ym-sl-export-sync-button",
-      type: "button",
-      title: "Download the imported TTML with the current offset applied",
-      "aria-label": "Export imported TTML with sync",
-      text: "Export + sync",
-    });
-    const exportActions = h("div", { class: "ym-sl-export-actions hidden" }, exportButton, exportSyncButton);
-    exportButton.addEventListener("click", () => exportImportedTTML(false));
-    exportSyncButton.addEventListener("click", () => exportImportedTTML(true));
-    // ALRC export works from whatever the panel is drawing (LRC, TTML or a
-    // fetched file), not just from an imported TTML, so it sits outside the
-    // TTML-only group above.
-    const alfExportButton = h("button", {
-      class: "ym-sl-import ym-sl-export-alf-button",
-      type: "button",
-      title: "Download the current lyrics as an ALRC (.alrc) file with the offset applied",
-      "aria-label": "Export the current lyrics as an ALRC file",
       text: "Export .alrc",
     });
-    alfExportButton.addEventListener("click", () => exportALF(true));
+    exportButton.addEventListener("click", () => exportLyricsFile());
+    const exportActions = h("div", { class: "ym-sl-options-export-actions" }, exportFormatControl, exportButton);
     deletePermanentButton = h("button", {
       class: "ym-sl-import ym-sl-delete-permanent-button hidden",
       type: "button",
@@ -399,7 +417,6 @@
       text: "Delete saved",
     });
     deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
-    optionsBottom.append(importMode, importButton, alfExportButton, exportActions, deletePermanentButton);
 
     // (H) Cache section. Spicy Lyrics, Aurora Community and Unison results are
     // cached for up to 30 days; this exposes an explicit purge so a stale or
@@ -608,15 +625,19 @@
     },
       optionPageHead(
         "Lyrics file",
-        "Import a lyrics file, export ALRC or a TTML sync, or clear this song's lookup."
+        "Import a lyrics file, export the lyrics as TTML or ALRC, or clear this song's lookup."
       ),
       optionCard(
         "Import",
         "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
         importMode,
-        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton, alfExportButton),
-        exportActions,
+        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
         fileImportedNote
+      ),
+      optionCard(
+        "Export",
+        "Download the lyrics on screen in the chosen format, with this track's offset applied.",
+        exportActions
       ),
       optionCard(
         "This song's cache",
@@ -1019,6 +1040,7 @@
     lineScrollEl.addEventListener("pointerleave", clearSungRowHover, { passive: true });
     applySettings(currentSettings);
     document.body.appendChild(panelEl);
+    preloadNumericLabels();
     refreshTrack();
     mountTab();
     mountOptionsPill();

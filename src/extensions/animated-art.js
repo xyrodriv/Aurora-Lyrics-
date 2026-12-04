@@ -78,6 +78,12 @@
   let failAt = 0;
   let inflight = null;
   let enabled = true;
+  let syncTimer = 0;
+  let playTimer = 0;
+  // The container the surface was last placed in. The fast tick compares the
+  // freshly resolved parent against this, so placement only re-runs when the
+  // page has actually moved the artwork.
+  let lastPresentParent = null;
 
   function injectStyle() {
     if (document.getElementById(STYLE_ID)) return;
@@ -132,13 +138,22 @@
     }
   }
 
+  // Both lookups need a loose key ("The Weeknd" vs "the weeknd"), but they strip
+  // different trailing qualifiers: an album can ship as "... - EP", while a
+  // collection row is only ever marked "- Single".
+  const SINGLE_OR_EP = /\s*-\s*(single|ep)\s*$/i;
+  const SINGLE_ONLY = /\s*-\s*single\s*$/i;
+
+  function normalizeName(value, qualifier) {
+    return String(value || "")
+      .toLowerCase()
+      .replace(qualifier, "")
+      .replace(/[^a-z0-9]+/g, "");
+  }
+
   function sameRelease(a, b) {
-    const norm = (v) =>
-      String(v || "")
-        .toLowerCase()
-        .replace(/\s*-\s*(single|ep)\s*$/i, "")
-        .replace(/[^a-z0-9]+/g, "");
-    return !!norm(a) && norm(a) === norm(b);
+    const left = normalizeName(a, SINGLE_OR_EP);
+    return !!left && left === normalizeName(b, SINGLE_OR_EP);
   }
 
   async function search(artist, album) {
@@ -159,19 +174,14 @@
   // whose TRACK name matches, prefer a non-single collection.
   function pickCollection(json, artist, title) {
     const rows = (json && json.results) || [];
-    const norm = (v) =>
-      String(v || "")
-        .toLowerCase()
-        .replace(/\s*-\s*single\s*$/i, "")
-        .replace(/[^a-z0-9]+/g, "");
-    const wantTrack = norm(title);
-    const wantArtist = norm(artist);
+    const wantTrack = normalizeName(title, SINGLE_ONLY);
+    const wantArtist = normalizeName(artist, SINGLE_ONLY);
     let single = "";
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       if (!row || !row.collectionName) continue;
-      if (wantTrack && norm(row.trackName) !== wantTrack) continue;
-      const rowArtist = norm(row.artistName);
+      if (wantTrack && normalizeName(row.trackName, SINGLE_ONLY) !== wantTrack) continue;
+      const rowArtist = normalizeName(row.artistName, SINGLE_ONLY);
       if (wantArtist && rowArtist && rowArtist.indexOf(wantArtist) < 0 && wantArtist.indexOf(rowArtist) < 0) continue;
       const collection = String(row.collectionName);
       if (/\bsingle\b|\bremix/i.test(collection)) {
@@ -576,9 +586,9 @@
   }
 
   function followPlayback() {
-    // The interval is never cleared (it has to survive a settings toggle), so
-    // this guard is what makes "disabled" stick: without it the 250ms tick kept
-    // calling present() and rebuilt the surface right after teardownAll().
+    // Belt and braces: teardown() clears both loops, but a tick already in
+    // flight can still land afterwards, so the flag is what makes "disabled"
+    // stick.
     if (!enabled) return;
     // Track boundary first, before anything is re-presented: drop the previous
     // cover the moment the song changes, so it cannot linger over the new art
@@ -596,8 +606,19 @@
     // Run the placement check on the fast tick as well: the fullscreen pane
     // appears a beat after the overlay opens, and waiting for the 1.2s sync
     // would put the still cover back on screen for that beat — the exact flash
-    // this reparenting exists to remove.
-    if (value && value.url) present(value.url);
+    // this reparenting exists to remove. It is gated on the RESOLVED PARENT, not
+    // on present() itself: present() costs three document-wide queries plus a
+    // bridge call, and at 250ms that was the hottest idle loop in the add-on.
+    // A parent that has not changed cannot need a new placement, and a parent
+    // that has (overlay opening, its pane rendering, Hits drawing its artwrap,
+    // a YTM re-render of the square) fires on the next tick. Anything the gate
+    // skips is still picked up by sync() within 1.2s.
+    if (value && value.url) {
+      const surface = surfaces.get("art");
+      if (!surface || !surface.host.isConnected || surfaceParent() !== lastPresentParent) {
+        present(value.url);
+      }
+    }
     if (!surfaces.size) return;
     const paused = playerPaused();
     surfaces.forEach((surface, kind) => {
@@ -685,6 +706,10 @@
     }
     const byType = hasVideoNow();
     const parent = surfaceParent();
+    // What the fast tick compares against: the container this state resolved to,
+    // whether or not it can show artwork right now. A music video records the
+    // page square and stops the surface, so the tick does not churn on it.
+    lastPresentParent = parent;
     const surface = surfaces.get("art");
     if (!parent || byType === true) {
       if (surface) stopSurface(surface);
@@ -751,18 +776,27 @@
   }
 
   /* ---- host wiring ------------------------------------------------------- */
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
-    if (!data || typeof data !== "object") return;
-    if (data.type === "ytmod-settings" && data.id === EXT_ID) {
-      enabled = !data.settings || data.settings.enabled !== false;
-      if (!enabled) teardownAll();
-      else sync();
+    if (!data || typeof data !== "object" || data.id !== EXT_ID) return;
+    // `ytmod-ext` is the host's ONLY disable signal: a settings envelope never
+    // carries `enabled`, so without this branch the surfaces and both timers
+    // outlived the toggle.
+    if (data.type === "ytmod-ext") {
+      if (data.action === "disable") teardown();
+      return;
     }
-  });
+    if (data.type !== "ytmod-settings") return;
+    if (data.settings && data.settings.enabled === false) {
+      teardown();
+      return;
+    }
+    enabled = true;
+    sync();
+  }
 
-  document.addEventListener("visibilitychange", () => {
+  function onVisibilityChange() {
     if (document.hidden) {
       surfaces.forEach((surface) => {
         try {
@@ -772,7 +806,30 @@
     } else {
       sync();
     }
-  });
+  }
+
+  // The host re-injects this script on every enable, so teardown only has to
+  // leave the page as it found it; the next injection builds everything again.
+  // Clearing the two loops matters: without it every enable would leave another
+  // pair of timers alive for the life of the tab.
+  function teardown() {
+    enabled = false;
+    if (syncTimer) { clearInterval(syncTimer); syncTimer = 0; }
+    if (playTimer) { clearInterval(playTimer); playTimer = 0; }
+    window.removeEventListener("message", onMessage);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    teardownAll();
+    key = "";
+    value = null;
+    lastTrackId = "";
+    resolving = false;
+    retryAt = 0;
+    failAt = 0;
+    inflight = null;
+    const style = document.getElementById(STYLE_ID);
+    if (style) style.remove();
+    window.__ym_animated_art_loaded__ = false;
+  }
 
   // Cross-add-on bridge: every Kawarp in the extension (page backdrop, the NPV
   // rail snippet, PiP) samples artwork through this. Only a surface that is
@@ -793,10 +850,12 @@
   };
 
   injectStyle();
+  window.addEventListener("message", onMessage);
+  document.addEventListener("visibilitychange", onVisibilityChange);
   try {
     window.postMessage({ type: "ytmod-settings-request", id: EXT_ID }, "*");
   } catch (_) {}
-  setInterval(sync, TICK_MS);
-  setInterval(followPlayback, PLAY_TICK_MS);
+  syncTimer = setInterval(sync, TICK_MS);
+  playTimer = setInterval(followPlayback, PLAY_TICK_MS);
   sync();
 })();

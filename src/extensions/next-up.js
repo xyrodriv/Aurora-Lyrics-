@@ -225,6 +225,7 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   let artEl = null;
   let titleEl = null;
   let tickTimer = 0;
+  let disposed = false;
   let swapTimer = 0;
   let fitTimer = 0;
   let currentKey = "";
@@ -242,9 +243,13 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   }
 
   function whenYTMod(cb) {
+    // A disable that lands before the player exists must not be undone later, so
+    // every path out of this retry checks disposed.
+    if (disposed) return;
     if (window.YTMod && window.YTMod.player) { cb(); return; }
     let tries = 0;
     const timer = setInterval(() => {
+      if (disposed) { clearInterval(timer); return; }
       if (window.YTMod && window.YTMod.player) { clearInterval(timer); cb(); return; }
       if (++tries > 200) clearInterval(timer);
     }, 100);
@@ -757,6 +762,7 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   }
 
   function start() {
+    if (disposed) return;
     buildChip();
     ensureMounted();
     watchRows();
@@ -767,6 +773,8 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   }
 
   function teardown() {
+    disposed = true;
+    window.removeEventListener("message", onMessage);
     if (tickTimer) { window.clearInterval(tickTimer); tickTimer = 0; }
     if (swapTimer) { clearTimeout(swapTimer); swapTimer = 0; }
     if (fitTimer) { clearTimeout(fitTimer); fitTimer = 0; }
@@ -786,16 +794,20 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
     currentKey = "";
     const style = document.getElementById(STYLE_ID);
     if (style) style.remove();
+    // Cleared last: the host re-injects the script on the next enable, and the
+    // fresh instance has to get past this guard to do anything.
+    window.__ym_next_up_loaded__ = false;
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") { applySettings(data.settings); return; }
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
 
+  window.addEventListener("message", onMessage);
   whenYTMod(() => { start(); });
 })();

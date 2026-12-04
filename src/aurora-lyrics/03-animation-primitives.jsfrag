@@ -289,13 +289,13 @@
   ]);
 
   // Upstream's residual-glow point for a sung letter in a word with no active
-  // letter. NOTE it evaluates to ~1.21 (the natural spline overshoots its own
-  // 0 -> 1 rise), NOT a small dim value — see the letter branch in
-  // animateLetters() for why we deliberately do NOT apply it. Kept here as the
-  // documented upstream value so an A/B can flip the behaviour in one line.
+  // letter is 0.2. NOTE it evaluates to ~1.21 (the natural spline overshoots
+  // its own 0 -> 1 rise), NOT a small dim value — see the letter branch in
+  // animateLetters() for why we deliberately do NOT apply it. The value is not
+  // bound to a name here because this build never reads it; 18-animation.jsfrag
+  // documents the one-line swap (`GlowSpline.at(0.2)`) for an A/B.
   // (Was documented as ~1.07 before the spline fix; the corrected
   // curve moves it to 1.21, which is 18.5px blur / 224% opacity, not less.)
-  const SungLetterGlow = 0.2;
 
   // Simple lyrics (Apple Music style): upstream STUBS the Scale and Glow springs
   // out in this mode. createWordSprings and createDotSprings both return no-ops

@@ -31,7 +31,8 @@
   const TAG = "[snippet:npv]";
   /* Kawarp 1.3.1 (MIT, Better Lyrics) inlined. A separate <script src> did not
      load in this browser, so the class lives in this IIFE instead — no network
-     request, no page-world global, no CSP dependency. Licence:/n     src/extensions/kawarp-video.LICENSE.txt */
+     request, no page-world global, no CSP dependency. Licence:
+     src/extensions/kawarp-video.LICENSE.txt */
   const KawarpClass = (function () {
 "use strict";
 /**

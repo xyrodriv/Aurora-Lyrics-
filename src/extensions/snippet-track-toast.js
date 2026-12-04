@@ -3,8 +3,8 @@
  *
  * v0.1.0.
  *
- * The user asked for a real WINDOWS notification on every track change, with the cover
- * art. That is reachable directly from the page: `new Notification(title, opts)`
+ * A real Windows notification on every track change, with the cover art. That
+ * is reachable directly from the page: `new Notification(title, opts)`
  * raises a genuine OS notification, and `icon` takes a URL — so the player bar's
  * own artwork can be passed straight through. No extension permission and no
  * manifest change are needed, because this uses the PAGE's Notification API
@@ -24,9 +24,11 @@
  *     change is a fresh, re-alerting notification. To keep them from piling up
  *     when skipping fast, the previous one is closed explicitly on each change
  *     (and on teardown), leaving exactly one visible at a time.
- *   - Permission is requested on enable. Browsers only honour that from a user
- *     gesture, and toggling the snippet on IS one — but if the prompt was already
- *     dismissed the state is logged rather than fought.
+ *   - Permission is asked for on the first real gesture on the page, not at
+ *     injection: Chrome only shows the prompt from a user gesture, and this
+ *     script is injected from a message handler. Once the answer is denied
+ *     there is no re-prompt path, so the snippet stays quiet rather than
+ *     fighting it.
  */
 (function () {
   "use strict";
@@ -34,7 +36,6 @@
   window.__ym_track_toast_loaded__ = true;
 
   const EXT_ID = "snippet-track-toast";
-  const TAG = "[snippet:toast]";
   const POLL_MS = 900;
 
   let armed = false;
@@ -80,35 +81,40 @@
     };
   }
 
-  function ensurePermission() {
-    try {
-      if (typeof Notification === "undefined") {
-        console.log(TAG, "Notification API not available");
-        return;
-      }
-      console.log(TAG, "notification permission:", Notification.permission);
-      if (Notification.permission === "default") {
-        Notification.requestPermission().then(
-          (p) => console.log(TAG, "permission now:", p),
-          (e) => console.log(TAG, "permission request failed:", String(e && e.message))
-        );
-      }
-    } catch (e) {
-      console.log(TAG, "permission probe failed:", String(e && e.message));
-    }
+  // Chrome only shows the permission prompt from a real user gesture. Injection
+  // is not one, so the request waits for the first click or key press on the
+  // page instead of firing from arm() and being refused outright. Once the
+  // answer is denied there is no re-prompt, so a settled state is left alone.
+  let permissionCleanup = null;
+
+  function askForPermission() {
+    if (typeof Notification === "undefined") return;
+    if (Notification.permission !== "default") return;
+    let stop = null;
+    const onGesture = () => {
+      if (stop) stop();
+      try {
+        const pending = Notification.requestPermission();
+        if (pending && typeof pending.then === "function") pending.then(() => {}, () => {});
+      } catch (e) {}
+    };
+    stop = () => {
+      permissionCleanup = null;
+      window.removeEventListener("pointerdown", onGesture, true);
+      window.removeEventListener("keydown", onGesture, true);
+    };
+    permissionCleanup = stop;
+    window.addEventListener("pointerdown", onGesture, true);
+    window.addEventListener("keydown", onGesture, true);
   }
 
   function notify(info) {
     try {
       if (typeof Notification === "undefined") return;
-      if (Notification.permission !== "granted") {
-        console.log(TAG, "no permission (" + Notification.permission + ") — not shown");
-        return;
-      }
+      if (Notification.permission !== "granted") return;
       // NO tag, on purpose. A tag makes Windows UPDATE the existing notification
-      // in place: it shows the new song but never pops again — exactly what 
-      // was reported: "it just changes that existing notification ... and never shows".
-      // Without a tag every change is a fresh notification that actually alerts.
+      // in place: the song changes, but it never pops again. Without a tag every
+      // change is a fresh notification that actually alerts.
       // To stop them piling up when skipping fast, the previous one is closed
       // explicitly instead — one visible notification, and it re-alerts each time.
       if (lastNotification) {
@@ -123,10 +129,7 @@
       n.onclick = () => {
         try { window.focus(); n.close(); } catch (e) {}
       };
-      console.log(TAG, "notified:", info.title, "/", info.artist, "| art:", info.art ? "yes" : "no");
-    } catch (e) {
-      console.log(TAG, "notify failed:", String(e && e.message));
-    }
+    } catch (e) {}
   }
 
   function sync() {
@@ -136,47 +139,45 @@
     lastId = id;
     if (first) {
       // Baseline only — do not announce whatever was already playing.
-      console.log(TAG, "baseline track:", id);
       return;
     }
     const info = trackInfo();
-    if (!info) {
-      console.log(TAG, "track changed to " + id + " but the player bar was not readable");
-      return;
-    }
-    console.log(TAG, "track changed ->", id, "|", info.title, "/", info.artist);
+    if (!info) return;
     notify(info);
   }
 
   function arm() {
     if (armed) return;
     armed = true;
-    ensurePermission();
+    askForPermission();
     sync();
     poll = window.setInterval(sync, POLL_MS);
-    console.log(TAG, "armed — a notification on every track change");
   }
 
   function teardown() {
     if (!armed) return;
     armed = false;
+    window.removeEventListener("message", onMessage);
+    if (permissionCleanup) { permissionCleanup(); permissionCleanup = null; }
     if (poll) { window.clearInterval(poll); poll = 0; }
     if (lastNotification) {
       try { lastNotification.close(); } catch (e) {}
       lastNotification = null;
     }
     lastId = "";
+    // Cleared last: the host re-injects the script on the next enable.
     window.__ym_track_toast_loaded__ = false;
-    console.log(TAG, "torn down");
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
+
+  window.addEventListener("message", onMessage);
 
   arm();
 })();

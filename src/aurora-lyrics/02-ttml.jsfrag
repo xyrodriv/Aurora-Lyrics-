@@ -252,6 +252,20 @@
     }
   }
 
+  // The body of a <p> with its backing vocals taken out. A line-synced export
+  // writes its lead as bare text and its backing vocals as <span ttm:role="x-bg">,
+  // so stripping tags alone would read the backing vocal as part of the line —
+  // the whole point of this helper (used for the span-less text fallback below).
+  function leadBodyWithoutBackground(markup, backgroundNodes) {
+    return backgroundNodes
+      .slice()
+      .sort((a, b) => b.openStart - a.openStart)
+      .reduce(
+        (rest, node) => rest.slice(0, node.openStart) + " " + rest.slice(node.closeEnd),
+        String(markup)
+      );
+  }
+
   // Returns the compact TTML form used by the YTMod adapter.
   function parseTTML(xml) {
     const parsed = [];
@@ -389,7 +403,7 @@
           // `continue` below, the parse returns nothing, and loadTTML reports a
           // failure. That is why lrc.red fetched line-level TTML and then silently
           // fell through to the next source.
-          decodeEntities(String(body).replace(/<[^>]*>/g, " "))
+          decodeEntities(leadBodyWithoutBackground(body, backgroundNodes).replace(/<[^>]*>/g, " "))
             .replace(/\s+/g, " ")
             .trim();
       if (!plainText && !words.length && !background.length) continue;

@@ -1143,12 +1143,6 @@
     return true;
   }
 
-  function setTTMLExportVisibility() {
-    const exportActions = document.querySelector(".ym-sl-options-overlay .ym-sl-export-actions");
-    if (!exportActions) return;
-    exportActions.classList.toggle("hidden", currentTTMLSource !== "imported" || !importedTTMLXml);
-  }
-
   const LOCAL_LYRICS_UPLOADER = { id: "local", username: "Local Database", url: "", avatar: "", local: true };
 
   function loadTTML(xml, source) {
@@ -1163,7 +1157,7 @@
       currentLyricsIsTTML = false;
       currentTTMLSource = "none";
       importedTTMLXml = "";
-      setTTMLExportVisibility();
+      refreshExportFormat();
       showLyricsMessage("Could not parse that TTML. Try an .ttml export with timed <p> lines.");
       return false;
     }
@@ -1210,7 +1204,7 @@
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    setTTMLExportVisibility();
+    refreshExportFormat();
     return applied;
   }
 
@@ -1237,7 +1231,7 @@
     staticLyricsActive = false;
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    setTTMLExportVisibility();
+    refreshExportFormat();
     return applied;
   }
 
@@ -1272,7 +1266,7 @@
           parsedLyricsfile.some((line) => line && line.timed === true);
         const applied = applyParsedLyrics(parsedLyricsfile);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-        setTTMLExportVisibility();
+        refreshExportFormat();
         return applied;
       }
       if (data.hasWordSync === true) {
@@ -1290,13 +1284,13 @@
       const parsed = parsePlain(data.plainLyrics);
       const applied = applyParsedLyrics(parsed);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-      setTTMLExportVisibility();
+      refreshExportFormat();
       return applied;
     }
     staticLyricsActive = false;
     adBreakNoteResult("none", "");
     showLyricsMessage(NO_LYRICS_MESSAGE);
-    setTTMLExportVisibility();
+    refreshExportFormat();
     return false;
   }
 

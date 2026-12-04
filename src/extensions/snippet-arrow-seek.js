@@ -36,7 +36,6 @@
   window.__ym_arrow_seek_loaded__ = true;
 
   const EXT_ID = "snippet-arrow-seek";
-  const TAG = "[snippet:arrow-seek]";
   const DEFAULT_STEP_SECONDS = 5;
   const MAX_STEP_SECONDS = 30;
   const LARGE_MULTIPLIER = 3; // Shift
@@ -91,9 +90,6 @@
     };
 
     window.addEventListener("keydown", onKeyDown, true);
-    const stepSeconds = stepMs / 1000;
-    console.log(TAG, "armed — ArrowLeft/Right seek " + stepSeconds + "s (Shift " +
-      (stepSeconds * LARGE_MULTIPLIER) + "s)");
   }
 
   function teardown() {
@@ -103,11 +99,11 @@
       window.removeEventListener("keydown", onKeyDown, true);
       onKeyDown = null;
     }
+    window.removeEventListener("message", onMessage);
     window.__ym_arrow_seek_loaded__ = false;
-    console.log(TAG, "torn down");
   }
 
-  window.addEventListener("message", (event) => {
+  function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.id !== EXT_ID) return;
@@ -121,7 +117,9 @@
     }
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") teardown();
-  });
+  }
+
+  window.addEventListener("message", onMessage);
 
   // Ask for the saved settings BEFORE arming, so the very first keypress already
   // uses the user's step instead of the default.
