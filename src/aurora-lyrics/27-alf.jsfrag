@@ -6,6 +6,7 @@
      first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an optional explicit end,
      (bg) / (duet) flags, and the same end-inference order.
 
+     This codec is read-only: ALRC export was withdrawn, so there is no writer.
      Everything below is pure: no DOM, no bundle state. That keeps the codec
      testable on its own and stops a parser detail from depending on the panel. */
   const ALF_VERSION_LINE = "[1]";
@@ -148,55 +149,4 @@
       if (!line.background) previousForeground[lane] = group;
     }
     return groups;
-  }
-
-  function alfWriteTime(timeMs) {
-    const minutes = String(Math.floor(timeMs / 60000)).padStart(2, "0");
-    const seconds = String(Math.floor(timeMs / 1000) % 60).padStart(2, "0");
-    const fraction = String(timeMs % 1000).padStart(3, "0");
-    return `[${minutes}:${seconds}.${fraction}]`;
-  }
-
-  function alfOneLine(text) {
-    return String(text == null ? "" : text).replace(/[\r\n]+/g, " ").trim();
-  }
-
-  function stringifyALF(alfDoc) {
-    const doc = alfDoc || {};
-    const lines = Array.isArray(doc.lines) ? doc.lines : [];
-    if (!lines.length) throw alfFail("Add lyric lines before exporting ALRC.");
-    const header = [ALF_VERSION_LINE];
-    const tags = [
-      ["title", doc.titles || []],
-      ["artist", doc.artists || []],
-      ["songwriters", [(doc.songwriters || [])
-        .map((name) => alfOneLine(name).replace(/[\\,]/g, "\\$&"))
-        .filter(Boolean)
-        .join(", ")]],
-    ];
-    for (const [tag, values] of tags) {
-      for (const value of values.map(alfOneLine).filter(Boolean)) {
-        header.push(`[${tag}:${value}]`);
-      }
-    }
-    const rows = lines.map((line, index) => {
-      const start = Math.round(line.startMs);
-      const end = line.endMs === undefined ? undefined : Math.round(line.endMs);
-      if (
-        !Number.isSafeInteger(start) ||
-        start < 0 ||
-        (end !== undefined && (!Number.isSafeInteger(end) || end <= start))
-      ) {
-        throw alfFail(
-          `Set valid start and end times on lyric line ${index + 1} before exporting ALRC.`
-        );
-      }
-      const flags = (line.background ? "(bg)" : "") + (line.duet ? "(duet)" : "");
-      // A backslash of its own must be doubled, and a trailing timestamp-shaped
-      // tail must be escaped so the reader does not take it for an end.
-      const text = alfOneLine(line.text).replace(/\\/g, "\\\\").replace(ALF_END_RE, "\\$&");
-      if (!text) throw alfFail("ALRC lyric lines must contain text.");
-      return flags + alfWriteTime(start) + text + (end === undefined ? "" : alfWriteTime(end));
-    });
-    return [header.join("\n"), "", rows.join("\n"), ""].join("\n");
   }

@@ -836,6 +836,10 @@
   border-right: 1px solid rgba(255,255,255,.06);
   overflow-y: auto;
 }
+/* A title-only release has no notes column, so the
+   aside takes the full width instead of leaving a blank second pane. */
+.ym-upd-card.is-notes-empty .ym-upd-body { grid-template-columns: minmax(0, 1fr); }
+.ym-upd-card.is-notes-empty .ym-upd-aside { border-right: 0; }
 .ym-upd-vmeta { display: flex; flex-direction: column; gap: 3px; }
 .ym-upd-vlabel {
   font-size: 10px;

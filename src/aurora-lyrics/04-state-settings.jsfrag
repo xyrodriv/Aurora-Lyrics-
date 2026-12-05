@@ -286,8 +286,7 @@
   // File actions and status updates share these references with buildUI().
   let deletePermanentButton = null;
   let fileImportedNote = null;
-  let exportFormatControl = null;   // TTML / ALRC picker in the File tab
-  let exportButton = null;          // the single, format-aware export action
+  let exportButton = null;          // exports an imported TTML, nothing else
   let songCacheStatus = null;       // this-song cache line
   let songCacheClearButton = null;  // "Clear cache for this song"
   // { trackKey, track } queued by that button and released on the next track
@@ -368,16 +367,11 @@
   let lastLyricsFileError = "";
   let importedLyricsFormat = "";
   let currentLyricsIsTTML = false;
-  // Raw TTML is retained only for user-imported lyrics so export can preserve
-  // the original file. Auto-fetched lyrics never populate this value.
+  // Raw TTML is retained only for lyrics the user imported, because those are
+  // the only lyrics the File tab may export. Auto-fetched lyrics never populate
+  // this value. See canExportTTML / exportTTMLFile.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";
-  // What the File tab's export card will write. It follows the file on screen
-  // (a TTML exports as TTML, everything else as ALRC); a manual pick holds for
-  // that track and import, then the recommendation takes over again. See
-  // refreshExportFormat / exportLyricsFile.
-  let exportFileFormat = "";
-  let exportFileFormatSource = "";
   // "Delete saved" should only act on the stored file currently on screen.
   let currentLyricsFromSavedFile = false;
   // True when the currently displayed lyrics are plain (unsynced) text loaded

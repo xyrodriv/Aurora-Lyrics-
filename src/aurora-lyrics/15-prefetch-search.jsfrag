@@ -694,7 +694,11 @@
     if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
 
     if (!force && savedFile) {
-      if (loadLyricsFile(savedFile, durationMs, "external")) {
+      // A saved TTML is stored as its raw XML string, while LRC and ALRC
+      // imports are stored as format objects. The raw string is the user's own
+      // import, so load it as one: it is the only saved file Export may write.
+      const savedSource = typeof savedFile === "string" ? "imported" : "external";
+      if (loadLyricsFile(savedFile, durationMs, savedSource)) {
         currentLyricsFromSavedFile = true;
         refreshFileTabState();
         return;

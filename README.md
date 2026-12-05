@@ -23,9 +23,10 @@ only accepts a match it ranks exact (or likely, for small padding). If every
 source misses, search LRCLIB yourself from the panel and apply a match by hand.
 
 **Your own files.** Drop a TTML in and it renders immediately — temporarily, or
-saved per track so it survives a reload. Export it back out untouched, or use
-**Export + Sync** to bake the offset you dialled in into every `begin`/`end`.
-Both are saved with the file's own mixed time formats intact.
+saved per track so it survives a reload. Export writes that TTML back out with
+the offset you dialled in baked into every `begin`/`end`, keeping the file's
+metadata and word markup intact. Only a TTML you imported can be exported;
+provider lyrics and ALRC files have no export.
 
 **Timing you can fix.** Separate song and video offsets, a global nudge, a
 pause-sync point for music videos that drift after a break, and offsets shared

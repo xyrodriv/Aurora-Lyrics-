@@ -975,8 +975,8 @@
       justify-content: center;
       text-align: center;
     }
-    /* Export card: the format picker is full width like the import mode, and the
-       one button under it writes whatever format is picked. */
+    /* Export card: one full-width button, so the card reads as a single action
+       (only a TTML the user imported can be written). */
     .ym-sl-options-export-actions {
       display: grid;
       grid-template-columns: 1fr;

@@ -389,26 +389,20 @@
     // containing block for fixed-position descendants and would trap + clip a
     // nested overlay (the panel also has overflow: hidden).
     const optionsOverlay = h("div", { class: "ym-sl-options-overlay ym-sl-op2 hidden" });
-    // Export is ONE card: a format picker and the button that writes it. The
-    // picker follows the file on screen (a TTML exports as TTML, everything else
-    // as ALRC), so neither format can hide behind the other or be stuck. See
-    // refreshExportFormat and exportLyricsFile.
-    exportFormatControl = buildSegmentedControl({
-      "aria-label": "Lyrics export format",
-      value: exportFileFormat || "alrc",
-      options: [
-        { value: "ttml", label: "TTML" },
-        { value: "alrc", label: "ALRC" },
-      ],
-      onChange: (format) => setExportFileFormat(format),
-    });
+    // Export is ONE card with ONE action, and it only ever writes a TTML the
+    // user imported. Provider lyrics are not exportable: the button stays
+    // disabled until an import gives the File tab raw XML to write. See
+    // canExportTTML / refreshExportButton / exportTTMLFile.
     exportButton = h("button", {
       class: "ym-sl-import ym-sl-export-button",
       type: "button",
-      text: "Export .alrc",
+      text: "Export .ttml",
+      title: "Only a TTML file you imported can be exported",
+      "aria-label": "Export the TTML file you imported",
     });
-    exportButton.addEventListener("click", () => exportLyricsFile());
-    const exportActions = h("div", { class: "ym-sl-options-export-actions" }, exportFormatControl, exportButton);
+    exportButton.disabled = true;
+    exportButton.addEventListener("click", () => exportTTMLFile());
+    const exportActions = h("div", { class: "ym-sl-options-export-actions" }, exportButton);
     deletePermanentButton = h("button", {
       class: "ym-sl-import ym-sl-delete-permanent-button hidden",
       type: "button",
@@ -625,7 +619,7 @@
     },
       optionPageHead(
         "Lyrics file",
-        "Import a lyrics file, export the lyrics as TTML or ALRC, or clear this song's lookup."
+        "Import a lyrics file, export a TTML you imported, or clear this song's lookup."
       ),
       optionCard(
         "Import",
@@ -636,7 +630,7 @@
       ),
       optionCard(
         "Export",
-        "Download the lyrics on screen in the chosen format, with this track's offset applied.",
+        "Writes back the TTML file you imported, with this track's offset applied. Lyrics loaded from a provider can't be exported.",
         exportActions
       ),
       optionCard(

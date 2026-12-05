@@ -7593,10 +7593,12 @@
             h("p", { class: "ym-upd-sect", text: section.title })
           ), ul));
       }
-    } else {
+    } else if (!release.title) {
       notes.appendChild(h("p", { class: "ym-upd-empty", text: "No release notes for this version yet." }));
     }
-    body.appendChild(notes);
+    // A release whose notes are only its title (no New/Fixed bullets) must not
+    // leave an empty padded block under that title.
+    if (notes.childElementCount) body.appendChild(notes);
 
     const ok = h("button", { class: "ym-upd-btn primary", type: "button",
       text: isUpdated ? "Got it" : "OK" });
@@ -7617,7 +7619,11 @@
       release.title ? h("p", { class: "ym-upd-sub", text: release.title }) : null
     );
     ensurePanelFont();
-    const card = h("div", { class: "ym-upd-card " + (isUpdated ? "is-updated" : "is-available"), role: "dialog", "aria-modal": "true",
+    // A release whose notes are only its title has no second column to fill, so
+    // the card drops the notes/aside split and reads as one deliberate block.
+    const cardClass = "ym-upd-card " + (isUpdated ? "is-updated" : "is-available") +
+      (sections.length ? "" : " is-notes-empty");
+    const card = h("div", { class: cardClass, role: "dialog", "aria-modal": "true",
       "aria-label": isUpdated ? "Aurora Lyrics updated" : "A newer version of Aurora Lyrics is on the way" },
       h("div", { class: "ym-upd-head" }, heading, x),
       body,

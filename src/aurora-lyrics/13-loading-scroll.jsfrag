@@ -1157,7 +1157,7 @@
       currentLyricsIsTTML = false;
       currentTTMLSource = "none";
       importedTTMLXml = "";
-      refreshExportFormat();
+      refreshExportButton();
       showLyricsMessage("Could not parse that TTML. Try an .ttml export with timed <p> lines.");
       return false;
     }
@@ -1204,7 +1204,7 @@
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    refreshExportFormat();
+    refreshExportButton();
     return applied;
   }
 
@@ -1231,7 +1231,7 @@
     staticLyricsActive = false;
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    refreshExportFormat();
+    refreshExportButton();
     return applied;
   }
 
@@ -1266,7 +1266,7 @@
           parsedLyricsfile.some((line) => line && line.timed === true);
         const applied = applyParsedLyrics(parsedLyricsfile);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-        refreshExportFormat();
+        refreshExportButton();
         return applied;
       }
       if (data.hasWordSync === true) {
@@ -1284,13 +1284,13 @@
       const parsed = parsePlain(data.plainLyrics);
       const applied = applyParsedLyrics(parsed);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-      refreshExportFormat();
+      refreshExportButton();
       return applied;
     }
     staticLyricsActive = false;
     adBreakNoteResult("none", "");
     showLyricsMessage(NO_LYRICS_MESSAGE);
-    refreshExportFormat();
+    refreshExportButton();
     return false;
   }
 

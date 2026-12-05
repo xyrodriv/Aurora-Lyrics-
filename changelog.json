@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "1.8.0",
+      "date": "2026-12-05",
+      "title": "Bug fix",
+      "features": [],
+      "fixes": []
+    },
+    {
       "version": "1.7.2",
       "date": "2026-12-04",
       "title": "Winter mode, Apple Music lyrics, gapless playback, and an audio-reactive Kawarp.",

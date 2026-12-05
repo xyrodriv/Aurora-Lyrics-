@@ -1692,8 +1692,7 @@
   // File actions and status updates share these references with buildUI().
   let deletePermanentButton = null;
   let fileImportedNote = null;
-  let exportFormatControl = null;   // TTML / ALRC picker in the File tab
-  let exportButton = null;          // the single, format-aware export action
+  let exportButton = null;          // exports an imported TTML, nothing else
   let songCacheStatus = null;       // this-song cache line
   let songCacheClearButton = null;  // "Clear cache for this song"
   // { trackKey, track } queued by that button and released on the next track
@@ -1774,16 +1773,11 @@
   let lastLyricsFileError = "";
   let importedLyricsFormat = "";
   let currentLyricsIsTTML = false;
-  // Raw TTML is retained only for user-imported lyrics so export can preserve
-  // the original file. Auto-fetched lyrics never populate this value.
+  // Raw TTML is retained only for lyrics the user imported, because those are
+  // the only lyrics the File tab may export. Auto-fetched lyrics never populate
+  // this value. See canExportTTML / exportTTMLFile.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";
-  // What the File tab's export card will write. It follows the file on screen
-  // (a TTML exports as TTML, everything else as ALRC); a manual pick holds for
-  // that track and import, then the recommendation takes over again. See
-  // refreshExportFormat / exportLyricsFile.
-  let exportFileFormat = "";
-  let exportFileFormatSource = "";
   // "Delete saved" should only act on the stored file currently on screen.
   let currentLyricsFromSavedFile = false;
   // True when the currently displayed lyrics are plain (unsynced) text loaded
@@ -3286,8 +3280,8 @@
       justify-content: center;
       text-align: center;
     }
-    /* Export card: the format picker is full width like the import mode, and the
-       one button under it writes whatever format is picked. */
+    /* Export card: one full-width button, so the card reads as a single action
+       (only a TTML the user imported can be written). */
     .ym-sl-options-export-actions {
       display: grid;
       grid-template-columns: 1fr;
@@ -13895,26 +13889,20 @@
     // containing block for fixed-position descendants and would trap + clip a
     // nested overlay (the panel also has overflow: hidden).
     const optionsOverlay = h("div", { class: "ym-sl-options-overlay ym-sl-op2 hidden" });
-    // Export is ONE card: a format picker and the button that writes it. The
-    // picker follows the file on screen (a TTML exports as TTML, everything else
-    // as ALRC), so neither format can hide behind the other or be stuck. See
-    // refreshExportFormat and exportLyricsFile.
-    exportFormatControl = buildSegmentedControl({
-      "aria-label": "Lyrics export format",
-      value: exportFileFormat || "alrc",
-      options: [
-        { value: "ttml", label: "TTML" },
-        { value: "alrc", label: "ALRC" },
-      ],
-      onChange: (format) => setExportFileFormat(format),
-    });
+    // Export is ONE card with ONE action, and it only ever writes a TTML the
+    // user imported. Provider lyrics are not exportable: the button stays
+    // disabled until an import gives the File tab raw XML to write. See
+    // canExportTTML / refreshExportButton / exportTTMLFile.
     exportButton = h("button", {
       class: "ym-sl-import ym-sl-export-button",
       type: "button",
-      text: "Export .alrc",
+      text: "Export .ttml",
+      title: "Only a TTML file you imported can be exported",
+      "aria-label": "Export the TTML file you imported",
     });
-    exportButton.addEventListener("click", () => exportLyricsFile());
-    const exportActions = h("div", { class: "ym-sl-options-export-actions" }, exportFormatControl, exportButton);
+    exportButton.disabled = true;
+    exportButton.addEventListener("click", () => exportTTMLFile());
+    const exportActions = h("div", { class: "ym-sl-options-export-actions" }, exportButton);
     deletePermanentButton = h("button", {
       class: "ym-sl-import ym-sl-delete-permanent-button hidden",
       type: "button",
@@ -14131,7 +14119,7 @@
     },
       optionPageHead(
         "Lyrics file",
-        "Import a lyrics file, export the lyrics as TTML or ALRC, or clear this song's lookup."
+        "Import a lyrics file, export a TTML you imported, or clear this song's lookup."
       ),
       optionCard(
         "Import",
@@ -14142,7 +14130,7 @@
       ),
       optionCard(
         "Export",
-        "Download the lyrics on screen in the chosen format, with this track's offset applied.",
+        "Writes back the TTML file you imported, with this track's offset applied. Lyrics loaded from a provider can't be exported.",
         exportActions
       ),
       optionCard(
@@ -21486,8 +21474,8 @@
     // waiting up to 2s for the refresh tick. The tick still covers the case
     // where the new artwork URL is not published yet at this instant.
     reconcileFsMediaArt();
-    // The File tab's export format follows the track, so a new song re-derives it.
-    refreshExportFormat();
+    // Export depends on what this track has imported, so a new song re-derives it.
+    refreshExportButton();
   }
 
   function getCurrentTrack() {
@@ -22389,7 +22377,7 @@
     importedLyricsFormat = "";
     currentTTMLSource = "none";
     importedTTMLXml = "";
-    refreshExportFormat();
+    refreshExportButton();
     // Clearing the loaded-track key takes syncTrackLyrics past its
     // `key === currentTrackKey` guard, which would otherwise keep the deleted
     // file on screen until the next song.
@@ -22432,16 +22420,19 @@
   }
 
   function refreshFileImportedNote(saved) {
-    if (importedLyricsFormat) {
-      const format = importedLyricsFormat.toUpperCase();
-      setFileImportedNote(manualLyricsIsPermanent
-        ? `Imported ${format} · Saved for this song.`
-        : `Imported ${format} · Temporary.`);
-    } else if (saved && currentLyricsFromSavedFile) {
+    // Saved first: a permanent import is loaded from storage on later plays, and
+    // that load marks the format as imported again. Checking the format first
+    // therefore called a saved TTML "Temporary" on every play after the import.
+    if (saved && currentLyricsFromSavedFile) {
       const format = typeof saved === "string"
         ? "TTML"
         : (saved.format === "alf" || saved.format === "alrc" ? "ALRC" : "LRC");
       setFileImportedNote(`Saved ${format} · Loaded for this song.`);
+    } else if (importedLyricsFormat) {
+      const format = importedLyricsFormat.toUpperCase();
+      setFileImportedNote(manualLyricsIsPermanent
+        ? `Imported ${format} · Saved for this song.`
+        : `Imported ${format} · Temporary.`);
     } else {
       setFileImportedNote("");
     }
@@ -22547,61 +22538,28 @@
     songCacheClearButton.classList.toggle("hidden", !cached);
   }
 
-  // What is on screen decides the recommended export format: any TTML (imported,
-  // saved or fetched) exports as TTML again, while LRC, ALRC and plain lyrics
-  // export as ALRC, the line-synced format the TTML editor opens. The File tab
-  // shows this in its format picker instead of hard-wiring one export button.
-  function recommendedExportFormat() {
-    return currentTTMLSource === "imported" || currentTTMLSource === "external"
-      ? "ttml"
-      : "alrc";
+  // Export is for the user's OWN file only. A TTML chosen with Upload is the one
+  // source whose raw XML is kept, so this also guarantees that lyrics fetched
+  // from a provider can never be written out to disk. LRC and ALRC imports keep
+  // working for playback but have no export.
+  function canExportTTML() {
+    return currentTTMLSource === "imported" && !!importedTTMLXml;
   }
 
-  // The import and the track are what the recommendation is about, so a manual
-  // pick only has to hold while those stay the same.
-  function exportFormatSignature() {
-    const key = currentTrackKey || getTrackKey(getCurrentTrack());
-    return [key, importedLyricsFormat, currentTTMLSource].join("|");
-  }
-
-  function setExportFileFormat(format) {
-    exportFileFormat = format === "ttml" ? "ttml" : "alrc";
-    exportFileFormatSource = exportFormatSignature();
-    if (exportFormatControl && exportFormatControl.setValue) {
-      exportFormatControl.setValue(exportFileFormat);
-    }
-    refreshExportButton();
-  }
-
-  function refreshExportFormat() {
-    const signature = exportFormatSignature();
-    if (!exportFileFormat || signature !== exportFileFormatSource) {
-      exportFileFormat = recommendedExportFormat();
-      exportFileFormatSource = signature;
-    }
-    if (exportFormatControl && exportFormatControl.setValue) {
-      exportFormatControl.setValue(exportFileFormat);
-    }
-    refreshExportButton();
-  }
-
-  // The button names the format it will write, so the picker and the button can
-  // never claim different formats.
+  // The Export card has one button and one format. It is enabled only while an
+  // imported TTML is on screen, and the label never changes.
   function refreshExportButton() {
     if (!exportButton) return;
-    const ttml = exportFileFormat === "ttml";
-    const label = ttml ? "Export .ttml" : "Export .alrc";
-    const description = "Download the lyrics on screen with this track's offset applied";
-    exportButton.textContent = label;
-    exportButton.title = ttml ? `${description} as a TTML file` : `${description} as an ALRC (.alrc) file`;
-    exportButton.setAttribute(
-      "aria-label",
-      ttml ? "Export the lyrics on screen as TTML" : "Export the lyrics on screen as ALRC"
-    );
+    const canExport = canExportTTML();
+    exportButton.disabled = !canExport;
+    exportButton.textContent = "Export .ttml";
+    exportButton.title = canExport
+      ? "Download the imported TTML with this track's offset applied"
+      : "Only a TTML file you imported can be exported";
   }
 
   async function refreshFileTabState() {
-    refreshExportFormat();
+    refreshExportButton();
     await refreshPermanentDeleteState();
     await refreshSongCacheRow();
   }
@@ -22632,6 +22590,16 @@
     // An export writes the lyrics on screen, so the previous track's content
     // must not linger behind an empty state and get written instead.
     lastRendererContent = null;
+    // Nothing is on screen to export either: a previous track's import must not
+    // stay exportable under this song's name and offset. An import that loads
+    // for this track turns the button back on (loadTTML → refreshExportButton).
+    currentTTMLSource = "none";
+    importedTTMLXml = "";
+    // The File tab's import note is cleared with it; otherwise the previous
+    // song's "Imported TTML · Temporary." lingered while this one loaded.
+    importedLyricsFormat = "";
+    currentLyricsFromSavedFile = false;
+    refreshExportButton();
     scrollCandidateIndices = [];
     lastActiveLine = -1;
     // New lines mean the next position is not a "backwards jump" from the old
@@ -24248,7 +24216,7 @@
       currentLyricsIsTTML = false;
       currentTTMLSource = "none";
       importedTTMLXml = "";
-      refreshExportFormat();
+      refreshExportButton();
       showLyricsMessage("Could not parse that TTML. Try an .ttml export with timed <p> lines.");
       return false;
     }
@@ -24295,7 +24263,7 @@
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    refreshExportFormat();
+    refreshExportButton();
     return applied;
   }
 
@@ -24322,7 +24290,7 @@
     staticLyricsActive = false;
     const applied = applyParsedLyrics(parsed);
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
-    refreshExportFormat();
+    refreshExportButton();
     return applied;
   }
 
@@ -24357,7 +24325,7 @@
           parsedLyricsfile.some((line) => line && line.timed === true);
         const applied = applyParsedLyrics(parsedLyricsfile);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-        refreshExportFormat();
+        refreshExportButton();
         return applied;
       }
       if (data.hasWordSync === true) {
@@ -24375,13 +24343,13 @@
       const parsed = parsePlain(data.plainLyrics);
       const applied = applyParsedLyrics(parsed);
         adBreakNoteResult(applied ? "found" : "none", currentProvider);
-      refreshExportFormat();
+      refreshExportButton();
       return applied;
     }
     staticLyricsActive = false;
     adBreakNoteResult("none", "");
     showLyricsMessage(NO_LYRICS_MESSAGE);
-    refreshExportFormat();
+    refreshExportButton();
     return false;
   }
 
@@ -27174,7 +27142,11 @@
     if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
 
     if (!force && savedFile) {
-      if (loadLyricsFile(savedFile, durationMs, "external")) {
+      // A saved TTML is stored as its raw XML string, while LRC and ALRC
+      // imports are stored as format objects. The raw string is the user's own
+      // import, so load it as one: it is the only saved file Export may write.
+      const savedSource = typeof savedFile === "string" ? "imported" : "external";
+      if (loadLyricsFile(savedFile, durationMs, savedSource)) {
         currentLyricsFromSavedFile = true;
         refreshFileTabState();
         return;
@@ -28256,226 +28228,36 @@
   }
 
   // ---- export ---------------------------------------------------------------
-  // The File tab exports in the format it shows, always with this track's offset
-  // applied. One button, one decision: pick TTML or ALRC and that is what the
-  // file is, whichever source the lyrics came from.
-  function exportLyricsFile() {
-    if (exportFileFormat === "ttml") exportTTMLFile();
-    else exportALF();
+  // The File tab exports ONE thing: the TTML the user imported, written back
+  // from its own XML so styles, metadata and word markup survive. The active
+  // track offset is baked into every begin/end, which is also how an imported
+  // file gets its sync fixed. Lyrics fetched from a provider are never
+  // exportable, and there is no ALRC export.
+  function exportTTMLFile() {
+    if (!canExportTTML()) {
+      setFileImportedNote("Only a TTML file you imported can be exported.");
+      return;
+    }
+    const offset = getActiveOffsetMs();
+    downloadTTMLFile(
+      offset ? shiftTTMLSync(importedTTMLXml, offset) : importedTTMLXml,
+      offset
+        ? "Exported the imported TTML with this track's offset applied."
+        : "Exported the imported TTML."
+    );
   }
 
-  function downloadLyricsFile(output, extension, note) {
+  function downloadTTMLFile(output, note) {
     const track = getCurrentTrack();
     const title = escapeDownloadName(track && track.title ? track.title : "lyrics");
-    const blob = new Blob([output], {
-      type: extension === "ttml"
-        ? "application/ttml+xml;charset=utf-8"
-        : "text/plain;charset=utf-8",
-    });
+    const blob = new Blob([output], { type: "application/ttml+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${title}.${extension}`;
+    link.download = `${title}.ttml`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setFileImportedNote(note);
-  }
-
-  // An imported TTML is written back from its own XML, so its styles, metadata
-  // and word markup survive the offset. Anything else on screen (LRC, ALRC, a
-  // fetched or saved file) is written from the current lyrics below.
-  function exportTTMLFile() {
-    const offset = getActiveOffsetMs();
-    if (currentTTMLSource === "imported" && importedTTMLXml) {
-      downloadLyricsFile(
-        offset ? shiftTTMLSync(importedTTMLXml, offset) : importedTTMLXml,
-        "ttml",
-        offset
-          ? "Exported the imported TTML with this track's offset applied."
-          : "Exported the imported TTML."
-      );
-      return;
-    }
-    const output = stringifyTTMLContent(
-      Array.isArray(lastRendererContent) ? lastRendererContent : [],
-      offset
-    );
-    if (!output) {
-      setFileImportedNote("Load lyrics before exporting a TTML file.");
-      return;
-    }
-    downloadLyricsFile(output, "ttml", "Exported the current lyrics as a TTML file.");
-  }
-
-  // The lyrics on screen written as TTML, in the dialect this panel and the TTML
-  // editor both read: <p> lines, one timed <span> per syllable (whitespace
-  // between spans is the word break), <span ttm:role="x-bg"> backing vocals and
-  // ttm:agent="v2" for the duet lane. A line with no word timing keeps its text
-  // as one run under the <p>'s own window, so LRC/ALRC export as line-synced
-  // TTML instead of inventing word sync.
-  function stringifyTTMLContent(content, offsetMs) {
-    const lines = Array.isArray(content) ? content : [];
-    const offset = Number(offsetMs) || 0;
-    const hasTime = (value) => typeof value === "number" && Number.isFinite(value);
-    const writeTime = (value) => {
-      const totalMs = Math.max(0, Math.round(value * 1000 + offset));
-      const seconds = ((totalMs % 60000) / 1000).toFixed(3).padStart(6, "0");
-      const minutes = String(Math.floor(totalMs / 60000) % 60);
-      const hours = Math.floor(totalMs / 3600000);
-      return hours > 0
-        ? `${String(hours).padStart(2, "0")}:${minutes.padStart(2, "0")}:${seconds}`
-        : `${minutes.padStart(2, "0")}:${seconds}`;
-    };
-    const windowOf = (start, end) =>
-      hasTime(start) && hasTime(end) && end > start ? { start, end } : null;
-    const writeSyllables = (syllables) => {
-      const list = Array.isArray(syllables) ? syllables : [];
-      let markup = "";
-      list.forEach((syllable, index) => {
-        const text = syllable && syllable.Text != null ? String(syllable.Text) : "";
-        if (!text) return;
-        if (index) {
-          const previous = list[index - 1];
-          if (syllable.HasSpaceBefore === true || !(previous && previous.IsPartOfWord)) {
-            markup += " ";
-          }
-        }
-        const window = windowOf(syllable.StartTime, syllable.EndTime);
-        const escaped = escapeSpicyText(text);
-        markup += window
-          ? `<span begin="${writeTime(window.start)}" end="${writeTime(window.end)}">${escaped}</span>`
-          : escaped;
-      });
-      return markup;
-    };
-    const writeLine = (line) => {
-      const lead = line && line.Lead;
-      if (!lead) return null;
-      const leadWords = Array.isArray(lead.Syllables) ? lead.Syllables : [];
-      const leadText = syllablesToText(leadWords);
-      if (!leadText.trim()) return null;
-      // A line-synced line (LRC, ALRC) is ONE row: its window belongs on the <p>
-      // and its text is a plain run. Only real per-word timing writes spans, and
-      // a one-syllable row is the same thing either way.
-      const lineSynced = line.LineTimed === true || leadWords.length <= 1;
-      const wordByWord = !lineSynced && leadWords.some((syllable) =>
-        hasTime(syllable.StartTime) &&
-        hasTime(syllable.EndTime) &&
-        syllable.EndTime > syllable.StartTime
-      );
-      // A line-synced lead is a bare text node: that is how this format marks a
-      // line as line-synced, and the TTML editor only builds a word from a span
-      // that carries begin/end.
-      const parts = [wordByWord ? writeSyllables(leadWords) : escapeSpicyText(leadText)];
-      let wordTimed = wordByWord;
-      (Array.isArray(line.Background) ? line.Background : []).forEach((row) => {
-        const rowWords = row && Array.isArray(row.Syllables) ? row.Syllables : [];
-        const rowText = syllablesToText(rowWords);
-        if (!rowText.trim()) return;
-        const rowWindow = windowOf(row && row.StartTime, row && row.EndTime);
-        const rowWordByWord = rowWords.length > 1 && rowWords.some((syllable) =>
-          hasTime(syllable.StartTime) &&
-          hasTime(syllable.EndTime) &&
-          syllable.EndTime > syllable.StartTime
-        );
-        if (rowWordByWord) wordTimed = true;
-        const wordWindow = rowWindow ||
-          windowOf(rowWords[0] && rowWords[0].StartTime, rowWords[0] && rowWords[0].EndTime);
-        // A line-level backing row still needs ONE timed span: an untimed one is
-        // not a word to the TTML editor, so the backing vocal would be dropped.
-        const inner = rowWordByWord
-          ? writeSyllables(rowWords)
-          : (wordWindow
-              ? `<span begin="${writeTime(wordWindow.start)}" end="${writeTime(wordWindow.end)}">${escapeSpicyText(rowText)}</span>`
-              : escapeSpicyText(rowText));
-        const timing = rowWindow
-          ? ` begin="${writeTime(rowWindow.start)}" end="${writeTime(rowWindow.end)}"`
-          : "";
-        parts.push(`<span ttm:role="x-bg"${timing}>(${inner})</span>`);
-      });
-      const lineWindow = windowOf(lead.StartTime, lead.EndTime);
-      const timing = lineWindow
-        ? ` begin="${writeTime(lineWindow.start)}" end="${writeTime(lineWindow.end)}"`
-        : "";
-      const agent = line.OppositeAligned ? ` ttm:agent="v2"` : ` ttm:agent="v1"`;
-      return { markup: `<p${agent}${timing}>${parts.join("")}</p>`, wordTimed };
-    };
-    const rows = [];
-    let anyWordTiming = false;
-    lines.forEach((line) => {
-      const written = writeLine(line);
-      if (!written) return;
-      anyWordTiming = anyWordTiming || written.wordTimed;
-      rows.push(written.markup);
-    });
-    if (!rows.length) return "";
-    const songwriters = (Array.isArray(currentSongwriters) ? currentSongwriters : [])
-      .map((name) => String(name == null ? "" : name).trim())
-      .filter(Boolean);
-    const head = songwriters.length
-      ? "<head><metadata><iTunesMetadata xmlns=\"http://music.apple.com/lyric-ttml-internal\"><songwriters>" +
-        songwriters.map((name) => `<songwriter>${escapeSpicyText(name)}</songwriter>`).join("") +
-        "</songwriters></iTunesMetadata></metadata></head>"
-      : "";
-    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
-      "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"" +
-      " xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" xml:lang=\"en\"" +
-      ` itunes:timing="${anyWordTiming ? "Word" : "Line"}">` +
-      head +
-      `<body><div>${rows.join("")}</div></body></tt>`;
-  }
-
-  // Export whatever the panel is drawing as ALRC, so it can be opened in the
-  // TTML editor (or brought back as an .alrc). The content model carries the
-  // already-resolved line windows, including overlaps and backing vocals.
-  function exportALF() {
-    const content = Array.isArray(lastRendererContent) ? lastRendererContent : [];
-    const track = getCurrentTrack();
-    const title = track && track.title ? track.title : "lyrics";
-    const offset = getActiveOffsetMs();
-    const shift = (value) => Math.max(0, Math.round(Number(value) * 1000 + offset));
-    const lines = [];
-    content.forEach((line) => {
-      const lead = line && line.Lead;
-      if (!lead || !Array.isArray(lead.Syllables) || !lead.Syllables.length) return;
-      const text = syllablesToText(lead.Syllables).trim();
-      if (!text) return;
-      const startMs = shift(lead.StartTime);
-      // ALRC requires an end after its start; a source line with a zero-width
-      // window still gets a readable row instead of aborting the whole export.
-      const endMs = Math.max(startMs + 1, shift(lead.EndTime));
-      lines.push({ text, startMs, endMs, background: false, duet: !!line.OppositeAligned });
-      (Array.isArray(line.Background) ? line.Background : []).forEach((backing) => {
-        if (!backing || !Array.isArray(backing.Syllables)) return;
-        const backingText = syllablesToText(backing.Syllables).trim();
-        if (!backingText) return;
-        const backingStart = shift(backing.StartTime);
-        lines.push({
-          text: backingText,
-          startMs: backingStart,
-          endMs: Math.max(backingStart + 1, shift(backing.EndTime)),
-          background: true,
-          duet: !!line.OppositeAligned,
-        });
-      });
-    });
-    if (!lines.length) {
-      setFileImportedNote("Load lyrics before exporting an ALRC file.");
-      return;
-    }
-    let output = "";
-    try {
-      output = stringifyALF({
-        titles: title ? [title] : [],
-        artists: track && track.artist ? [track.artist] : [],
-        songwriters: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
-        lines,
-      });
-    } catch (error) {
-      setFileImportedNote(error && error.message ? error.message : "Could not export these lyrics.");
-      return;
-    }
-    downloadLyricsFile(output, "alrc", "Exported the current lyrics as an ALRC (.alrc) file.");
   }
 
   function readFile(file, importMode) {
@@ -33887,6 +33669,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
      first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an optional explicit end,
      (bg) / (duet) flags, and the same end-inference order.
 
+     This codec is read-only: ALRC export was withdrawn, so there is no writer.
      Everything below is pure: no DOM, no bundle state. That keeps the codec
      testable on its own and stops a parser detail from depending on the panel. */
   const ALF_VERSION_LINE = "[1]";
@@ -34029,57 +33812,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       if (!line.background) previousForeground[lane] = group;
     }
     return groups;
-  }
-
-  function alfWriteTime(timeMs) {
-    const minutes = String(Math.floor(timeMs / 60000)).padStart(2, "0");
-    const seconds = String(Math.floor(timeMs / 1000) % 60).padStart(2, "0");
-    const fraction = String(timeMs % 1000).padStart(3, "0");
-    return `[${minutes}:${seconds}.${fraction}]`;
-  }
-
-  function alfOneLine(text) {
-    return String(text == null ? "" : text).replace(/[\r\n]+/g, " ").trim();
-  }
-
-  function stringifyALF(alfDoc) {
-    const doc = alfDoc || {};
-    const lines = Array.isArray(doc.lines) ? doc.lines : [];
-    if (!lines.length) throw alfFail("Add lyric lines before exporting ALRC.");
-    const header = [ALF_VERSION_LINE];
-    const tags = [
-      ["title", doc.titles || []],
-      ["artist", doc.artists || []],
-      ["songwriters", [(doc.songwriters || [])
-        .map((name) => alfOneLine(name).replace(/[\\,]/g, "\\$&"))
-        .filter(Boolean)
-        .join(", ")]],
-    ];
-    for (const [tag, values] of tags) {
-      for (const value of values.map(alfOneLine).filter(Boolean)) {
-        header.push(`[${tag}:${value}]`);
-      }
-    }
-    const rows = lines.map((line, index) => {
-      const start = Math.round(line.startMs);
-      const end = line.endMs === undefined ? undefined : Math.round(line.endMs);
-      if (
-        !Number.isSafeInteger(start) ||
-        start < 0 ||
-        (end !== undefined && (!Number.isSafeInteger(end) || end <= start))
-      ) {
-        throw alfFail(
-          `Set valid start and end times on lyric line ${index + 1} before exporting ALRC.`
-        );
-      }
-      const flags = (line.background ? "(bg)" : "") + (line.duet ? "(duet)" : "");
-      // A backslash of its own must be doubled, and a trailing timestamp-shaped
-      // tail must be escaped so the reader does not take it for an end.
-      const text = alfOneLine(line.text).replace(/\\/g, "\\\\").replace(ALF_END_RE, "\\$&");
-      if (!text) throw alfFail("ALRC lyric lines must contain text.");
-      return flags + alfWriteTime(start) + text + (end === undefined ? "" : alfWriteTime(end));
-    });
-    return [header.join("\n"), "", rows.join("\n"), ""].join("\n");
   }
   /* ===================== boot =====================
      The first-run onboarding tour used to live above this line: a modal card, a

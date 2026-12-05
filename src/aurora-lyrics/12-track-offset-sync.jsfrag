@@ -15,8 +15,8 @@
     // waiting up to 2s for the refresh tick. The tick still covers the case
     // where the new artwork URL is not published yet at this instant.
     reconcileFsMediaArt();
-    // The File tab's export format follows the track, so a new song re-derives it.
-    refreshExportFormat();
+    // Export depends on what this track has imported, so a new song re-derives it.
+    refreshExportButton();
   }
 
   function getCurrentTrack() {
@@ -918,7 +918,7 @@
     importedLyricsFormat = "";
     currentTTMLSource = "none";
     importedTTMLXml = "";
-    refreshExportFormat();
+    refreshExportButton();
     // Clearing the loaded-track key takes syncTrackLyrics past its
     // `key === currentTrackKey` guard, which would otherwise keep the deleted
     // file on screen until the next song.
@@ -961,16 +961,19 @@
   }
 
   function refreshFileImportedNote(saved) {
-    if (importedLyricsFormat) {
-      const format = importedLyricsFormat.toUpperCase();
-      setFileImportedNote(manualLyricsIsPermanent
-        ? `Imported ${format} · Saved for this song.`
-        : `Imported ${format} · Temporary.`);
-    } else if (saved && currentLyricsFromSavedFile) {
+    // Saved first: a permanent import is loaded from storage on later plays, and
+    // that load marks the format as imported again. Checking the format first
+    // therefore called a saved TTML "Temporary" on every play after the import.
+    if (saved && currentLyricsFromSavedFile) {
       const format = typeof saved === "string"
         ? "TTML"
         : (saved.format === "alf" || saved.format === "alrc" ? "ALRC" : "LRC");
       setFileImportedNote(`Saved ${format} · Loaded for this song.`);
+    } else if (importedLyricsFormat) {
+      const format = importedLyricsFormat.toUpperCase();
+      setFileImportedNote(manualLyricsIsPermanent
+        ? `Imported ${format} · Saved for this song.`
+        : `Imported ${format} · Temporary.`);
     } else {
       setFileImportedNote("");
     }
@@ -1076,61 +1079,28 @@
     songCacheClearButton.classList.toggle("hidden", !cached);
   }
 
-  // What is on screen decides the recommended export format: any TTML (imported,
-  // saved or fetched) exports as TTML again, while LRC, ALRC and plain lyrics
-  // export as ALRC, the line-synced format the TTML editor opens. The File tab
-  // shows this in its format picker instead of hard-wiring one export button.
-  function recommendedExportFormat() {
-    return currentTTMLSource === "imported" || currentTTMLSource === "external"
-      ? "ttml"
-      : "alrc";
+  // Export is for the user's OWN file only. A TTML chosen with Upload is the one
+  // source whose raw XML is kept, so this also guarantees that lyrics fetched
+  // from a provider can never be written out to disk. LRC and ALRC imports keep
+  // working for playback but have no export.
+  function canExportTTML() {
+    return currentTTMLSource === "imported" && !!importedTTMLXml;
   }
 
-  // The import and the track are what the recommendation is about, so a manual
-  // pick only has to hold while those stay the same.
-  function exportFormatSignature() {
-    const key = currentTrackKey || getTrackKey(getCurrentTrack());
-    return [key, importedLyricsFormat, currentTTMLSource].join("|");
-  }
-
-  function setExportFileFormat(format) {
-    exportFileFormat = format === "ttml" ? "ttml" : "alrc";
-    exportFileFormatSource = exportFormatSignature();
-    if (exportFormatControl && exportFormatControl.setValue) {
-      exportFormatControl.setValue(exportFileFormat);
-    }
-    refreshExportButton();
-  }
-
-  function refreshExportFormat() {
-    const signature = exportFormatSignature();
-    if (!exportFileFormat || signature !== exportFileFormatSource) {
-      exportFileFormat = recommendedExportFormat();
-      exportFileFormatSource = signature;
-    }
-    if (exportFormatControl && exportFormatControl.setValue) {
-      exportFormatControl.setValue(exportFileFormat);
-    }
-    refreshExportButton();
-  }
-
-  // The button names the format it will write, so the picker and the button can
-  // never claim different formats.
+  // The Export card has one button and one format. It is enabled only while an
+  // imported TTML is on screen, and the label never changes.
   function refreshExportButton() {
     if (!exportButton) return;
-    const ttml = exportFileFormat === "ttml";
-    const label = ttml ? "Export .ttml" : "Export .alrc";
-    const description = "Download the lyrics on screen with this track's offset applied";
-    exportButton.textContent = label;
-    exportButton.title = ttml ? `${description} as a TTML file` : `${description} as an ALRC (.alrc) file`;
-    exportButton.setAttribute(
-      "aria-label",
-      ttml ? "Export the lyrics on screen as TTML" : "Export the lyrics on screen as ALRC"
-    );
+    const canExport = canExportTTML();
+    exportButton.disabled = !canExport;
+    exportButton.textContent = "Export .ttml";
+    exportButton.title = canExport
+      ? "Download the imported TTML with this track's offset applied"
+      : "Only a TTML file you imported can be exported";
   }
 
   async function refreshFileTabState() {
-    refreshExportFormat();
+    refreshExportButton();
     await refreshPermanentDeleteState();
     await refreshSongCacheRow();
   }
@@ -1161,6 +1131,16 @@
     // An export writes the lyrics on screen, so the previous track's content
     // must not linger behind an empty state and get written instead.
     lastRendererContent = null;
+    // Nothing is on screen to export either: a previous track's import must not
+    // stay exportable under this song's name and offset. An import that loads
+    // for this track turns the button back on (loadTTML → refreshExportButton).
+    currentTTMLSource = "none";
+    importedTTMLXml = "";
+    // The File tab's import note is cleared with it; otherwise the previous
+    // song's "Imported TTML · Temporary." lingered while this one loaded.
+    importedLyricsFormat = "";
+    currentLyricsFromSavedFile = false;
+    refreshExportButton();
     scrollCandidateIndices = [];
     lastActiveLine = -1;
     // New lines mean the next position is not a "backwards jump" from the old
