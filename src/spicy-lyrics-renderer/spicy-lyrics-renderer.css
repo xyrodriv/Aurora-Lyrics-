@@ -987,6 +987,7 @@ body.SpicyLyrics_LegacyNav.SpicyLyrics_LegacyNav #SpicyLyricsPage.Fullscreen.Min
   cursor: pointer;
   font-weight: 700 !important;
   -webkit-text-fill-color: transparent;
+  -webkit-background-clip: text;
   background-clip: text;
   position: relative;
 }
@@ -1727,6 +1728,7 @@ body.SpicyLyrics_LegacyNav.SpicyLyrics_LegacyNav #SpicyLyricsPage.Fullscreen.Min
 }
 #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Active .RomanizedRow.Timed .RomanizedPiece {
   -webkit-text-fill-color: transparent;
+  -webkit-background-clip: text;
   background-clip: text;
   background-image:
     linear-gradient(
@@ -1895,6 +1897,7 @@ body.spicy-renderer-cold-lyrics #SpicyLyricsPage.SpicyRenderer .LyricsContainer 
 #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .word,
 #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .letter {
   -webkit-text-fill-color: transparent;
+  -webkit-background-clip: text;
   background-clip: text;
   background-image:
     linear-gradient(

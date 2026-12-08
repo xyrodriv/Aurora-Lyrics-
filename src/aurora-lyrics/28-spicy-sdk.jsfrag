@@ -1,0 +1,364 @@
+  /* ===================== Spicy Lyrics client SDK ===================== */
+  // The SDK is shipped as an unchanged global build (`vendor/sdk.global.js`)
+  // and loaded in the page's MAIN world at document_start. It owns the
+  // publishable-key check, the Cloudflare Turnstile frame, and the session;
+  // this adapter owns Aurora's client lifetime, concurrency and backoff.
+  //
+  // The 6-second soft deadline is intentionally shorter than the SDK's
+  // 30-second call timeout: the lyrics UI can move on to Unison/LRCLIB while a
+  // challenge is still being completed. The shared promise remains in
+  // `spicyLookup.active` until it settles; its result is also handed off through
+  // `spicyLookup.last` so the terminal wait or the next play can use it.
+  const SPICY_SDK_SOFT_DEADLINE_MS = 6000;
+  const SPICY_SDK_TAIL_WAIT_MS = 30000;
+  const SPICY_SDK_TRANSIENT_BACKOFF_MS = 60000;
+  const SPICY_SDK_RATE_LIMIT_BACKOFF_MS = 30000;
+  const SPICY_SDK_INVALID_BACKOFF_MS = 60000;
+  const SPICY_PENDING = Object.freeze({ pending: true });
+  // These mean the SDK cannot work for this page session. Retrying every
+  // track would only hammer the frame and hide the real configuration error.
+  const SPICY_SDK_PERMANENT_CODES = new Set([
+    "frame_blocked",
+    "key_refused",
+    "not_approved",
+    "wrong_app_type",
+    "origin_not_allowed",
+    "missing_scope",
+    "endpoint_disabled",
+    "sdk_outdated",
+  ]);
+  // A real miss, not a transport/configuration failure. It may update the
+  // session state (the key/site check succeeded) and only lyrics_not_found
+  // may write a negative cache entry.
+  const SPICY_SDK_MISS_CODES = new Set([
+    "lyrics_not_found",
+    "track_not_found",
+    "invalid_track_id",
+  ]);
+
+  let spicySdkClient = null;
+  let spicySdkMissingLogged = false;
+  const spicyLookup = {
+    // Request-id keyed, not track-key keyed: an aborted A -> B -> A sequence
+    // must not hand the new A request the old A attempt's promise.
+    active: new Map(),
+    nextRequestId: 0,
+    lastRequestId: 0,
+    queued: null,
+    // The most recent settled result for the current track. A call that wins
+    // the 6s soft deadline after the UI has moved to another source still has
+    // its payload here, so the terminal wait can use it instead of declaring a
+    // miss while the cache quietly holds the answer.
+    last: null,
+    ready: false,
+    disabled: false,
+    retryAt: 0,
+    failures: 0,
+  };
+
+  function spicyErrorCode(error) {
+    return error && typeof error.code === "string" ? error.code : "";
+  }
+
+  function setSpicyChallenge(active, message) {
+    if (typeof setSpicyChallengeState === "function") setSpicyChallengeState(active, message);
+  }
+
+  function noteSpicySuccess() {
+    spicyLookup.ready = true;
+    spicyLookup.failures = 0;
+    // A success from one concurrent call must not clear a rate-limit gate set
+    // by another. Clear an expired gate, otherwise leave it in place.
+    if (!spicyLookup.retryAt || Date.now() >= spicyLookup.retryAt) spicyLookup.retryAt = 0;
+  }
+
+  function isSpicyTransientError(error) {
+    const code = spicyErrorCode(error);
+    if (!code) return true;
+    if (SPICY_SDK_PERMANENT_CODES.has(code) || SPICY_SDK_MISS_CODES.has(code)) return false;
+    return code !== "invalid_argument" && code !== "invalid_request" &&
+      code !== "not_browser" && code !== "destroyed";
+  }
+
+  function noteSpicyError(error, client) {
+    const code = spicyErrorCode(error) || "unknown";
+    if (SPICY_SDK_PERMANENT_CODES.has(code)) {
+      spicyLookup.disabled = true;
+      const appTypeBlocked = code === "wrong_app_type" || code === "not_approved";
+      setSpicyChallenge(
+        true,
+        appTypeBlocked
+          ? "Spicy Lyrics is blocked; using other sources."
+          : "Spicy Lyrics is unavailable; using other sources."
+      );
+      alWarn(
+        appTypeBlocked
+          ? `Spicy SDK blocked by Spicy (${code}): ${code === "wrong_app_type" ? "app-type gate" : "app approval gate"}, not a local load error.`
+          : `Spicy SDK disabled for this page: ${code}.`
+      );
+      return;
+    }
+    if (code === "destroyed") {
+      // Only clear the instance that actually failed. A torn-down old client's
+      // late rejection must not discard the new client created after re-enable.
+      if (!client || spicySdkClient === client) spicySdkClient = null;
+      return;
+    }
+    if (code === "rate_limited") {
+      spicyLookup.retryAt = Date.now() + SPICY_SDK_RATE_LIMIT_BACKOFF_MS;
+      alWarn("Spicy SDK rate-limited; backing off for 30 seconds.");
+      return;
+    }
+    if (code === "invalid_argument" || code === "invalid_request" || code === "not_browser") {
+      spicyLookup.retryAt = Date.now() + SPICY_SDK_INVALID_BACKOFF_MS;
+      alWarn(`Spicy SDK rejected the call (${code}); backing off for 60 seconds.`);
+      return;
+    }
+    spicyLookup.failures += 1;
+    if (spicyLookup.failures >= 2) {
+      spicyLookup.failures = 0;
+      spicyLookup.retryAt = Date.now() + SPICY_SDK_TRANSIENT_BACKOFF_MS;
+      alWarn(`Spicy SDK failed twice (${code}); backing off for 60 seconds.`);
+    } else {
+      alWarn(`Spicy SDK call failed (${code}); trying another source.`);
+    }
+  }
+
+  // One client per page session. A new client means a new Turnstile check, so
+  // never create one per track or per call.
+  function spicyClient() {
+    if (spicySdkClient) return spicySdkClient;
+    if (spicyLookup.disabled) return null;
+    const api = window.SpicyLyrics;
+    if (!api || typeof api.createClient !== "function") {
+      if (!spicySdkMissingLogged) {
+        spicySdkMissingLogged = true;
+        alWarn(
+          "Spicy SDK is not available (window.SpicyLyrics/createClient is missing). This is a local load problem, not the Spicy app-type approval block. " +
+          "Reload the extension and the YouTube Music tab; if vendor/sdk.global.js is absent from the loaded folder, run `node scripts/fetch-spicy-sdk.mjs` in the repo root and rebuild that packaged folder. " +
+          "If it is still missing, check chrome://extensions → Errors."
+        );
+      }
+      return null;
+    }
+    try {
+      spicySdkClient = api.createClient({
+        key: SPICY_LYRICS_PUBLISHABLE_KEY,
+        theme: "auto",
+        timeoutMs: 30000,
+        challengeContainer: () => {
+          // The human-check dialog owns the frame's anchor (see
+          // setSpicyChallengeState). Keep returning the slot even while the
+          // dialog is hidden: the card keeps its layout off-screen, so a frame
+          // for a dismissed-but-pending challenge follows it out of the
+          // viewport. Null (the SDK's own corner fallback) only happens if the
+          // dialog was never built.
+          const slot = document.getElementById("ym-sl-spicy-challenge-slot");
+          return slot && slot.isConnected ? slot : null;
+        },
+        onChallenge: (waiting) => setSpicyChallenge(waiting),
+      });
+    } catch (error) {
+      // createClient validates the key and frame origin synchronously. A bad
+      // key is a configuration error, not a transient lookup failure.
+      alWarn("Spicy SDK client could not be created:", spicyErrorCode(error), error && error.message);
+      spicyLookup.disabled = true;
+      setSpicyChallenge(true, "Spicy Lyrics is unavailable; using other sources.");
+      spicySdkClient = null;
+    }
+    return spicySdkClient;
+  }
+
+  async function spicySdkCall(method, arg) {
+    if (spicyLookup.disabled) return null;
+    const client = spicyClient();
+    if (!client) return null;
+    try {
+      const body = await client[method](arg);
+      noteSpicySuccess();
+      return body;
+    } catch (error) {
+      if (SPICY_SDK_MISS_CODES.has(spicyErrorCode(error))) noteSpicySuccess();
+      else noteSpicyError(error, client);
+      throw error;
+    }
+  }
+
+  function spicySdkSearch(query) {
+    const input = {};
+    for (const field of ["q", "title", "artist", "album"]) {
+      const value = query && query[field];
+      if (typeof value === "string" && value.trim()) input[field] = value.trim().slice(0, 200);
+    }
+    if (!input.q && !input.title) return Promise.resolve(null);
+    if (query && Number.isFinite(Number(query.duration)) && Number(query.duration) > 0) {
+      input.duration = Number(query.duration);
+    }
+    if (query && Number.isFinite(Number(query.limit)) && Number(query.limit) > 0) {
+      input.limit = Number(query.limit);
+    }
+    return spicySdkCall("search", input);
+  }
+
+  function spicySdkLyrics(spotifyId) {
+    const id = typeof spotifyId === "string" ? spotifyId.trim() : "";
+    if (!id) return Promise.resolve(null);
+    return spicySdkCall("getLyrics", id);
+  }
+
+  // At most two calls in flight: the current track plus one prefetch/old call.
+  // A new current track may queue one retry; it starts when an old call
+  // settles, and the terminal wait only starts it once a slot is actually free.
+  function findSpicyActive(key) {
+    let found = null;
+    for (const entry of spicyLookup.active.values()) {
+      if (entry.key !== key) continue;
+      if (entry.controller && entry.controller.signal && entry.controller.signal.aborted) continue;
+      if (!found || entry.id > found.id) found = entry;
+    }
+    return found;
+  }
+
+  function requestSpicy(track, key, controller, options = {}) {
+    const prefetch = !!(options && options.prefetch);
+    if (spicyLookup.disabled || Date.now() < spicyLookup.retryAt) return null;
+    if (prefetch && !spicyLookup.ready) return null;
+    if (controller && controller.signal && controller.signal.aborted) return null;
+    const existing = findSpicyActive(key);
+    if (existing) {
+      // A prefetch that has just become the current track becomes eligible for
+      // the terminal wait too; it was started before lastRequestId pointed here.
+      if (key === currentTrackKey && spicyLookup.lastRequestId !== existing.id) {
+        spicyLookup.lastRequestId = existing.id;
+        spicyLookup.last = null;
+      }
+      return existing.promise;
+    }
+    if (spicyLookup.active.size >= 2) {
+      if (!prefetch) spicyLookup.queued = { track, key, controller };
+      return null;
+    }
+    const id = ++spicyLookup.nextRequestId;
+    if (key === currentTrackKey) {
+      spicyLookup.last = null;
+      spicyLookup.lastRequestId = id;
+    }
+    const entry = { id, key, controller, promise: null };
+    const promise = fetchSpicyLyrics(track, key, controller, options)
+      .then((result) => {
+        if (key === currentTrackKey && spicyLookup.lastRequestId === id) {
+          spicyLookup.last = { key, result };
+        }
+        return result;
+      })
+      .catch((error) => {
+        alWarn("Spicy lookup failed:", spicyErrorCode(error) || error);
+        return null;
+      })
+      .finally(() => {
+        spicyLookup.active.delete(id);
+        const queued = spicyLookup.queued;
+        if (!queued) return;
+        if (queued.key !== currentTrackKey ||
+            (queued.controller && queued.controller.signal && queued.controller.signal.aborted)) {
+          spicyLookup.queued = null;
+          return;
+        }
+        if (spicyLookup.active.size < 2) {
+          spicyLookup.queued = null;
+          requestSpicy(queued.track, queued.key, queued.controller, { retry: true });
+        }
+      });
+    entry.promise = promise;
+    spicyLookup.active.set(id, entry);
+    return promise;
+  }
+
+  // Wait for an in-flight call without letting a stalled challenge hold the
+  // terminal "no lyrics" state forever.
+  function waitForSpicyPromise(promise, timeoutMs = SPICY_SDK_TAIL_WAIT_MS, controller = null) {
+    if (!promise) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer = 0;
+      let onAbort = null;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (onAbort && controller && controller.signal) {
+          controller.signal.removeEventListener("abort", onAbort);
+        }
+        resolve(value);
+      };
+      timer = setTimeout(() => finish(null), timeoutMs);
+      if (controller && controller.signal) {
+        if (controller.signal.aborted) {
+          finish(null);
+          return;
+        }
+        onAbort = () => finish(null);
+        controller.signal.addEventListener("abort", onAbort, { once: true });
+      }
+      Promise.resolve(promise).then(finish, () => finish(null));
+    });
+  }
+
+  // The terminal wait. It never bypasses the two-call cap: if a queued current
+  // track is waiting for a slot, it waits for an active call to settle (or the
+  // deadline), then lets the normal queue handoff start it.
+  async function waitForSpicyTail(key, timeoutMs = SPICY_SDK_TAIL_WAIT_MS, controller = null) {
+    const deadline = Date.now() + timeoutMs;
+    const settled = () =>
+      spicyLookup.last && spicyLookup.last.key === key ? spicyLookup.last.result : null;
+    while (Date.now() < deadline) {
+      if (controller && controller.signal && controller.signal.aborted) break;
+      const entry = findSpicyActive(key);
+      if (entry) {
+        const value = await waitForSpicyPromise(
+          entry.promise, Math.max(1, deadline - Date.now()), controller
+        );
+        if (value) return value;
+        continue;
+      }
+      const queued = spicyLookup.queued && spicyLookup.queued.key === key ? spicyLookup.queued : null;
+      if (!queued) break;
+      if (queued.controller && queued.controller.signal && queued.controller.signal.aborted) {
+        spicyLookup.queued = null;
+        break;
+      }
+      if (spicyLookup.active.size < 2) {
+        spicyLookup.queued = null;
+        if (requestSpicy(queued.track, queued.key, queued.controller, { retry: true })) continue;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      const racers = [];
+      for (const active of spicyLookup.active.values()) {
+        racers.push(waitForSpicyPromise(active.promise, remaining, controller));
+      }
+      if (!racers.length) break;
+      racers.push(new Promise((resolve) => setTimeout(resolve, remaining)));
+      await Promise.race(racers);
+    }
+    return settled();
+  }
+
+  function resetSpicySdk() {
+    spicyLookup.active.clear();
+    // Keep nextRequestId monotonic: an old promise's finally may still run
+    // after teardown and must not delete a new request that reused its id.
+    spicyLookup.lastRequestId = 0;
+    spicyLookup.queued = null;
+    spicyLookup.last = null;
+    spicyLookup.ready = false;
+    spicyLookup.disabled = false;
+    spicyLookup.retryAt = 0;
+    spicyLookup.failures = 0;
+    if (spicySdkClient && typeof spicySdkClient.destroy === "function") {
+      try { spicySdkClient.destroy(); } catch (_) {}
+    }
+    spicySdkClient = null;
+    spicySdkMissingLogged = false;
+    setSpicyChallenge(false);
+  }

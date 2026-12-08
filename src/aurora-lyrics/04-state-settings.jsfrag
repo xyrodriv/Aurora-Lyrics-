@@ -321,8 +321,10 @@
   let lastOffsetModeCheckAt = 0;
 
   /* ---- Community-shared offsets ---------------------------------------------
-     `communityOffsetData` holds the active public offset for BOTH slots, keyed
-     by the track's video id. A fetch happens once per track. The shared value is
+     `communityOffsetData` holds the public offsets the server returned for the
+     track's video id, keyed by slot. Community offsets are music-video only, so
+     only the video slot is ever shown or applied; `song` mirrors the response
+     and nothing reads it. A fetch happens once per track. The shared value is
      applied on load; any slider edit after that is a local, session-only
      override. The owner token is kept in localStorage by 12-track-offset-sync,
      never in this object, and is only used for the Undo request. */

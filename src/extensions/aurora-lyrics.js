@@ -30,12 +30,10 @@
   const EXT_ID = "ytmod-spicy-lyrics";
   const LRCLIB_API = "https://lrclib.net/api/get";
   const LRCLIB_SEARCH_API = "https://lrclib.net/api/search";
-  // One host for both routes: /lyrics/{id} and /tracks/search. The search is
-  // how a Spotify id is found in the first place (see resolveSpotifyIdUncached).
-  const SPICY_LYRICS_BASE = "https://api.spicylyrics.org/v1";
-  const SPICY_LYRICS_API = `${SPICY_LYRICS_BASE}/lyrics`;
-  // PUBLISHABLE key only (sl_pk_…). Never embed the secret sl_sk_ here — it is
-  // server-side only and would be exposed in this client-side extension.
+  // PUBLISHABLE key only (sl_pk_…). The bundled Spicy Lyrics client SDK owns
+  // the API host, verification frame and session. Never embed the secret sl_sk_
+  // here — it is server-side only and would be exposed in this client-side
+  // extension.
   const SPICY_LYRICS_PUBLISHABLE_KEY = "sl_pk_R2hLeH1gpObvT6Dugj8pf54sVFMWdtH1vu2w8rWHcMA";
   // Unison — keyless, community-fed synced lyrics keyed by YouTube video id.
   // Requests go through the content-script proxy, like LRCLIB, so a missing
@@ -49,12 +47,15 @@
   // the signed-in identity; this origin is the fallback for identities stored
   // before that field existed, whose Discord avatar URL still carries the id.
   const AURORA_PROFILE_ORIGIN = "https://aurora-lyrics.com";
+  // What a shared offset has to be. The Sync tab links here twice (the section
+  // head and the confirmation prompt), so the address lives in one place.
+  const AURORA_OFFSETS_URL = AURORA_PROFILE_ORIGIN + "/community-offsets";
   // YTM -> Spotify id resolver. Song.link/Odesli was shut down
   // (PUBLIC_API_ACCESS_DEPRECATED, HTTP 401). The Spicy Lyrics API is keyed by
-  // a Spotify track id, which YouTube Music does not expose, so /tracks/search
-  // finds one from the metadata we do have (title, artist, album, duration).
-  // It is the only mapping layer now: one request per track, no variant ladder.
-  const SPICY_SEARCH_TIMEOUT_MS = 5000;
+  // a Spotify track id, which YouTube Music does not expose, so the bundled
+  // client SDK's search finds one from the metadata we do have (title, artist,
+  // album, duration). It is the only mapping layer now: one search per track,
+  // no variant ladder.
   const SPICY_SEARCH_LIMIT = 5;
   // A `likely` result matched title and artist but not the duration. Take it
   // only for small padding, never for another cut.
@@ -63,9 +64,6 @@
   // under another credit spelling ("dropout (feat. blackbear)" vs Spotify's
   // "dropout (w/ blackbear)"), not a live/remix take.
   const SPICY_SEARCH_EXACT_DELTA_MS = 3_500;
-  // Set when /tracks/search returns 429. Search and /lyrics share one
-  // application window, so backing off here protects the lyrics call too.
-  let spicySearchThrottledUntil = 0;
   // The extension script is injected into the page world, where chrome.runtime
   // is unavailable. Resolve the local font CSS from this script's own extension
   // URL instead of resolving it against music.youtube.com.
@@ -82,7 +80,19 @@
   })();
   const SPICY_LYRICS_FONT_CSS = SCRIPT_URL
     ? new URL("fonts/spicy-lyrics.css", SCRIPT_URL).href
-    : "https://fonts.spikerko.org/spicy-lyrics/source.css";
+    // Bundled only. An empty stylesheet, never a remote fetch: loading a third
+    // party's CSS live on every YouTube Music page was unpinned and had no
+    // integrity check, so a compromise of that host meant attacker CSS here.
+    : "data:text/css,";
+  // Brand marks for the Spicy human-check dialog. Same resolution rule as the
+  // font CSS: the page world cannot call chrome.runtime.getURL(). The Spicy
+  // mark ships next to this script, Aurora's icon one level up.
+  const AURORA_LOGO_URL = SCRIPT_URL
+    ? new URL("../../icons/icon128.png", SCRIPT_URL).href
+    : "";
+  const SPICY_LYRICS_LOGO_URL = SCRIPT_URL
+    ? new URL("provider-spicy-lyrics.png", SCRIPT_URL).href
+    : "";
   // Bundled Kawarp WebGL module (the same one the Dynamic add-on uses). Resolved
   // from this script's own extension URL because the page world cannot fetch
   // chrome-extension:// resources by bare name.
@@ -1727,8 +1737,10 @@
   let lastOffsetModeCheckAt = 0;
 
   /* ---- Community-shared offsets ---------------------------------------------
-     `communityOffsetData` holds the active public offset for BOTH slots, keyed
-     by the track's video id. A fetch happens once per track. The shared value is
+     `communityOffsetData` holds the public offsets the server returned for the
+     track's video id, keyed by slot. Community offsets are music-video only, so
+     only the video slot is ever shown or applied; `song` mirrors the response
+     and nothing reads it. A fetch happens once per track. The shared value is
      applied on load; any slider edit after that is a local, session-only
      override. The owner token is kept in localStorage by 12-track-offset-sync,
      never in this object, and is only used for the Undo request. */
@@ -2829,6 +2841,31 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+    }
+    .ym-sl-community-offset-headmeta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+    .ym-sl-community-offset-link {
+      color: #ff4d6d;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(255,77,109,.45);
+      transition: color .15s ease, border-color .15s ease;
+    }
+    .ym-sl-community-offset-link:hover,
+    .ym-sl-community-offset-link:focus-visible {
+      color: #ff7a93;
+      border-bottom-color: currentColor;
+    }
+    .ym-sl-community-offset-link:focus-visible {
+      outline: 2px solid rgba(255,122,147,.6);
+      outline-offset: 2px;
+      border-radius: 2px;
     }
     .ym-sl-community-offset-badge {
       flex: 0 0 auto;
@@ -7513,6 +7550,316 @@
     .ym-sl-source-chip {
       top: 40px;
     }
+    /* ===== Spicy human check (body-level dialog) ==========================
+       The SDK draws its Turnstile iframe as a fixed overlay centred on the
+       element challengeContainer returns, so that element is a slot inside
+       this card instead of the lyrics panel, which had no room for it.
+       .hidden keeps layout on purpose: a challenge that is still pending after
+       a dismiss must follow the card off-screen, not snap to a page corner. */
+    .ym-sl-spicy-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483400;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: 24px;
+      background: rgba(8, 9, 13, .58);
+      -webkit-backdrop-filter: blur(10px) saturate(1.25);
+      backdrop-filter: blur(10px) saturate(1.25);
+      color: #fff;
+      font-family: "SpicyLyrics", "Roboto", "YouTube Sans", system-ui, -apple-system, sans-serif;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity .2s ease, visibility 0s linear 0s;
+    }
+    .ym-sl-spicy-modal.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .16s ease, visibility 0s linear .16s;
+    }
+    .ym-sl-spicy-modal-card {
+      position: relative;
+      width: 420px;
+      max-width: 100%;
+      max-height: min(88vh, 620px);
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 26px 26px 22px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 22px;
+      /* Flat, near-opaque surface. A tinted gradient used to sit here, but at
+         the rounded edges the blend showed through the translucent 1px border
+         as coloured hairlines, and the card read as a template rather than
+         part of the app. */
+      background: rgba(18, 20, 26, .97);
+      box-shadow:
+        0 40px 120px -30px rgba(0, 0, 0, .8),
+        inset 0 1px 0 rgba(255, 255, 255, .14);
+      transition: transform .2s ease;
+    }
+    .ym-sl-spicy-modal.hidden .ym-sl-spicy-modal-card {
+      transform: translate(-150vw, 0);
+    }
+    .ym-sl-spicy-modal-brands {
+      display: flex;
+      align-items: center;
+      margin: 0 0 20px;
+    }
+    .ym-sl-spicy-modal-brand {
+      flex: 0 0 auto;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: block;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, .12),
+        0 12px 24px -14px rgba(0, 0, 0, .95);
+    }
+    /* The connector carries both brand colours and keeps a lit node in the
+       middle, so the row reads as a hand-off rather than two stray icons. */
+    .ym-sl-spicy-modal-link {
+      position: relative;
+      flex: 1 1 auto;
+      height: 1px;
+      margin: 0 12px;
+      border-radius: 1px;
+      background: linear-gradient(90deg,
+        rgba(224, 16, 64, .7) 0%,
+        rgba(150, 92, 170, .55) 52%,
+        rgba(132, 114, 198, .75) 100%);
+    }
+    .ym-sl-spicy-modal-link::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 5px;
+      height: 5px;
+      margin: -2.5px 0 0 -2.5px;
+      border-radius: 50%;
+      background: #f2eeff;
+      box-shadow: 0 0 10px 2px rgba(172, 142, 255, .45);
+      animation: ym-sl-spicy-link-pulse 2.4s ease-in-out infinite;
+    }
+    @keyframes ym-sl-spicy-link-pulse {
+      0%, 100% { opacity: .45; transform: scale(.8); }
+      50% { opacity: 1; transform: scale(1); }
+    }
+    .ym-sl-spicy-modal-title {
+      margin: 0;
+      color: #fff;
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -.01em;
+    }
+    .ym-sl-spicy-modal-body {
+      margin: 9px 0 0;
+      color: rgba(255, 255, 255, .7);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.55;
+    }
+    /* No plate or ring: the slot only exists to give the SDK's fixed iframe a
+       rect to centre on. The Turnstile widget already draws its own frame. */
+    .ym-sl-spicy-challenge-slot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 76px;
+      margin: 18px 0 0;
+      box-sizing: border-box;
+    }
+    .ym-sl-spicy-modal-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 12px 0 0;
+      color: rgba(255, 255, 255, .52);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    .ym-sl-spicy-modal-spinner {
+      flex: 0 0 auto;
+      width: 11px;
+      height: 11px;
+      border: 2px solid rgba(255, 255, 255, .18);
+      border-top-color: #ff5b7d;
+      border-radius: 50%;
+      animation: ym-sl-spicy-spin .85s linear infinite;
+    }
+    @keyframes ym-sl-spicy-spin { to { transform: rotate(360deg); } }
+    .ym-sl-spicy-modal.is-error .ym-sl-spicy-challenge-slot,
+    .ym-sl-spicy-modal.is-error .ym-sl-spicy-modal-status {
+      display: none;
+    }
+    .ym-sl-spicy-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 20px;
+    }
+    .ym-sl-spicy-modal-dismiss {
+      min-height: 36px;
+      padding: 0 15px;
+      border: 0;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .07);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+      color: rgba(255, 255, 255, .9);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s ease, box-shadow .15s ease, color .15s ease;
+    }
+    .ym-sl-spicy-modal-dismiss:hover {
+      background: rgba(255, 255, 255, .11);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
+      color: #fff;
+    }
+    .ym-sl-spicy-modal-dismiss:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .5);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-spicy-modal,
+      .ym-sl-spicy-modal-card { transition: none; }
+      .ym-sl-spicy-modal-spinner { animation-duration: 2.4s; }
+      .ym-sl-spicy-modal-link::after { animation: none; }
+    }
+    /* Guidelines prompt shown when Post offset is clicked. Same shell as the
+       Spicy dialog and also on <body>, so it covers the options overlay; the
+       card is small because it is one question with two actions. */
+    .ym-sl-offset-guide {
+      position: fixed;
+      inset: 0;
+      /* Above the options overlays (3200/3100), below the Spicy human check
+         (3400): a lyrics-blocking dialog outranks this one. */
+      z-index: 2147483300;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: 24px;
+      background: rgba(8, 9, 13, .58);
+      -webkit-backdrop-filter: blur(10px) saturate(1.25);
+      backdrop-filter: blur(10px) saturate(1.25);
+      color: #fff;
+      font-family: "SpicyLyrics", "Roboto", "YouTube Sans", system-ui, -apple-system, sans-serif;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity .18s ease, visibility 0s linear 0s;
+    }
+    .ym-sl-offset-guide.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .16s ease, visibility 0s linear .16s;
+    }
+    .ym-sl-offset-guide-card {
+      box-sizing: border-box;
+      width: 380px;
+      max-width: 100%;
+      padding: 24px 24px 20px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 20px;
+      background: rgba(18, 20, 26, .97);
+      box-shadow:
+        0 40px 120px -30px rgba(0, 0, 0, .8),
+        inset 0 1px 0 rgba(255, 255, 255, .14);
+    }
+    .ym-sl-offset-guide-title {
+      margin: 0;
+      color: #fff;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -.01em;
+      text-align: center;
+    }
+    .ym-sl-offset-guide-body {
+      margin: 8px 0 0;
+      color: rgba(255, 255, 255, .72);
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1.55;
+    }
+    .ym-sl-offset-guide-link {
+      /* The one line the prompt needs read sits centred under the copy; the
+         title and body stay left-aligned. */
+      display: flex;
+      width: fit-content;
+      align-items: center;
+      gap: 5px;
+      margin: 14px auto 0;
+      color: #ff4d6d;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(255, 77, 109, .45);
+    }
+    .ym-sl-offset-guide-link::after {
+      content: "↗";
+      font-size: 11px;
+      line-height: 1;
+    }
+    .ym-sl-offset-guide-link:hover,
+    .ym-sl-offset-guide-link:focus-visible {
+      color: #ff7a93;
+      border-bottom-color: currentColor;
+    }
+    .ym-sl-offset-guide-link:focus-visible {
+      outline: 2px solid rgba(255, 122, 147, .6);
+      outline-offset: 3px;
+      border-radius: 3px;
+    }
+    .ym-sl-offset-guide-actions {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 20px;
+    }
+    .ym-sl-offset-guide-cancel,
+    .ym-sl-offset-guide-post {
+      min-height: 36px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .15s ease, box-shadow .15s ease, color .15s ease;
+    }
+    .ym-sl-offset-guide-cancel {
+      background: rgba(255, 255, 255, .07);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+      color: rgba(255, 255, 255, .9);
+    }
+    .ym-sl-offset-guide-cancel:hover {
+      background: rgba(255, 255, 255, .11);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
+      color: #fff;
+    }
+    .ym-sl-offset-guide-post {
+      background: #e01040;
+      color: #fff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
+    }
+    .ym-sl-offset-guide-post:hover { background: #f0204f; }
+    .ym-sl-offset-guide-cancel:focus-visible,
+    .ym-sl-offset-guide-post:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .55);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-offset-guide { transition: none; }
+    }
     /* LRCLIB word-by-word quality warning. It owns the top slot for its
        five-second countdown, then fades out; the timer line needs the extra
        bottom padding so it never sits on the text. */
@@ -10109,7 +10456,7 @@
        composition nothing else has, and landscape only - the portrait layout
        turns the art into a corner card the side swap does not apply to, so the
        button is not rendered there at all. */
-    .ym-sl-fs-art-ui { display: none; }
+    .ym-sl-fs-art-ui { display: none; gap: 9px; }
     .ym-sl-fs-art-layout-buttons { display: contents; }
     @media (min-aspect-ratio: 1 / 1) {
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui {
@@ -10164,15 +10511,23 @@
       appearance: none;
       display: grid;
       place-items: center;
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
       margin: 0;
       padding: 0;
-      border: 1px solid rgba(255, 255, 255, .18);
+      border: 1px solid rgba(255, 255, 255, .16);
       border-radius: 50%;
-      background: rgba(14, 14, 18, .46);
-      -webkit-backdrop-filter: blur(16px) saturate(1.4);
-      backdrop-filter: blur(16px) saturate(1.4);
+      /* Two layers: a top highlight that dies out by the middle, and the glass
+         body under it. Reads as a lit lens instead of a flat dark dot. */
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .02) 46%, rgba(255, 255, 255, 0) 100%),
+        rgba(14, 14, 18, .6);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      backdrop-filter: blur(18px) saturate(1.5);
+      box-shadow:
+        0 12px 26px -14px rgba(0, 0, 0, .85),
+        inset 0 1px 0 rgba(255, 255, 255, .16),
+        inset 0 -1px 0 rgba(0, 0, 0, .3);
       color: #fff;
       cursor: pointer;
       opacity: 0;
@@ -10183,6 +10538,10 @@
         transform .24s cubic-bezier(.22, .61, .36, 1),
         background .15s ease,
         border-color .15s ease,
+        box-shadow .15s ease,
+        /* Colour travels with the fill: without it the dark glyph of the on
+           state lands on the still-dark glass for the first frames. */
+        color .15s ease,
         visibility 0s linear .18s;
     }
     .ym-sl-fs-overlay:not(.ym-sl-fs-idle) .ym-sl-fs-media > .ym-sl-fs-art-ui:hover .ym-sl-fs-art-swap {
@@ -10192,8 +10551,14 @@
       transition-delay: 0s;
     }
     .ym-sl-fs-art-swap:hover {
-      background: rgba(32, 32, 38, .62);
-      border-color: rgba(255, 255, 255, .28);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .05) 46%, rgba(255, 255, 255, .02) 100%),
+        rgba(26, 26, 33, .68);
+      border-color: rgba(255, 255, 255, .3);
+      box-shadow:
+        0 14px 30px -14px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .24),
+        inset 0 -1px 0 rgba(0, 0, 0, .3);
     }
     .ym-sl-fs-art-swap:focus-visible {
       outline: 2px solid rgba(255, 255, 255, .72);
@@ -10206,6 +10571,9 @@
       transform-origin: 50% 50%;
       transition: transform .18s cubic-bezier(.22, .61, .36, 1);
     }
+    /* Hover grows the glyph a touch. :active comes after it on purpose: a mouse
+       press also matches :hover, and the squash is the press. */
+    .ym-sl-fs-art-swap:hover .ym-sl-fs-art-swap-icon { transform: scale(1.08); }
     .ym-sl-fs-art-swap:active .ym-sl-fs-art-swap-icon { transform: scale(.86); }
     /* The glyph swap runs on the SAME clock and curve as the layout move (0.6s
        cubic-bezier(.4,0,.2,1)), so the icon and the cover art travel as one
@@ -12378,6 +12746,19 @@
       color: rgba(63, 224, 197, .9);
       font-size: 9px;
     }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-headmeta {
+      gap: 10px;
+    }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-link {
+      color: #ff4d6d;
+      font-size: 11px;
+      letter-spacing: 0;
+    }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-link:hover,
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-link:focus-visible {
+      color: #ff7a93;
+      border-bottom-color: currentColor;
+    }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-status {
       color: var(--op-muted);
       font-size: 12px;
@@ -13156,7 +13537,65 @@
       stroke-width: 1.6;
     }
     .ym-sl-fs-stage-fade { fill: currentColor; }
-    .ym-sl-fs-stage-toggle.is-on { color: #fff; }
+    /* Stage on is a lit state, not only a stored preference: the button flips to
+       the panel's selected-chip treatment (near-white fill, dark glyph), so it
+       cannot be mistaken for the hover glass, and the panorama inside comes
+       alive. The 1px dark rim keeps the edge on white artwork. */
+    .ym-sl-fs-stage-toggle.is-on {
+      color: #14161a;
+      border-color: rgba(255, 255, 255, .92);
+      background: rgba(255, 255, 255, .92);
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, .25),
+        0 12px 26px -14px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .7);
+    }
+    .ym-sl-fs-stage-toggle.is-on:hover {
+      color: #0c0d12;
+      border-color: #fff;
+      background: #fff;
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, .3),
+        0 14px 30px -14px rgba(0, 0, 0, .95),
+        inset 0 1px 0 rgba(255, 255, 255, .8);
+    }
+    /* Two-tone focus: the white ring reads on dark art, the dark halo outside
+       it reads on bright art. The state's own shadows are repeated because a
+       focus rule replaces the whole box-shadow list. */
+    .ym-sl-fs-stage-toggle.is-on:focus-visible {
+      outline-color: #fff;
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, .25),
+        0 12px 26px -14px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .7),
+        /* 2px outline sits at 2-4px, so a 6px halo leaves 2px of dark outside
+           the white ring on bright art. */
+        0 0 0 6px rgba(8, 8, 12, .55);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade {
+        animation: ym-sl-fs-stage-bar 2.8s cubic-bezier(.4, 0, .2, 1) infinite;
+      }
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade:nth-of-type(3) { animation-delay: .22s; }
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade:nth-of-type(4) { animation-delay: .44s; }
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-frame {
+        animation: ym-sl-fs-stage-frame 4.2s ease-in-out infinite;
+      }
+      /* The cluster is hidden after two idle seconds; the infinite bars do not
+         need to keep painting behind an invisible button. */
+      .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade,
+      .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-frame {
+        animation-play-state: paused;
+      }
+    }
+    @keyframes ym-sl-fs-stage-bar {
+      0%, 100% { opacity: .26; }
+      45% { opacity: 1; }
+    }
+    @keyframes ym-sl-fs-stage-frame {
+      0%, 100% { opacity: .68; }
+      50% { opacity: 1; }
+    }
     /* Readability veil over the picture, UNDER the hover cluster: a black wash
        at low alpha, not a per-frame brightness filter. Its opacity is a
        registered variable so the same stage transition can animate it. */
@@ -13503,6 +13942,125 @@
      picker. Module scope, like jumpButton. */
   let optionsButton = null;
 
+  // Shown while the Spicy SDK's human check is waiting, or when the SDK is
+  // permanently unavailable for this page. The adapter owns the SDK callbacks;
+  // this module owns the surface. It is a body-level dialog, not a chip inside
+  // the lyrics panel: the SDK positions its Turnstile iframe over whatever
+  // challengeContainer returns, and the old panel-anchored chip had no room for
+  // the frame. Everything is created lazily, so a track that never touches
+  // Spicy pays nothing.
+  let spicyChallengeNote = null;
+  let spicyChallengeBody = null;
+
+  function dismissSpicyChallenge() {
+    // Hiding keeps the card laid out (off-screen), so the SDK's fixed iframe,
+    // which tracks the slot's rect, follows it out of the viewport instead of
+    // snapping to the page corner while the challenge is still pending.
+    if (spicyChallengeNote) spicyChallengeNote.classList.add("hidden");
+  }
+
+  function ensureSpicyChallengeModal() {
+    if (spicyChallengeNote && spicyChallengeNote.isConnected) return spicyChallengeNote;
+    const body = h("p", {
+      class: "ym-sl-spicy-modal-body",
+      id: "ym-sl-spicy-modal-body",
+      text: "Spicy Lyrics asks for a quick human check before its word-synced lyrics can load.",
+    });
+    const slot = h("div", {
+      id: "ym-sl-spicy-challenge-slot",
+      class: "ym-sl-spicy-challenge-slot",
+    });
+    const dismiss = h("button", {
+      class: "ym-sl-spicy-modal-dismiss",
+      type: "button",
+      text: "Continue without Spicy lyrics",
+    });
+    dismiss.addEventListener("click", dismissSpicyChallenge);
+    const card = h("div", { class: "ym-sl-spicy-modal-card" },
+      // Aurora on the left, Spicy on the right, joined by the blended line: the
+      // dialog is the hand-off between the two apps, so the header says it.
+      h("div", { class: "ym-sl-spicy-modal-brands" },
+        h("img", {
+          class: "ym-sl-spicy-modal-brand",
+          src: AURORA_LOGO_URL,
+          alt: "Aurora Lyrics",
+          draggable: "false",
+        }),
+        h("span", { class: "ym-sl-spicy-modal-link", "aria-hidden": "true" }),
+        h("img", {
+          class: "ym-sl-spicy-modal-brand",
+          src: SPICY_LYRICS_LOGO_URL,
+          alt: "Spicy Lyrics",
+          draggable: "false",
+        })
+      ),
+      h("h2", {
+        class: "ym-sl-spicy-modal-title",
+        id: "ym-sl-spicy-modal-title",
+        text: "Confirm you're human",
+      }),
+      body,
+      slot,
+      h("div", { class: "ym-sl-spicy-modal-status" },
+        h("span", { class: "ym-sl-spicy-modal-spinner", "aria-hidden": "true" }),
+        h("span", { text: "Waiting for the check to finish…" })
+      ),
+      h("div", { class: "ym-sl-spicy-modal-actions" }, dismiss)
+    );
+    const modal = h("div", {
+      id: "ym-sl-spicy-modal",
+      class: "ym-sl-spicy-modal hidden",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "ym-sl-spicy-modal-title",
+      "aria-describedby": "ym-sl-spicy-modal-body",
+    }, card);
+    // Escape and a backdrop click both mean "not now". The check keeps running
+    // in the background; Aurora has already moved on to another source.
+    modal.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      dismissSpicyChallenge();
+    });
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) dismissSpicyChallenge();
+    });
+    document.body.appendChild(modal);
+    spicyChallengeNote = modal;
+    spicyChallengeBody = body;
+    return modal;
+  }
+
+  function setSpicyChallengeState(active, message) {
+    if (!active) {
+      if (!spicyChallengeNote) return;
+      spicyChallengeNote.classList.add("hidden");
+      spicyChallengeNote.classList.remove("is-error");
+      return;
+    }
+    const modal = ensureSpicyChallengeModal();
+    // A message only travels with the permanent-failure path; onChallenge(true)
+    // calls in without one, and that is the human check.
+    const failure = typeof message === "string" && message.trim().length > 0;
+    const wasHidden = modal.classList.contains("hidden");
+    modal.classList.remove("hidden");
+    modal.classList.toggle("is-error", failure);
+    const title = modal.querySelector(".ym-sl-spicy-modal-title");
+    if (title) title.textContent = failure ? "Spicy Lyrics is unavailable" : "Confirm you're human";
+    if (spicyChallengeBody) {
+      spicyChallengeBody.textContent = failure
+        ? message
+        : "Spicy Lyrics asks for a quick human check before its word-synced lyrics can load. Finish it below and the lyrics appear on this track.";
+    }
+    // Only take focus when the user has not put it somewhere of their own
+    // (YTM's search box, for example). The dialog is one button plus the frame.
+    const focused = document.activeElement;
+    if (wasHidden && !failure && (!focused || focused === document.body)) {
+      const dismiss = modal.querySelector(".ym-sl-spicy-modal-dismiss");
+      if (dismiss) dismiss.focus({ preventScroll: true });
+    }
+  }
+
   function findTabBar() {
     return (
       document.querySelector("ytmusic-player-page tp-yt-paper-tabs.tab-header-container") ||
@@ -13607,6 +14165,142 @@
     panel.addEventListener("pointercancel", endDrag);
   }
 
+  // Guidelines prompt shown before a shared offset is posted. It is built on
+  // first use: the panel can be rebuilt on an extension reload, and a detached
+  // copy would otherwise keep its document key listener alive.
+  let communityOffsetGuide = null;
+
+  // aria-modal is a promise, so the page behind has to be inert for real: a
+  // screen reader's virtual cursor otherwise walks the panel and the player
+  // while the prompt is up. Only elements this file marked are restored, so a
+  // host that uses inert for its own reasons keeps it.
+  const GUIDE_INERT_SKIP = new Set(["SCRIPT", "STYLE", "LINK", "TEMPLATE"]);
+
+  function setPageInertForGuide(active) {
+    for (const child of document.body.children) {
+      if (child === communityOffsetGuide) continue;
+      if (GUIDE_INERT_SKIP.has(child.tagName)) continue;
+      if (active) {
+        if (!child.hasAttribute("data-ym-sl-guide-inert")) {
+          child.setAttribute("data-ym-sl-guide-inert", "");
+          child.setAttribute("inert", "");
+        }
+      } else if (child.hasAttribute("data-ym-sl-guide-inert")) {
+        child.removeAttribute("inert");
+        child.removeAttribute("data-ym-sl-guide-inert");
+      }
+    }
+  }
+
+  function ensureCommunityOffsetGuide() {
+    if (communityOffsetGuide && communityOffsetGuide.isConnected) return communityOffsetGuide;
+    const guide = h("div", {
+      class: "ym-sl-offset-guide hidden",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "ym-sl-offset-guide-title",
+      "aria-describedby": "ym-sl-offset-guide-body",
+    });
+    const link = h("a", {
+      class: "ym-sl-offset-guide-link",
+      href: AURORA_OFFSETS_URL,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: "Read the guidelines",
+      "aria-label": "Read the guidelines (opens in a new tab)",
+    });
+    const cancel = h("button", {
+      class: "ym-sl-offset-guide-cancel",
+      type: "button",
+      text: "Cancel",
+    });
+    const post = h("button", {
+      class: "ym-sl-offset-guide-post",
+      type: "button",
+      text: "Post offset",
+    });
+    guide.append(
+      h("div", { class: "ym-sl-offset-guide-card" },
+        h("h2", {
+          class: "ym-sl-offset-guide-title",
+          id: "ym-sl-offset-guide-title",
+          text: "Post this offset?",
+        }),
+        h("p", {
+          class: "ym-sl-offset-guide-body",
+          id: "ym-sl-offset-guide-body",
+          text: "A shared offset is public: everyone who plays this track gets your timing, and anyone can report it.",
+        }),
+        link,
+        h("div", { class: "ym-sl-offset-guide-actions" }, cancel, post)
+      )
+    );
+    guide.addEventListener("click", (event) => {
+      if (event.target === guide) closeCommunityOffsetGuide();
+    });
+    cancel.addEventListener("click", () => { closeCommunityOffsetGuide(); });
+    post.addEventListener("click", () => {
+      // Focus would land on a disabled Post button if it were restored here, so
+      // leave it; the status line announces the result.
+      closeCommunityOffsetGuide(false);
+      postCommunityOffset();
+    });
+    document.body.appendChild(guide);
+    communityOffsetGuide = guide;
+    return guide;
+  }
+
+  function onCommunityOffsetGuideKey(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCommunityOffsetGuide();
+      return;
+    }
+    if (event.key !== "Tab" || !communityOffsetGuide) return;
+    const focusable = communityOffsetGuide.querySelectorAll("a[href], button:not([disabled])");
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    // A backdrop click drops focus to <body>; Tab from there would walk the
+    // page behind the prompt, so send it to the first control instead.
+    if (!communityOffsetGuide.contains(document.activeElement)) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    // Three controls, so the wrap is explicit: Tab off the last lands on the
+    // first, Shift+Tab off the first lands on the last. Nothing behind the
+    // backdrop is reachable while the prompt is up.
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function openCommunityOffsetGuide() {
+    const guide = ensureCommunityOffsetGuide();
+    if (!guide.classList.contains("hidden")) return;
+    guide.classList.remove("hidden");
+    document.addEventListener("keydown", onCommunityOffsetGuideKey, true);
+    setPageInertForGuide(true);
+    // The guidelines link takes focus: it is the one thing this prompt is for.
+    const link = guide.querySelector(".ym-sl-offset-guide-link");
+    if (link) link.focus({ preventScroll: true });
+  }
+
+  function closeCommunityOffsetGuide(restoreFocus = true) {
+    if (!communityOffsetGuide || communityOffsetGuide.classList.contains("hidden")) return;
+    communityOffsetGuide.classList.add("hidden");
+    document.removeEventListener("keydown", onCommunityOffsetGuideKey, true);
+    setPageInertForGuide(false);
+    if (restoreFocus && communityOffsetPostButton && communityOffsetPostButton.isConnected) {
+      communityOffsetPostButton.focus({ preventScroll: true });
+    }
+  }
+
   function buildUI() {
     // On extension reload Chrome re-injects the content script but does NOT remove
     // DOM we created earlier, so a stale (possibly open) panel/style from the previous
@@ -13621,6 +14315,17 @@
     // would otherwise stack up as duplicates on every extension reload.
     const staleOptions = document.querySelector(".ym-sl-options-overlay");
     if (staleOptions) staleOptions.remove();
+    // The Spicy human-check dialog also lives on <body> and outlives a rebuild.
+    const staleSpicyModal = document.getElementById("ym-sl-spicy-modal");
+    if (staleSpicyModal) staleSpicyModal.remove();
+    // Same for the guidelines prompt shown before a community offset is posted.
+    // Close it first so its document key listener goes with it, then let the
+    // next open build a fresh element.
+    const staleOffsetGuide = document.querySelector(".ym-sl-offset-guide");
+    if (staleOffsetGuide) staleOffsetGuide.remove();
+    document.removeEventListener("keydown", onCommunityOffsetGuideKey, true);
+    communityOffsetGuide = null;
+    setPageInertForGuide(false);
     // A rebuild (e.g. extension reload) orphaned the old panel; drop the stale
     // search popover reference and any in-flight request so we recreate cleanly.
     if (searchAbortController) {
@@ -13760,9 +14465,24 @@
     // through the website bridge.
     const communityOffsetWrap = h("div", { class: "ym-sl-community-offset" });
     const communityOffsetHead = h("div", { class: "ym-sl-community-offset-head" });
+    // The guidelines page is the one place that explains what a shared offset
+    // has to be, so the section title carries the way there. It opens the real
+    // site in a new tab: the panel lives inside YouTube Music and a same-tab
+    // navigation would take the player with it.
     communityOffsetHead.append(
       h("span", { class: "ym-sl-options-section-title", text: "Community offset" }),
-      h("span", { class: "ym-sl-community-offset-badge", text: "shared" })
+      h("span", { class: "ym-sl-community-offset-headmeta" },
+        h("span", { class: "ym-sl-community-offset-badge", text: "shared" }),
+        h("a", {
+          class: "ym-sl-community-offset-link",
+          href: AURORA_OFFSETS_URL,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          text: "Guidelines",
+          title: "How shared offsets should be posted",
+          "aria-label": "Community offset guidelines (opens in a new tab)",
+        })
+      )
     );
     communityOffsetStatus = h("div", {
       class: "ym-sl-community-offset-status",
@@ -13856,9 +14576,15 @@
       title: "Report this offset to the moderators",
       text: "Report",
     });
-    communityOffsetPostButton.addEventListener("click", () => { postCommunityOffset(); });
+    communityOffsetPostButton.addEventListener("click", () => {
+      // Only prompt when the post could actually go out; the same guards run
+      // again inside postCommunityOffset as the request's own check.
+      if (!communityOffsetPostReady()) return;
+      openCommunityOffsetGuide();
+    });
     communityOffsetUndoButton.addEventListener("click", () => { undoCommunityOffset(); });
     communityOffsetReportButton.addEventListener("click", () => { reportCommunityOffset(); });
+
     const communityOffsetActions = h("div", { class: "ym-sl-community-offset-actions" },
       communityOffsetPostButton, communityOffsetUndoButton, communityOffsetReportButton
     );
@@ -14410,6 +15136,7 @@
     function closeOptionsPanel() {
       if (optionsOverlay.classList.contains("hidden")) return;
       if (optionsOverlay.classList.contains("ym-sl-options-docked")) return;
+      closeCommunityOffsetGuide(false);
       optionsOverlay.classList.add("hidden");
       if (optionsFocusBefore && optionsFocusBefore.isConnected) {
         optionsFocusBefore.focus({ preventScroll: true });
@@ -18444,10 +19171,16 @@
   function syncFullscreenKawarpAudioSpeed() {
     if (!fsKawarpActive || !fsKawarp) return;
     const dyn = window.__ymAuroraDynamic;
-    if (!dyn || typeof dyn.getAudioSpeed !== "function") return;
+    // No page instance means no audio signal: Kawarp's add-on is disabled or
+    // uninstalled, or it has not mounted yet. Fall through with the base speed
+    // instead of returning, which used to leave this instance pinned at the
+    // last audio-driven speed - the reaction appeared to stay on after the
+    // switch (or the theme) went away.
     let speed = 1;
-    try { speed = dyn.getAudioSpeed(); } catch (_) { return; }
-    if (!Number.isFinite(speed)) return;
+    if (dyn && typeof dyn.getAudioSpeed === "function") {
+      try { speed = dyn.getAudioSpeed(); } catch (_) { speed = 1; }
+    }
+    if (!Number.isFinite(speed)) speed = 1;
     // Dynamic already clamps its target; let the core's setter own the absolute
     // bounds so this copy cannot drift from the page's audio mapping.
     const next = Math.max(0.1, speed);
@@ -19725,14 +20458,16 @@
     // The renderer loads SpicyLyrics inside its own mount point, which can
     // leave light-DOM elements (like this title) without the family. Re-pin
     // the stylesheet at document level so the @font-face is visible here too.
-    // Best-effort: spikerko.org may CORS-block music.youtube.com, in which case
-    // the link silently fails and the inline fontFamily above still applies
+    // Bundled stylesheet only: the old live fonts.spikerko.org link was
+    // unpinned and carried no integrity check, so a compromise of that host
+    // meant attacker-controlled CSS on every YouTube Music page. If the
+    // bundled link cannot load, the inline fontFamily above still applies
     // (falling through to the next family in the stack).
     try {
-      if (!document.querySelector("link[data-aurora-spicy-font]")) {
+      if (SPICY_LYRICS_FONT_CSS && !document.querySelector("link[data-aurora-spicy-font]")) {
         const fontLink = document.createElement("link");
         fontLink.rel = "stylesheet";
-        fontLink.href = "https://fonts.spikerko.org/spicy-lyrics/source.css";
+        fontLink.href = SPICY_LYRICS_FONT_CSS;
         fontLink.setAttribute("data-aurora-spicy-font", "1");
         document.head.appendChild(fontLink);
       }
@@ -21808,10 +22543,14 @@
   function communityOffsetErrorText(body, fallback) {
     const labels = {
       offset_locked: "Someone already posted an offset for this track.",
+      not_a_music_video: "Offsets are only for music videos.",
+      video_not_found: "That video is not available on YouTube.",
+      music_check_unavailable: "YouTube could not confirm this is a music video. Try again in a few minutes.",
       offset_not_found: "That shared offset is no longer active.",
       forbidden: "Only the person who posted this offset can undo it.",
       missing_offset_token: "This browser does not have the owner token for that offset.",
-      rate_limited: "Too many reports from this connection. Try again later.",
+      rate_limited: "Too many requests from this connection. Try again later.",
+      origin_not_allowed: "This page cannot post community offsets. Open Aurora on YouTube Music and try again.",
       reports_not_configured: "Reporting is not configured on the community server.",
       invalid_offset: "That offset value is not valid.",
       offset_out_of_range: "The offset must be between -60s and +60s.",
@@ -21904,6 +22643,9 @@
     const owner = !!(offset && communityOffsetTokens[offset.id]);
     const identity = communityOffsetIdentity;
     const busy = communityOffsetBusy;
+    // One answer for the whole paint: the track type cannot change mid-render,
+    // and the slider calls this on every pointer move.
+    const hasNoVideo = communityOffsetTrackHasNoVideo();
     // Aurora Community lyrics are the canonical shared timing for the track.
     // A second public offset would compete with them, so this provider can keep
     // local slider edits but cannot upload. Undo/report stay available when an
@@ -21914,12 +22656,14 @@
     const setStatus = (fallback, state) => {
       communityOffsetStatus.textContent = statusText || fallback;
       communityOffsetStatus.dataset.state = communityOffsetNoticeError ? "error" : (state || "none");
-      communityOffsetStatus.title = offset ? "Offset ID: " + offset.id : "";
+      communityOffsetStatus.title = !hasNoVideo && offset ? "Offset ID: " + offset.id : "";
     };
     // Any failed community-offset action (check, post, undo, report) gets the
     // code, reference, copy and retry. The status line above stays the short
     // summary; this card carries the details a report needs.
-    const showError = !!communityOffsetErrorInfo;
+    // A cover-art track has no offset UI to fail, so a failed GET must not sit
+    // under the "only for music videos" line.
+    const showError = !!communityOffsetErrorInfo && !hasNoVideo;
     const errorRef = showError ? (communityOffsetErrorInfo.ref || "unknown") : "";
     const errorChanged = errorRef !== communityOffsetErrorRenderedRef;
     if (communityOffsetError) {
@@ -21974,6 +22718,18 @@
       show(communityOffsetUndoButton, false);
       show(communityOffsetReportButton, false);
       setStatus("Waiting for this track's video ID…", "none");
+      return;
+    }
+
+    // A cover-art track has no video to time, so the section never shows a
+    // shared offset there — not even one posted before this rule.
+    if (hasNoVideo) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, false);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      setStatus("Offsets are only for music videos.", "none");
       return;
     }
 
@@ -22037,23 +22793,21 @@
     );
   }
 
+  // Only the video slot is shared. The song slot would only ever apply to a
+  // cover-art track, and those keep their own local offset instead.
   function applyCommunityOffsetData() {
-    let changed = false;
-    for (const mode of ["video", "song"]) {
-      const shared = communityOffsetData[mode];
-      if (!shared || !Number.isFinite(Number(shared.offsetMs))) continue;
-      const ms = clamp(Math.round(Number(shared.offsetMs) / 100) * 100, -60000, 60000);
-      if (mode === "video") offsetVideoMs = ms;
-      else offsetSongMs = ms;
-      changed = true;
-    }
-    if (!changed) return;
+    const shared = communityOffsetData.video;
+    if (!shared || !Number.isFinite(Number(shared.offsetMs))) return;
+    offsetVideoMs = clamp(Math.round(Number(shared.offsetMs) / 100) * 100, -60000, 60000);
     refreshVideoOffsetControl();
     lastActiveLine = -1;
     publishSyncState();
   }
 
   function loadCommunityOffsetForTrack(track) {
+    // A prompt about the previous track must not survive the change; the post
+    // would go out for whatever is playing now.
+    closeCommunityOffsetGuide(false);
     const key = track ? getTrackKey(track) : "";
     const videoId = track && typeof track.videoId === "string" ? track.videoId : "";
     const requestId = ++communityOffsetRequestSeq;
@@ -22109,13 +22863,50 @@
     });
   }
 
-  async function postCommunityOffset() {
-    if (communityOffsetBusy) return;
+  // Community offsets are for music videos only: a cover-art track has no video
+  // to time, so nobody can post one for it. The player response names the track
+  // type as soon as the track loads, which is earlier and steadier than waiting
+  // for the <video> to decode. ATV is the album-track (cover art) type, and a
+  // podcast episode is not a music video either.
+  function communityOffsetTrackHasNoVideo() {
+    let type = "";
+    // Both wrappers answer getPlayerResponse() and they do not always carry the
+    // same fields, so take the first one that actually names a type.
+    try {
+      for (const selector of ["#movie_player", "ytmusic-player"]) {
+        const player = document.querySelector(selector);
+        const response = player && player.getPlayerResponse && player.getPlayerResponse();
+        const details = response && response.videoDetails;
+        if (details && typeof details.musicVideoType === "string" && details.musicVideoType) {
+          type = details.musicVideoType;
+          break;
+        }
+      }
+    } catch (_) {}
+    if (type) {
+      return type === "MUSIC_VIDEO_TYPE_ATV" || type === "MUSIC_VIDEO_TYPE_PODCAST_EPISODE";
+    }
+    // No answer yet: a decoded live video is the only proof this is not a song.
+    return !hasMusicVideo();
+  }
+
+  // Every reason a post cannot go out, in the order the UI would hit them. The
+  // Post button runs this before opening the guidelines prompt, so a doomed
+  // click never shows a dialog; postCommunityOffset runs it again as the
+  // request's own guard.
+  function communityOffsetPostReady() {
+    if (communityOffsetBusy) return false;
     if (currentProvider === "Aurora Community") {
       communityOffsetNotice = "Aurora Community lyrics use local-only offsets.";
       communityOffsetNoticeError = false;
       renderCommunityOffsetUI();
-      return;
+      return false;
+    }
+    if (communityOffsetTrackHasNoVideo()) {
+      communityOffsetNotice = "Offsets are only for music videos.";
+      communityOffsetNoticeError = true;
+      renderCommunityOffsetUI();
+      return false;
     }
     const track = getCurrentTrack();
     const key = currentTrackKey || getTrackKey(track);
@@ -22123,22 +22914,30 @@
       communityOffsetNotice = "Play a track before posting an offset.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
-      return;
+      return false;
     }
-    if (communityOffsetLoading) return;
+    if (communityOffsetLoading) return false;
     if (currentCommunityOffset()) {
       communityOffsetNotice = "This track already has a shared offset.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
-      return;
+      return false;
     }
     const offsetMs = getActiveOffsetMs();
     if (offsetMs === 0) {
       communityOffsetNotice = "Set a non-zero offset before posting.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
-      return;
+      return false;
     }
+    return true;
+  }
+
+  async function postCommunityOffset() {
+    if (!communityOffsetPostReady()) return;
+    const track = getCurrentTrack();
+    const key = currentTrackKey || getTrackKey(track);
+    const offsetMs = getActiveOffsetMs();
     const username = communityOffsetIdentity && communityOffsetIdentity.username
       ? communityOffsetIdentity.username
       : (communityOffsetName ? communityOffsetName.value.trim().slice(0, 24) : "");
@@ -22238,7 +23037,10 @@
         communityOffsetNoticeError = false;
         return;
       }
-      if (response.status === 403) {
+      // Only `forbidden` means the token is wrong. The origin gate also answers
+      // 403 (origin_not_allowed); dropping the token for that would lock the
+      // poster out of their own undo even after they return to YouTube Music.
+      if (response.status === 403 && body && body.error === "forbidden") {
         delete communityOffsetTokens[offset.id];
         persistCommunityOffsetTokens();
         communityOffsetNotice = "This browser's owner token was rejected. Only the poster can undo it.";
@@ -22316,7 +23118,10 @@
       }
       communityOffsetReported.add(offset.id);
       communityOffsetErrorInfo = null;
-      communityOffsetNotice = "Report sent to the moderators. Thanks.";
+      const duplicate = !!(body && body.data && body.data.duplicate);
+      communityOffsetNotice = duplicate
+        ? "You already reported this offset. The moderators have it."
+        : "Report sent to the moderators. Thanks.";
       communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "report");
@@ -24538,11 +25343,10 @@
       .sort((a, b) => b.score - a.score)[0].result;
   }
 
-  // ---- Spicy Lyrics API integration (publishable key, client-side) ----
+  // ---- Spicy Lyrics client SDK integration (publishable key, client-side) ----
   // ---- Spicy Lyrics API cache -----------------------------------------------
-  // The /v1/lyrics endpoint is rate-limited, and every play of a song we've
-  // already resolved would otherwise re-run the track search plus the API
-  // round-trip.
+  // Spicy SDK calls are rate-limited, and every play of a song we've already
+  // resolved would otherwise re-run the track search plus the lyrics call.
   //
   // RETENTION — Terms of Service s7. Caching and storage are allowed, and they
   // ask that we do NOT hit the API for every view, on one hard condition:
@@ -24560,7 +25364,7 @@
   // Bump whenever the stored ENTRY SHAPE or the parsing that fills it changes.
   // `sweepSpicyCache` drops anything whose `v` differs, so a bump clears the
   // whole cache on the next page load. v2 added the Line-body parser and the
-  // rule that only a 404 may write a negative entry.
+  // rule that only `lyrics_not_found` may write a negative entry.
   //
   // v3 — the cached value is the TTML STRING that `parseSpicyLyrics` SERIALIZES
   // from the API's JSON, so it is only ever as current as the serializer that
@@ -24935,11 +25739,11 @@
 
   // ---- YTM -> Spotify id ------------------------------------------------------
   // The Spicy Lyrics API is keyed by a Spotify track id, which YouTube Music
-  // does not expose. /tracks/search answers that question directly: give it the
-  // title, artist, album and duration and it returns ranked Spotify tracks with
-  // a `tier` saying how well each one matches. This replaced the old
-  // metadata-mapping ladder: one request instead of up to twelve, and no second
-  // catalogue to keep in sync.
+  // does not expose. The bundled client SDK's search answers that question
+  // directly: give it the title, artist, album and duration and it returns
+  // ranked Spotify tracks with a `tier` saying how well each one matches. This
+  // replaced the old metadata-mapping ladder: one search instead of up to
+  // twelve, and no second catalogue to keep in sync.
   //
   // Tier behaviour, measured live: `exact` requires the duration within about
   // 3s; a 4-10s drift is still `likely`; past that every result becomes
@@ -24963,67 +25767,39 @@
   }
 
   /**
-   * One request against /tracks/search. `duration` is seconds, or 0 to omit it.
+   * One SDK search. `duration` is seconds, or 0 to omit it.
    * Returns { results, transient, aborted } — `transient` means the answer is
-   * unknowable right now (timeout, 429, 5xx), not that the track has no match.
+   * unknowable right now (timeout, rate limit, network/5xx), not that the track
+   * has no match.
    */
   async function spicySearchTracks(title, artist, album, duration, controller) {
-    const params = new URLSearchParams();
-    params.set("title", title);
-    if (artist) params.set("artist", artist);
-    if (album) params.set("album", album);
-    if (duration > 0) params.set("duration", String(duration));
-    params.set("limit", String(SPICY_SEARCH_LIMIT));
-
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), SPICY_SEARCH_TIMEOUT_MS);
-    const onAbort = () => timeout.abort();
-    if (controller && controller.signal) {
-      if (controller.signal.aborted) {
-        clearTimeout(timer);
+    if (controller && controller.signal && controller.signal.aborted) {
+      return { results: [], transient: false, aborted: true };
+    }
+    const query = { title, limit: SPICY_SEARCH_LIMIT };
+    if (artist) query.artist = artist;
+    if (album) query.album = album;
+    if (duration > 0) query.duration = duration;
+    try {
+      const body = await spicySdkSearch(query);
+      if (controller && controller.signal && controller.signal.aborted) {
         return { results: [], transient: false, aborted: true };
       }
-      controller.signal.addEventListener("abort", onAbort, { once: true });
-    }
-
-    let response;
-    try {
-      response = await fetch(`${SPICY_LYRICS_BASE}/tracks/search?${params.toString()}`, {
-        headers: { Authorization: "Bearer " + SPICY_LYRICS_PUBLISHABLE_KEY },
-        credentials: "omit",
-        signal: timeout.signal,
-      });
+      if (!body) return { results: [], transient: true };
+      const results = Array.isArray(body.results) ? body.results : [];
+      return { results, transient: false };
     } catch (error) {
-      const userAborted = !!(controller && controller.signal && controller.signal.aborted);
-      if (!userAborted) alWarn("Spicy search failed:", error && error.message);
-      return { results: [], transient: !userAborted, aborted: userAborted };
-    } finally {
-      clearTimeout(timer);
-      if (controller && controller.signal) controller.signal.removeEventListener("abort", onAbort);
+      const aborted = !!(controller && controller.signal && controller.signal.aborted);
+      const code = error && typeof error.code === "string" ? error.code : "";
+      if (!aborted) {
+        alWarn(`Spicy SDK search failed${code ? ` (${code})` : ""}; trying the next source.`);
+      }
+      return {
+        results: [],
+        transient: !aborted && isSpicyTransientError(error),
+        aborted,
+      };
     }
-
-    if (response.status === 429) {
-      const retryAfter = Number(response.headers.get("Retry-After"));
-      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 30_000;
-      spicySearchThrottledUntil = Date.now() + Math.min(waitMs, 60_000);
-      alWarn("Spicy search rate-limited; backing off.");
-      return { results: [], transient: true };
-    }
-    if (response.status === 0 || response.status >= 500) {
-      return { results: [], transient: true };
-    }
-    if (response.status === 401 || response.status === 403) {
-      // Revoked key, disabled application, or this origin left the allowlist.
-      // Falling through is right, but staying quiet would hide a permanently
-      // broken key behind a working fallback path.
-      alWarn(`Spicy search rejected the key (HTTP ${response.status}); lyrics calls will fail too.`);
-      return { results: [], transient: false };
-    }
-    if (!response.ok) return { results: [], transient: false };
-
-    const json = await response.json().catch(() => null);
-    const results = json && json.Body && Array.isArray(json.Body.results) ? json.Body.results : [];
-    return { results, transient: false };
   }
 
   /** First result that is safe to take automatically, or null. */
@@ -25062,10 +25838,6 @@
     const prefetching = !!(options && options.prefetch);
     const stale = () => controller.signal.aborted || (!prefetching && key !== currentTrackKey);
     if (stale()) return { id: null, transient: false };
-    if (spicySearchThrottledUntil > Date.now()) {
-      alWarn("Spicy search still backing off; skipping this lookup.");
-      return { id: null, transient: true };
-    }
 
     const artist = (track && track.artist) || "";
     const album = (track && track.album) || "";
@@ -25798,7 +26570,7 @@
   // Cache-only Spicy lookup used before a lower-priority prefetched winner.
   // Resolving the Spotify id is already cached by the failed Spicy attempt, so
   // this cannot add a network request to the normal path.
-  async function applyCachedSpicyLyrics(track, key) {
+  async function applyCachedSpicyLyrics(track, key, options = null) {
     const keys = await spicyCacheKeysForTrack(track);
     const cache = await loadSpicyCache();
     if (key && key !== currentTrackKey) return false;
@@ -25807,6 +26579,8 @@
       if (!cached || typeof cached.ttml !== "string" || !cached.ttml) continue;
       if (cached.hit === false || cached.v !== SPICY_CACHE_VERSION
         || !Number.isFinite(cached.exp) || cached.exp <= Date.now()) continue;
+      const wordByWord = cached.wordByWord === true || ttmlHasWordTiming(cached.ttml);
+      if (options && options.requireWordByWord && !wordByWord) continue;
       pendingSpicyCredits = {
         attribution: cached.attribution || null,
         songwriters: Array.isArray(cached.songwriters) ? cached.songwriters : [],
@@ -25957,6 +26731,9 @@
     if (cached) {
       if (cached.ttml) {
         alLog(`served TTML from cache (${spotifyId}).`);
+        // A cached answer proves the SDK/key path works, so it also unlocks
+        // prefetch even when the first request of this page was cache-served.
+        noteSpicySuccess();
         return {
           ttml: cached.ttml,
           attribution: cached.attribution || null,
@@ -25967,6 +26744,7 @@
       }
       if (cached.hit === false) {
         alLog(`cached "no sync available" for ${spotifyId}; skipping API.`);
+        noteSpicySuccess();
         return null;
       }
       // An entry that is neither TTML nor a recorded miss is a half-written
@@ -25975,79 +26753,59 @@
       // fall-through to the API and reads as "the cache did nothing".
       alWarn(`cache entry for ${spotifyId} is incomplete; re-querying the API.`);
     }
-    alLog(`querying ${SPICY_LYRICS_API}/${spotifyId}`);
+    alLog(`querying Spicy SDK for ${spotifyId}`);
 
-    // Every exit from here on logs. This function used to have several silent
-    // `return null` paths, and because those are indistinguishable in the console
-    // from "the request never happened", a resolved id followed by nothing at all
-    // sent us chasing the resolver twice. A drop-in replacement for the guard
-    // below, used everywhere so no branch can go quiet again.
+    // Every exit from here on logs. Several silent `return null` paths in the
+    // old HTTP implementation made a resolved id followed by nothing look like
+    // "the request never happened". Keep one logger for every branch.
     const bail = (why) => {
       alWarn(`giving up on ${spotifyId} — ${why}`);
       return null;
     };
 
-    let response;
+    // The SDK owns the HTTP status, the publishable-key check and the session.
+    // It resolves directly to the API Body (no `{ Body }` wrapper).
+    let body;
     try {
-      response = await fetch(`${SPICY_LYRICS_API}/${spotifyId}`, {
-        headers: { Authorization: "Bearer " + SPICY_LYRICS_PUBLISHABLE_KEY },
-        credentials: "omit",
-        // The controller is the track-change guard: passing it to fetch (not
-        // just checking it afterwards) is what actually cancels the request on
-        // a skip, instead of leaving a rate-limited call running to completion.
-        signal: controller.signal,
-      });
-    } catch (e) {
-      if (controller.signal.aborted) return bail("request was aborted (a newer track/request superseded it)");
-      alWarn("request failed:", e);
-      return null;
+      body = await spicySdkLyrics(spotifyId);
+    } catch (error) {
+      const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+      const code = error && typeof error.code === "string" ? error.code : "";
+      if (code === "lyrics_not_found") {
+        // The SDK's real "no lyrics" answer. Only this code may write a
+        // negative cache entry; timeouts and configuration failures may not.
+        setSpicyCacheEntry(cacheKey, { hit: false });
+        return bail(stale
+          ? "SDK says no lyrics for this id — cached the 12h miss even though the track moved"
+          : "SDK says no lyrics for this id — cached as a 12h miss");
+      }
+      if (code === "track_not_found" || code === "invalid_track_id") {
+        return bail(`SDK rejected the track id (${code})`);
+      }
+      return bail(`SDK call failed${code ? ` (${code})` : ""}`);
     }
-    // Report WHICH condition dropped the answer — aborted vs a changed track are
-    // very different bugs and used to be one silent `return null`.
-    if (controller.signal.aborted) {
-      return bail("request was aborted (a newer track/request superseded it)");
+    if (!body) {
+      return bail("SDK returned no Body (client unavailable or call was refused)");
     }
-    if (!prefetching && key !== currentTrackKey) {
-      return bail(`track key moved (\`${key}\` -> \`${currentTrackKey}\`)`);
-    }
-    alLog(`answered HTTP ${response.status} for ${spotifyId}`);
-    if (response.status === 404) {
-      // The API itself says it has no TTML for this id. That is a real answer
-      // and safe to remember.
-      setSpicyCacheEntry(cacheKey, { hit: false });
-      return bail("API returned 404 (no TTML for this id) — cached as a 12h miss");
-    }
-    if (!response.ok) {
-      return bail(`API returned HTTP ${response.status}`);
-    }
+    // A late result is still useful: parse and cache it by the resolved Spotify
+    // id, but do not hand it to a renderer that has moved to another track.
+    const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
 
     /* ---------------------------------------------------------------------
        Read the body BEFORE touching the cache.
 
-       This ordering is load-bearing. These failure branches used to call
-       setSpicyCacheEntry(cacheKey, { hit: false }) on the way out, which meant
-       a TENTATIVE failure — an unreadable body, or a TTML string our own parser
-       could not render — was banked as a durable 12h negative keyed by
-       `sp:<spotifyId>`. The next play then short-circuited on
-       `cached.hit === false` and the API was never asked again, so a hiccup or
-       a parser gap became a permanent "this song has no synced lyrics" even
-       though the API was serving real TTML the whole time.
+       A TENTATIVE failure — an unreadable body, or a TTML string our own parser
+       could not render — must not be banked as a durable 12h negative keyed by
+       `sp:<spotifyId>`. The next play then short-circuits on
+       `cached.hit === false` and the SDK is never asked again, so a hiccup or
+       a parser gap becomes a permanent "this song has no synced lyrics".
 
-       A negative entry may now only be written when the API tells us there is
-       nothing to fetch (404). Everything else is a miss for THIS attempt and
-       gets retried on the next play.
+       A negative entry may now only be written for `lyrics_not_found`.
     --------------------------------------------------------------------- */
-    const json = await response.json().catch(() => null);
-    if (!json) {
-      return bail("response body was not valid JSON");
-    }
-    if (!json.Body) {
-      return bail(`answer had no Body (top-level keys: ${Object.keys(json).join(", ") || "none"})`);
-    }
-    const parsed = parseSpicyLyrics(json.Body);
+    const parsed = parseSpicyLyrics(body);
     if (!parsed) {
-      return bail(`Body parse produced nothing (Body.Type=${json.Body.Type}, Content=${Array.isArray(json.Body.Content) ? json.Body.Content.length : "n/a"} ` +
-        `with ${Array.isArray(json.Body.Content) ? json.Body.Content.filter((c) => (c && ((c.Lead && Array.isArray(c.Lead.Syllables) && c.Lead.Syllables.length) || (Array.isArray(c.Background) && c.Background.length) || (typeof c.Text === "string" && c.Text.trim())))).length : 0} usable entr(ies))`);
+      return bail(`Body parse produced nothing (Body.Type=${body.Type}, Content=${Array.isArray(body.Content) ? body.Content.length : "n/a"} ` +
+        `with ${Array.isArray(body.Content) ? body.Content.filter((c) => (c && ((c.Lead && Array.isArray(c.Lead.Syllables) && c.Lead.Syllables.length) || (Array.isArray(c.Background) && c.Background.length) || (typeof c.Text === "string" && c.Text.trim())))).length : 0} usable entr(ies))`);
     }
     if (!parsed.ttml) {
       return bail("parser produced no TTML string");
@@ -26067,7 +26825,11 @@
       spotifyId,
     });
     parsed.wordByWord = wordByWord;
-    alLog(`parsed ${parsed.ttml.length}-byte TTML for ${spotifyId} (${wordByWord ? "word" : "line"}-level); handing to the renderer.`);
+    alLog(`parsed ${parsed.ttml.length}-byte TTML for ${spotifyId} (${wordByWord ? "word" : "line"}-level); ${stale ? "cached for the next play" : "handing to the renderer"}.`);
+    if (stale) {
+      alWarn(`Spicy result for ${spotifyId} arrived after the track moved; cached, not rendered.`);
+      return null;
+    }
     return parsed;
   }
 
@@ -26181,12 +26943,19 @@
       // A cached Spicy upload outranks both Unison and LRCLIB. Prefetch can
       // pick either while a Spicy row existed or was written during the gap.
       // A line-level Unison prefetch may have replaced line-level Spicy; in that
-      // one case a cached Spicy row is lower priority and must not win.
+      // one case a cached Spicy row is lower priority and must not win. A
+      // word-level Unison prefetch only yields to cached word-level Spicy.
+      const prefetchedWordLevelUnison =
+        prefetched.source === "unison" && prefetched.wordByWord === true;
       if (prefetched.source === "lrclib"
-        || (prefetched.source === "unison" && prefetched.wordByWord !== true)) {
+        || (prefetched.source === "unison" && !prefetchedWordLevelUnison)) {
         const cachedSpicy = await applyCachedSpicyLyrics(track, key);
         if (stale()) return;
         if (cachedSpicy) return;
+      } else if (prefetchedWordLevelUnison) {
+        const cachedWordSpicy = await applyCachedSpicyLyrics(track, key, { requireWordByWord: true });
+        if (stale()) return;
+        if (cachedWordSpicy) return;
       }
       if (prefetched.source === "lrclib") {
         const cachedUnison = await applyCachedUnisonLyrics(track, key);
@@ -26322,7 +27091,22 @@
 
       spicy: async () => {
         try {
-          const spicyResult = await fetchSpicyLyrics(track, key, controller);
+          const attempt = requestSpicy(track, key, controller);
+          if (!attempt) {
+            alLog("Spicy lookup deferred or backing off; trying the next source.");
+            return false;
+          }
+          const spicyResult = await Promise.race([
+            attempt,
+            new Promise((resolve) => setTimeout(() => resolve(SPICY_PENDING), SPICY_SDK_SOFT_DEADLINE_MS)),
+          ]);
+          if (spicyResult === SPICY_PENDING) {
+            // Keep the shared promise alive. A challenge or slow session check
+            // can finish while Unison/LRCLIB answer; the tail below waits for it
+            // only when every other source missed.
+            alLog("Spicy still checking; continuing with other sources.");
+            return false;
+          }
           if (stale()) {
             // Silence here was a real dead end: the TTML was fetched and parsed,
             // then dropped on the floor with no output, which reads as "the fetch
@@ -26440,12 +27224,381 @@
     // Safety net: if a line-level Spicy result was held and the Unison runner
     // could not consume it, load it before declaring the track a miss.
     if (pendingSpicyLineResult && loadPendingSpicy()) return;
+    // Every other source missed while Spicy was still checking. The adapter
+    // owns the in-flight/queued/last-result rules and respects the two-call cap.
+    const late = await waitForSpicyTail(key, SPICY_SDK_TAIL_WAIT_MS, controller);
+    if (stale()) return;
+    if (late && loadSpicyResult(late)) return;
     // Every runner missed (or failed) for this track, so there is nothing for
     // the panel to resume with after an ad. Recorded for the ad notice's retry.
     adBreakNoteResult("none", "");
     showLyricsMessage(lrclibOutage ? LRCLIB_OUTAGE_MESSAGE : NO_LYRICS_MESSAGE);
   }
 
+  /* ===================== Spicy Lyrics client SDK ===================== */
+  // The SDK is shipped as an unchanged global build (`vendor/sdk.global.js`)
+  // and loaded in the page's MAIN world at document_start. It owns the
+  // publishable-key check, the Cloudflare Turnstile frame, and the session;
+  // this adapter owns Aurora's client lifetime, concurrency and backoff.
+  //
+  // The 6-second soft deadline is intentionally shorter than the SDK's
+  // 30-second call timeout: the lyrics UI can move on to Unison/LRCLIB while a
+  // challenge is still being completed. The shared promise remains in
+  // `spicyLookup.active` until it settles; its result is also handed off through
+  // `spicyLookup.last` so the terminal wait or the next play can use it.
+  const SPICY_SDK_SOFT_DEADLINE_MS = 6000;
+  const SPICY_SDK_TAIL_WAIT_MS = 30000;
+  const SPICY_SDK_TRANSIENT_BACKOFF_MS = 60000;
+  const SPICY_SDK_RATE_LIMIT_BACKOFF_MS = 30000;
+  const SPICY_SDK_INVALID_BACKOFF_MS = 60000;
+  const SPICY_PENDING = Object.freeze({ pending: true });
+  // These mean the SDK cannot work for this page session. Retrying every
+  // track would only hammer the frame and hide the real configuration error.
+  const SPICY_SDK_PERMANENT_CODES = new Set([
+    "frame_blocked",
+    "key_refused",
+    "not_approved",
+    "wrong_app_type",
+    "origin_not_allowed",
+    "missing_scope",
+    "endpoint_disabled",
+    "sdk_outdated",
+  ]);
+  // A real miss, not a transport/configuration failure. It may update the
+  // session state (the key/site check succeeded) and only lyrics_not_found
+  // may write a negative cache entry.
+  const SPICY_SDK_MISS_CODES = new Set([
+    "lyrics_not_found",
+    "track_not_found",
+    "invalid_track_id",
+  ]);
+
+  let spicySdkClient = null;
+  let spicySdkMissingLogged = false;
+  const spicyLookup = {
+    // Request-id keyed, not track-key keyed: an aborted A -> B -> A sequence
+    // must not hand the new A request the old A attempt's promise.
+    active: new Map(),
+    nextRequestId: 0,
+    lastRequestId: 0,
+    queued: null,
+    // The most recent settled result for the current track. A call that wins
+    // the 6s soft deadline after the UI has moved to another source still has
+    // its payload here, so the terminal wait can use it instead of declaring a
+    // miss while the cache quietly holds the answer.
+    last: null,
+    ready: false,
+    disabled: false,
+    retryAt: 0,
+    failures: 0,
+  };
+
+  function spicyErrorCode(error) {
+    return error && typeof error.code === "string" ? error.code : "";
+  }
+
+  function setSpicyChallenge(active, message) {
+    if (typeof setSpicyChallengeState === "function") setSpicyChallengeState(active, message);
+  }
+
+  function noteSpicySuccess() {
+    spicyLookup.ready = true;
+    spicyLookup.failures = 0;
+    // A success from one concurrent call must not clear a rate-limit gate set
+    // by another. Clear an expired gate, otherwise leave it in place.
+    if (!spicyLookup.retryAt || Date.now() >= spicyLookup.retryAt) spicyLookup.retryAt = 0;
+  }
+
+  function isSpicyTransientError(error) {
+    const code = spicyErrorCode(error);
+    if (!code) return true;
+    if (SPICY_SDK_PERMANENT_CODES.has(code) || SPICY_SDK_MISS_CODES.has(code)) return false;
+    return code !== "invalid_argument" && code !== "invalid_request" &&
+      code !== "not_browser" && code !== "destroyed";
+  }
+
+  function noteSpicyError(error, client) {
+    const code = spicyErrorCode(error) || "unknown";
+    if (SPICY_SDK_PERMANENT_CODES.has(code)) {
+      spicyLookup.disabled = true;
+      const appTypeBlocked = code === "wrong_app_type" || code === "not_approved";
+      setSpicyChallenge(
+        true,
+        appTypeBlocked
+          ? "Spicy Lyrics is blocked; using other sources."
+          : "Spicy Lyrics is unavailable; using other sources."
+      );
+      alWarn(
+        appTypeBlocked
+          ? `Spicy SDK blocked by Spicy (${code}): ${code === "wrong_app_type" ? "app-type gate" : "app approval gate"}, not a local load error.`
+          : `Spicy SDK disabled for this page: ${code}.`
+      );
+      return;
+    }
+    if (code === "destroyed") {
+      // Only clear the instance that actually failed. A torn-down old client's
+      // late rejection must not discard the new client created after re-enable.
+      if (!client || spicySdkClient === client) spicySdkClient = null;
+      return;
+    }
+    if (code === "rate_limited") {
+      spicyLookup.retryAt = Date.now() + SPICY_SDK_RATE_LIMIT_BACKOFF_MS;
+      alWarn("Spicy SDK rate-limited; backing off for 30 seconds.");
+      return;
+    }
+    if (code === "invalid_argument" || code === "invalid_request" || code === "not_browser") {
+      spicyLookup.retryAt = Date.now() + SPICY_SDK_INVALID_BACKOFF_MS;
+      alWarn(`Spicy SDK rejected the call (${code}); backing off for 60 seconds.`);
+      return;
+    }
+    spicyLookup.failures += 1;
+    if (spicyLookup.failures >= 2) {
+      spicyLookup.failures = 0;
+      spicyLookup.retryAt = Date.now() + SPICY_SDK_TRANSIENT_BACKOFF_MS;
+      alWarn(`Spicy SDK failed twice (${code}); backing off for 60 seconds.`);
+    } else {
+      alWarn(`Spicy SDK call failed (${code}); trying another source.`);
+    }
+  }
+
+  // One client per page session. A new client means a new Turnstile check, so
+  // never create one per track or per call.
+  function spicyClient() {
+    if (spicySdkClient) return spicySdkClient;
+    if (spicyLookup.disabled) return null;
+    const api = window.SpicyLyrics;
+    if (!api || typeof api.createClient !== "function") {
+      if (!spicySdkMissingLogged) {
+        spicySdkMissingLogged = true;
+        alWarn(
+          "Spicy SDK is not available (window.SpicyLyrics/createClient is missing). This is a local load problem, not the Spicy app-type approval block. " +
+          "Reload the extension and the YouTube Music tab; if vendor/sdk.global.js is absent from the loaded folder, run `node scripts/fetch-spicy-sdk.mjs` in the repo root and rebuild that packaged folder. " +
+          "If it is still missing, check chrome://extensions → Errors."
+        );
+      }
+      return null;
+    }
+    try {
+      spicySdkClient = api.createClient({
+        key: SPICY_LYRICS_PUBLISHABLE_KEY,
+        theme: "auto",
+        timeoutMs: 30000,
+        challengeContainer: () => {
+          // The human-check dialog owns the frame's anchor (see
+          // setSpicyChallengeState). Keep returning the slot even while the
+          // dialog is hidden: the card keeps its layout off-screen, so a frame
+          // for a dismissed-but-pending challenge follows it out of the
+          // viewport. Null (the SDK's own corner fallback) only happens if the
+          // dialog was never built.
+          const slot = document.getElementById("ym-sl-spicy-challenge-slot");
+          return slot && slot.isConnected ? slot : null;
+        },
+        onChallenge: (waiting) => setSpicyChallenge(waiting),
+      });
+    } catch (error) {
+      // createClient validates the key and frame origin synchronously. A bad
+      // key is a configuration error, not a transient lookup failure.
+      alWarn("Spicy SDK client could not be created:", spicyErrorCode(error), error && error.message);
+      spicyLookup.disabled = true;
+      setSpicyChallenge(true, "Spicy Lyrics is unavailable; using other sources.");
+      spicySdkClient = null;
+    }
+    return spicySdkClient;
+  }
+
+  async function spicySdkCall(method, arg) {
+    if (spicyLookup.disabled) return null;
+    const client = spicyClient();
+    if (!client) return null;
+    try {
+      const body = await client[method](arg);
+      noteSpicySuccess();
+      return body;
+    } catch (error) {
+      if (SPICY_SDK_MISS_CODES.has(spicyErrorCode(error))) noteSpicySuccess();
+      else noteSpicyError(error, client);
+      throw error;
+    }
+  }
+
+  function spicySdkSearch(query) {
+    const input = {};
+    for (const field of ["q", "title", "artist", "album"]) {
+      const value = query && query[field];
+      if (typeof value === "string" && value.trim()) input[field] = value.trim().slice(0, 200);
+    }
+    if (!input.q && !input.title) return Promise.resolve(null);
+    if (query && Number.isFinite(Number(query.duration)) && Number(query.duration) > 0) {
+      input.duration = Number(query.duration);
+    }
+    if (query && Number.isFinite(Number(query.limit)) && Number(query.limit) > 0) {
+      input.limit = Number(query.limit);
+    }
+    return spicySdkCall("search", input);
+  }
+
+  function spicySdkLyrics(spotifyId) {
+    const id = typeof spotifyId === "string" ? spotifyId.trim() : "";
+    if (!id) return Promise.resolve(null);
+    return spicySdkCall("getLyrics", id);
+  }
+
+  // At most two calls in flight: the current track plus one prefetch/old call.
+  // A new current track may queue one retry; it starts when an old call
+  // settles, and the terminal wait only starts it once a slot is actually free.
+  function findSpicyActive(key) {
+    let found = null;
+    for (const entry of spicyLookup.active.values()) {
+      if (entry.key !== key) continue;
+      if (entry.controller && entry.controller.signal && entry.controller.signal.aborted) continue;
+      if (!found || entry.id > found.id) found = entry;
+    }
+    return found;
+  }
+
+  function requestSpicy(track, key, controller, options = {}) {
+    const prefetch = !!(options && options.prefetch);
+    if (spicyLookup.disabled || Date.now() < spicyLookup.retryAt) return null;
+    if (prefetch && !spicyLookup.ready) return null;
+    if (controller && controller.signal && controller.signal.aborted) return null;
+    const existing = findSpicyActive(key);
+    if (existing) {
+      // A prefetch that has just become the current track becomes eligible for
+      // the terminal wait too; it was started before lastRequestId pointed here.
+      if (key === currentTrackKey && spicyLookup.lastRequestId !== existing.id) {
+        spicyLookup.lastRequestId = existing.id;
+        spicyLookup.last = null;
+      }
+      return existing.promise;
+    }
+    if (spicyLookup.active.size >= 2) {
+      if (!prefetch) spicyLookup.queued = { track, key, controller };
+      return null;
+    }
+    const id = ++spicyLookup.nextRequestId;
+    if (key === currentTrackKey) {
+      spicyLookup.last = null;
+      spicyLookup.lastRequestId = id;
+    }
+    const entry = { id, key, controller, promise: null };
+    const promise = fetchSpicyLyrics(track, key, controller, options)
+      .then((result) => {
+        if (key === currentTrackKey && spicyLookup.lastRequestId === id) {
+          spicyLookup.last = { key, result };
+        }
+        return result;
+      })
+      .catch((error) => {
+        alWarn("Spicy lookup failed:", spicyErrorCode(error) || error);
+        return null;
+      })
+      .finally(() => {
+        spicyLookup.active.delete(id);
+        const queued = spicyLookup.queued;
+        if (!queued) return;
+        if (queued.key !== currentTrackKey ||
+            (queued.controller && queued.controller.signal && queued.controller.signal.aborted)) {
+          spicyLookup.queued = null;
+          return;
+        }
+        if (spicyLookup.active.size < 2) {
+          spicyLookup.queued = null;
+          requestSpicy(queued.track, queued.key, queued.controller, { retry: true });
+        }
+      });
+    entry.promise = promise;
+    spicyLookup.active.set(id, entry);
+    return promise;
+  }
+
+  // Wait for an in-flight call without letting a stalled challenge hold the
+  // terminal "no lyrics" state forever.
+  function waitForSpicyPromise(promise, timeoutMs = SPICY_SDK_TAIL_WAIT_MS, controller = null) {
+    if (!promise) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer = 0;
+      let onAbort = null;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (onAbort && controller && controller.signal) {
+          controller.signal.removeEventListener("abort", onAbort);
+        }
+        resolve(value);
+      };
+      timer = setTimeout(() => finish(null), timeoutMs);
+      if (controller && controller.signal) {
+        if (controller.signal.aborted) {
+          finish(null);
+          return;
+        }
+        onAbort = () => finish(null);
+        controller.signal.addEventListener("abort", onAbort, { once: true });
+      }
+      Promise.resolve(promise).then(finish, () => finish(null));
+    });
+  }
+
+  // The terminal wait. It never bypasses the two-call cap: if a queued current
+  // track is waiting for a slot, it waits for an active call to settle (or the
+  // deadline), then lets the normal queue handoff start it.
+  async function waitForSpicyTail(key, timeoutMs = SPICY_SDK_TAIL_WAIT_MS, controller = null) {
+    const deadline = Date.now() + timeoutMs;
+    const settled = () =>
+      spicyLookup.last && spicyLookup.last.key === key ? spicyLookup.last.result : null;
+    while (Date.now() < deadline) {
+      if (controller && controller.signal && controller.signal.aborted) break;
+      const entry = findSpicyActive(key);
+      if (entry) {
+        const value = await waitForSpicyPromise(
+          entry.promise, Math.max(1, deadline - Date.now()), controller
+        );
+        if (value) return value;
+        continue;
+      }
+      const queued = spicyLookup.queued && spicyLookup.queued.key === key ? spicyLookup.queued : null;
+      if (!queued) break;
+      if (queued.controller && queued.controller.signal && queued.controller.signal.aborted) {
+        spicyLookup.queued = null;
+        break;
+      }
+      if (spicyLookup.active.size < 2) {
+        spicyLookup.queued = null;
+        if (requestSpicy(queued.track, queued.key, queued.controller, { retry: true })) continue;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      const racers = [];
+      for (const active of spicyLookup.active.values()) {
+        racers.push(waitForSpicyPromise(active.promise, remaining, controller));
+      }
+      if (!racers.length) break;
+      racers.push(new Promise((resolve) => setTimeout(resolve, remaining)));
+      await Promise.race(racers);
+    }
+    return settled();
+  }
+
+  function resetSpicySdk() {
+    spicyLookup.active.clear();
+    // Keep nextRequestId monotonic: an old promise's finally may still run
+    // after teardown and must not delete a new request that reused its id.
+    spicyLookup.lastRequestId = 0;
+    spicyLookup.queued = null;
+    spicyLookup.last = null;
+    spicyLookup.ready = false;
+    spicyLookup.disabled = false;
+    spicyLookup.retryAt = 0;
+    spicyLookup.failures = 0;
+    if (spicySdkClient && typeof spicySdkClient.destroy === "function") {
+      try { spicySdkClient.destroy(); } catch (_) {}
+    }
+    spicySdkClient = null;
+    spicySdkMissingLogged = false;
+    setSpicyChallenge(false);
+  }
   /* ===================== next-track prefetch ===================== */
   // Warm the NEXT track's ARTWORK so an MV -> audio skip has a decoded image the
   // instant the pane switches. The browser keeps the decoded
@@ -26577,7 +27730,7 @@
       }
 
       const spicy = await attempt("Spicy", () =>
-        fetchSpicyLyrics(next, key, controller, { prefetch: true })
+        requestSpicy(next, key, controller, { prefetch: true })
       );
       if (stale()) return;
       let unison = null;
@@ -26602,6 +27755,7 @@
             source: "unison",
             format: "ttml",
             lyrics: unison.lyrics,
+            wordByWord: true,
             submitter: unison.submitter || null,
           });
           return;
@@ -27100,6 +28254,14 @@
     if (key === currentTrackKey) return;
 
     currentTrackKey = key;
+    // A prefetch belongs to the track that was current when it started. Abort
+    // it on a real track change so a slow SDK challenge cannot keep looking up
+    // a skipped song or save its winner under the new track's key.
+    if (prefetchAbort && prefetchInFlightKey && prefetchInFlightKey !== key) {
+      prefetchAbort.abort();
+      prefetchAbort = null;
+      prefetchInFlightKey = "";
+    }
     // Recycle the Apple Music player while the loading skeleton is about to go
     // up. A browser refresh makes both renderers fast again after a long
     // session; the built-in line DOM is already rebuilt per track, while the
@@ -27584,7 +28746,7 @@
     "Apple Music": "provider-apple-music.png",
     "Spicy Lyrics": "provider-spicy-lyrics.png",
     "Unison": "provider-unison.svg",
-    "Aurora Community": "provider-aurora.png",
+    "Aurora Community": "provider-aurora-crimson.png",
     "LRCLIB": "provider-lrclib.png",
   };
   function buildProviderIcon(provider) {
@@ -29670,9 +30832,14 @@
     syncNativePanel(false);
     cleanupTabBar(tabBar);
     braccatoDeactivate();
+    // Drop the SDK client/frame and its in-flight lookups before removing the
+    // panel the challenge box may be anchored to.
+    if (typeof resetSpicySdk === "function") resetSpicySdk();
     if (panelEl) panelEl.remove();
     const optsOverlay = document.querySelector(".ym-sl-options-overlay");
     if (optsOverlay) optsOverlay.remove();
+    // The Spicy human-check dialog is a <body> child, not a panel child.
+    if (spicyChallengeNote) spicyChallengeNote.remove();
     const style = document.getElementById("ym-sl-style");
     if (style) style.remove();
     if (fontLinkEl) fontLinkEl.remove();
@@ -29729,6 +30896,7 @@
     }
     wordSyncQualityNoticeShownFor = "";
     wordSyncQualityNoticeEl = null;
+    spicyChallengeNote = null;
     panelVisible = false;
     adBreakActive = false;
     adBreakLyricsState = "idle";

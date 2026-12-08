@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "1.9.0",
+      "date": "2026-12-07",
+      "title": "Spicy Lyrics API fix",
+      "features": [],
+      "fixes": []
+    },
+    {
+      "version": "1.8.1",
+      "date": "2026-12-06",
+      "title": "New logo",
+      "features": [],
+      "fixes": []
+    },
+    {
       "version": "1.8.0",
       "date": "2026-12-05",
       "title": "Bug fix",

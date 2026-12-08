@@ -30,12 +30,10 @@
   const EXT_ID = "ytmod-spicy-lyrics";
   const LRCLIB_API = "https://lrclib.net/api/get";
   const LRCLIB_SEARCH_API = "https://lrclib.net/api/search";
-  // One host for both routes: /lyrics/{id} and /tracks/search. The search is
-  // how a Spotify id is found in the first place (see resolveSpotifyIdUncached).
-  const SPICY_LYRICS_BASE = "https://api.spicylyrics.org/v1";
-  const SPICY_LYRICS_API = `${SPICY_LYRICS_BASE}/lyrics`;
-  // PUBLISHABLE key only (sl_pk_…). Never embed the secret sl_sk_ here — it is
-  // server-side only and would be exposed in this client-side extension.
+  // PUBLISHABLE key only (sl_pk_…). The bundled Spicy Lyrics client SDK owns
+  // the API host, verification frame and session. Never embed the secret sl_sk_
+  // here — it is server-side only and would be exposed in this client-side
+  // extension.
   const SPICY_LYRICS_PUBLISHABLE_KEY = "sl_pk_R2hLeH1gpObvT6Dugj8pf54sVFMWdtH1vu2w8rWHcMA";
   // Unison — keyless, community-fed synced lyrics keyed by YouTube video id.
   // Requests go through the content-script proxy, like LRCLIB, so a missing
@@ -49,12 +47,15 @@
   // the signed-in identity; this origin is the fallback for identities stored
   // before that field existed, whose Discord avatar URL still carries the id.
   const AURORA_PROFILE_ORIGIN = "https://aurora-lyrics.com";
+  // What a shared offset has to be. The Sync tab links here twice (the section
+  // head and the confirmation prompt), so the address lives in one place.
+  const AURORA_OFFSETS_URL = AURORA_PROFILE_ORIGIN + "/community-offsets";
   // YTM -> Spotify id resolver. Song.link/Odesli was shut down
   // (PUBLIC_API_ACCESS_DEPRECATED, HTTP 401). The Spicy Lyrics API is keyed by
-  // a Spotify track id, which YouTube Music does not expose, so /tracks/search
-  // finds one from the metadata we do have (title, artist, album, duration).
-  // It is the only mapping layer now: one request per track, no variant ladder.
-  const SPICY_SEARCH_TIMEOUT_MS = 5000;
+  // a Spotify track id, which YouTube Music does not expose, so the bundled
+  // client SDK's search finds one from the metadata we do have (title, artist,
+  // album, duration). It is the only mapping layer now: one search per track,
+  // no variant ladder.
   const SPICY_SEARCH_LIMIT = 5;
   // A `likely` result matched title and artist but not the duration. Take it
   // only for small padding, never for another cut.
@@ -63,9 +64,6 @@
   // under another credit spelling ("dropout (feat. blackbear)" vs Spotify's
   // "dropout (w/ blackbear)"), not a live/remix take.
   const SPICY_SEARCH_EXACT_DELTA_MS = 3_500;
-  // Set when /tracks/search returns 429. Search and /lyrics share one
-  // application window, so backing off here protects the lyrics call too.
-  let spicySearchThrottledUntil = 0;
   // The extension script is injected into the page world, where chrome.runtime
   // is unavailable. Resolve the local font CSS from this script's own extension
   // URL instead of resolving it against music.youtube.com.
@@ -82,7 +80,19 @@
   })();
   const SPICY_LYRICS_FONT_CSS = SCRIPT_URL
     ? new URL("fonts/spicy-lyrics.css", SCRIPT_URL).href
-    : "https://fonts.spikerko.org/spicy-lyrics/source.css";
+    // Bundled only. An empty stylesheet, never a remote fetch: loading a third
+    // party's CSS live on every YouTube Music page was unpinned and had no
+    // integrity check, so a compromise of that host meant attacker CSS here.
+    : "data:text/css,";
+  // Brand marks for the Spicy human-check dialog. Same resolution rule as the
+  // font CSS: the page world cannot call chrome.runtime.getURL(). The Spicy
+  // mark ships next to this script, Aurora's icon one level up.
+  const AURORA_LOGO_URL = SCRIPT_URL
+    ? new URL("../../icons/icon128.png", SCRIPT_URL).href
+    : "";
+  const SPICY_LYRICS_LOGO_URL = SCRIPT_URL
+    ? new URL("provider-spicy-lyrics.png", SCRIPT_URL).href
+    : "";
   // Bundled Kawarp WebGL module (the same one the Dynamic add-on uses). Resolved
   // from this script's own extension URL because the page world cannot fetch
   // chrome-extension:// resources by bare name.

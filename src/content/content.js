@@ -433,10 +433,57 @@
     if (saved.customFont != null) out.customFont = saved.customFont;
     return out;
   };
+  /* ---- bridge payload limits ------------------------------------------------
+     chrome.storage.local is shared by every add-on, so a page-world script that
+     could write arbitrary ids, keys and sizes could fill the quota and break
+     every other write (lyric cache, owner tokens, settings) — a functional DoS,
+     not just junk. Settings are limited to the keys the catalog declares; caches
+     and lyrics files get hard byte caps. */
+  const SETTINGS_MAX_BYTES = 64 * 1024;
+  const CACHE_MAX_BYTES = 2 * 1024 * 1024;
+  const LYRICS_MAX_BYTES = 4 * 1024 * 1024;
+  const LYRICS_FILE_MAX_BYTES = 512 * 1024;
+  const byteSize = (value) => {
+    try { return JSON.stringify(value).length; } catch (_) { return Infinity; }
+  };
+  const sanitizeExtensionSettings = (id, values) => {
+    const ext = findAvail(String(id || ""));
+    if (!ext) throw new Error("unknown add-on: " + id);
+    if (!values || typeof values !== "object" || Array.isArray(values)) {
+      throw new Error("add-on settings must be an object");
+    }
+    const allowed = new Set(
+      (ext.settings || []).filter((s) => s && s.type !== "header" && s.key).map((s) => s.key)
+    );
+    // The custom-font block writes outside the settings list (see getExtensionSettings).
+    allowed.add("customFont");
+    const out = {};
+    for (const key of Object.keys(values)) {
+      if (!allowed.has(key) || values[key] === undefined) continue;
+      out[key] = values[key];
+    }
+    if (byteSize(out) > SETTINGS_MAX_BYTES) throw new Error("add-on settings payload too large");
+    return out;
+  };
+  // Panel controls save on every edit and cannot surface a rejection, but a
+  // silent unhandled rejection still lands in the console as an error. Log it
+  // once, at the call sites that have nowhere to show it.
+  const saveExtensionSettingsQuietly = (id, values) =>
+    saveExtensionSettings(id, values).catch((err) => {
+      console.warn("[YTMod] settings write rejected:", id, err && err.message ? err.message : err);
+    });
   const saveExtensionSettings = (id, values) => {
+    // Reachable from the page world (window.YTMod.saveExtensionSettings), so the
+    // id and keys are checked before anything reaches chrome.storage.
+    let safeValues;
+    try {
+      safeValues = sanitizeExtensionSettings(id, values);
+    } catch (err) {
+      return Promise.reject(err);
+    }
     extensionSettingsWrite = extensionSettingsWrite.then(async () => {
       const store = await getExtensionSettingsStore();
-      extensionSettingsStore = Object.assign({}, store, { [id]: Object.assign({}, values) });
+      extensionSettingsStore = Object.assign({}, store, { [id]: Object.assign({}, safeValues) });
       await new Promise((res) => chrome.storage.local.set({ [EXT_SETTINGS_KEY]: extensionSettingsStore }, res));
     });
     // A theme's settings ARE its styling, so they take effect immediately rather
@@ -482,6 +529,12 @@
     });
   });
   const writePermanentLyrics = (trackKey, file) => {
+    if (typeof trackKey !== "string" || !trackKey || trackKey.length > 200) {
+      return Promise.reject(new Error("invalid lyrics track key"));
+    }
+    if (file !== null && (file === undefined || byteSize(file) > LYRICS_FILE_MAX_BYTES)) {
+      return Promise.reject(new Error("lyrics payload too large"));
+    }
     const write = permanentLyricsWrite.then(() => new Promise((resolve, reject) => {
       chrome.storage.local.get(PERMANENT_LYRICS_KEY, (r) => {
         const error = chrome.runtime.lastError;
@@ -492,6 +545,10 @@
         const saved = Object.assign({}, r[PERMANENT_LYRICS_KEY] || {});
         if (file === null) delete saved[trackKey];
         else saved[trackKey] = file;
+        if (byteSize(saved) > LYRICS_MAX_BYTES) {
+          reject(new Error("stored lyrics are at their size limit"));
+          return;
+        }
         chrome.storage.local.set({ [PERMANENT_LYRICS_KEY]: saved }, () => {
           const error = chrome.runtime.lastError;
           if (error) reject(new Error(error.message));
@@ -525,7 +582,11 @@
     return {};
   };
   const setSpicyCache = (cache) => new Promise((res, rej) => {
-    const count = cache && typeof cache === "object" ? Object.keys(cache).length : 0;
+    if (!cache || typeof cache !== "object" || Array.isArray(cache) || byteSize(cache) > CACHE_MAX_BYTES) {
+      rej(new Error("Spicy cache payload rejected"));
+      return;
+    }
+    const count = Object.keys(cache).length;
     chrome.storage.local.set({ [SPICY_CACHE_KEY]: cache }, () => {
       // A dropped entry here means the page world handed us an object it could
       // not serialise (a cycle, or a structured-clone-hostile value), which
@@ -561,6 +622,10 @@
     return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
   };
   const setCommunityCache = (cache) => new Promise((res, rej) => {
+    if (!cache || typeof cache !== "object" || Array.isArray(cache) || byteSize(cache) > CACHE_MAX_BYTES) {
+      rej(new Error("Aurora Community cache payload rejected"));
+      return;
+    }
     chrome.storage.local.set({ [COMMUNITY_CACHE_KEY]: cache }, () => {
       if (chrome.runtime.lastError) {
         const message = chrome.runtime.lastError.message;
@@ -582,6 +647,10 @@
     return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
   };
   const setUnisonCache = (cache) => new Promise((res, rej) => {
+    if (!cache || typeof cache !== "object" || Array.isArray(cache) || byteSize(cache) > CACHE_MAX_BYTES) {
+      rej(new Error("Unison cache payload rejected"));
+      return;
+    }
     chrome.storage.local.set({ [UNISON_CACHE_KEY]: cache }, () => {
       if (chrome.runtime.lastError) {
         const message = chrome.runtime.lastError.message;
@@ -706,6 +775,10 @@
   // into a <style> is the same path the base stylesheet already takes, and it is
   // the one that demonstrably applies.
   function injectCSSFile(id, url) {
+    if (!isBundledAsset(url)) {
+      console.warn("[YTMod] refused a theme stylesheet outside the extension:", url);
+      return null;
+    }
     const style = document.createElement("style");
     style.dataset.ymExt = id;
     (document.head || document.documentElement).appendChild(style);
@@ -759,9 +832,39 @@
       if (name.indexOf(THEME_CLASS_PREFIX) === 0) root.classList.remove(name);
     }
   }
+  /* ---- add-on asset trust boundary ------------------------------------------
+     window.YTMod is page-world, so ANY script already running on
+     music.youtube.com can register an add-on. Without this check that turns a
+     single page-world foothold into persistent remote code: install() records
+     the id in chrome.storage, so the <script src> below would be re-created on
+     every future page load. Only files this extension ships may load, so a
+     registration cannot point at a URL the page world controls. */
+  function isBundledAsset(value) {
+    if (typeof value !== "string" || !value) return false;
+    try {
+      const base = chrome.runtime.getURL("");
+      return new URL(value, base).href.startsWith(base);
+    } catch (_) {
+      return false;
+    }
+  }
+  function isTrustedAddonManifest(ext) {
+    if (!ext || typeof ext !== "object") return false;
+    if (ext.jsUrl != null && !isBundledAsset(ext.jsUrl)) return false;
+    if (ext.cssUrl != null && !isBundledAsset(ext.cssUrl)) return false;
+    if (ext.js != null && typeof ext.js !== "string") return false;
+    if (ext.css != null && typeof ext.css !== "string") return false;
+    return true;
+  }
   function loadExtensionJS(ext) {
     const s = document.createElement("script");
-    if (ext.jsUrl) s.src = ext.jsUrl;
+    if (ext.jsUrl) {
+      if (!isBundledAsset(ext.jsUrl)) {
+        console.warn("[YTMod] refused an add-on script outside the extension:", ext.jsUrl);
+        return null;
+      }
+      s.src = ext.jsUrl;
+    }
     else if (ext.js) s.textContent = ext.js;
     else return null;
     s.className = "ym-ext-script";
@@ -2234,7 +2337,7 @@
         ensureGroup().appendChild(buildFileControl(ext, setting, (patch) => {
           values = Object.assign({}, values, patch);
           postExtensionSettings(ext.id, patch);
-          saveExtensionSettings(ext.id, values);
+          saveExtensionSettingsQuietly(ext.id, values);
         }));
         continue;
       }
@@ -2288,7 +2391,7 @@
         else valueEl.textContent = text;
         syncRangeFill();
         postExtensionSettings(ext.id, values);
-        saveExtensionSettings(ext.id, values);
+        saveExtensionSettingsQuietly(ext.id, values);
         // A change can flip another row's disabledWhen condition (e.g. the
         // kawarp toggle locks its blur slider), so re-sync every row. `childOf`
         // rows re-sync here too, which is what makes a parent toggle open and
@@ -2368,7 +2471,7 @@
         if (syncDisabled) syncDisabled();
       });
       postExtensionSettings(ext.id, values);
-      saveExtensionSettings(ext.id, values);
+      saveExtensionSettingsQuietly(ext.id, values);
       toast("Settings reset");
     });
     section.appendChild(reset);
@@ -2377,7 +2480,7 @@
       const commitFont = (patch) => {
         Object.assign(values, patch);
         postExtensionSettings(ext.id, patch);
-        saveExtensionSettings(ext.id, values);
+        saveExtensionSettingsQuietly(ext.id, values);
       };
       const font = buildCustomFontSection(ext, values, commitFont);
       fontCtl = font;
@@ -2612,6 +2715,10 @@
   async function install(id) {
     const ext = findAvail(id);
     if (!ext || ext.comingSoon) return;
+    if (!isTrustedAddonManifest(ext)) {
+      console.warn("[YTMod] refused to install an add-on with non-bundled assets:", id);
+      return;
+    }
     // Defense in depth: the rail, the detail button and the page-world API all
     // arrive here, and Low mode must refuse all three.
     if (lowModeBlocks(id)) { toast(lowModeNotice(id)); return; }
@@ -2721,8 +2828,27 @@
   // Promote registerExtension to a top-level function so the page-world bridge
   // (which performs the real chrome.storage work) can call it.
   async function registerExtension(manifest) {
-    if (!findAvail(manifest.id)) AVAILABLE.push(manifest);
-    return install(manifest.id);
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+      throw new Error("registerExtension needs a manifest object");
+    }
+    const id = typeof manifest.id === "string" ? manifest.id.trim() : "";
+    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id)) {
+      throw new Error("registerExtension: invalid add-on id");
+    }
+    // Inline code cannot be checked against anything, so it is refused here: only
+    // the bundled catalog may supply it, and nothing in it does. Remote URLs are
+    // refused too, which is the whole point of the trust boundary above.
+    if (manifest.js != null || manifest.css != null) {
+      throw new Error("registerExtension: inline code is not allowed");
+    }
+    if (manifest.jsUrl != null && !isBundledAsset(manifest.jsUrl)) {
+      throw new Error("registerExtension: jsUrl must be a chrome-extension:// asset");
+    }
+    if (manifest.cssUrl != null && !isBundledAsset(manifest.cssUrl)) {
+      throw new Error("registerExtension: cssUrl must be a chrome-extension:// asset");
+    }
+    if (!findAvail(id)) AVAILABLE.push(Object.assign({}, manifest, { id }));
+    return install(id);
   }
 
   /* ---- marketplace UI (Spicetify-style: tabs + sort + search + grid) ---- */
@@ -3036,7 +3162,7 @@
   // Music is deliberately absent - it is not a source, it is a LOOK, and it is
   // drawn tucked behind Spicy Lyrics by mkProviderStrip().
   const MK_PROVIDERS = [
-    ["Aurora Community", "provider-aurora.png"],
+    ["Aurora Community", "provider-aurora-crimson.png"],
     ["Spicy Lyrics", "provider-spicy-lyrics.png"],
     ["Unison", "provider-unison.svg"],
     ["LRCLIB", "provider-lrclib.png"],
@@ -3617,6 +3743,11 @@
         enableLabel.textContent = next ? "On" : "Off";
         try { await setEnabled(ext.id, next); } catch (_) {}
         delete sw.dataset.busy;
+        // Re-read the registry instead of trusting the optimistic flip. The row
+        // and its switch were painted from the cached registry, so leaving the
+        // card, coming back and re-rendering used to show whatever that cache
+        // said (still "On") rather than the state that was just saved.
+        await renderSection(true);
       });
       acts.appendChild(h("span", { class: "ym-mk-enrow" }, sw, enableLabel));
       acts.appendChild(h("span", { class: "ym-mk-grow" }));

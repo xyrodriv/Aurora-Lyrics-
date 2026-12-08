@@ -22,6 +22,7 @@ const parts = [
   "12-track-offset-sync.jsfrag",
   "13-loading-scroll.jsfrag",
   "14-lyrics-sources.jsfrag",
+  "28-spicy-sdk.jsfrag",
   "15-prefetch-search.jsfrag",
   "16-lyric-dom.jsfrag",
   "17-lyric-events.jsfrag",

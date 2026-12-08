@@ -18,8 +18,9 @@ go on karaoke tracks if that is your thing.
 
 **Sources, in order.** Aurora Community first, then Spicy Lyrics, then Unison,
 then LRCLIB. The Spicy source is keyed by Spotify id, which YouTube Music does
-not expose, so Aurora asks the Spicy search endpoint for it once per track and
-only accepts a match it ranks exact (or likely, for small padding). If every
+not expose, so Aurora uses the Spicy client SDK's search for it, with one
+no-duration retry when the duration is absent from the results, and only accepts
+a match it ranks exact (or likely, for small padding). If every
 source misses, search LRCLIB yourself from the panel and apply a match by hand.
 
 **Your own files.** Drop a TTML in and it renders immediately — temporarily, or
@@ -89,14 +90,21 @@ The renderer is assembled from ordered fragments, so the injected script is
 output, not source:
 
 ```sh
+node scripts/fetch-spicy-sdk.mjs             # downloads the licensed SDK build (gitignored)
 node scripts/build-aurora-lyrics.mjs          # writes src/extensions/aurora-lyrics.js
 node scripts/build-aurora-lyrics.mjs --check  # fails if that file is stale
 node scripts/package-extension.mjs           # refreshes build/aurora-lyrics-<version>
 ```
 
+The Spicy Lyrics SDK is not committed: its licence permits bundling the
+unchanged `sdk.global.js` inside the extension, but not keeping it in a public
+source repository. Run `node scripts/fetch-spicy-sdk.mjs` before loading the
+unpacked extension or packaging a release.
+
 Never edit `src/extensions/aurora-lyrics.js` by hand — the build overwrites it.
 Fragment order follows the build script rather than the numeric prefixes:
 `21-boot.jsfrag` closes the shared IIFE, so it is concatenated last, after 22–27.
+`28-spicy-sdk.jsfrag` is concatenated after 14, before 15.
 
 Two things that bite: `public-api.js` is a web-accessible resource, so a tab
 refresh is enough for it, while `content.js` and `styles.css` need the full
@@ -115,6 +123,10 @@ Aurora Lyrics stands on other people's work:
 - **[Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics)** by **Spikerko** —
   the Syllable renderer Aurora's engine is adapted from, and the API its
   community syncs come from. AGPL-3.0.
+- **[Spicy Lyrics client SDK](https://developers.spicylyrics.org/docs/sdk)** —
+  the official SDK that finds and fetches Spicy community syncs. Bundled
+  unmodified under the Spicy Lyrics Client SDK License; see
+  `THIRD-PARTY-NOTICES.txt`.
 - **[Better Lyrics](https://github.com/better-lyrics/better-lyrics)**
   ([Chrome Web Store](https://chromewebstore.google.com/detail/better-lyrics-lyrics-for/effdbpeggelllpfkjppbokhmmiinhlmg)) —
   the extension Aurora started from, and the source of several interface ideas

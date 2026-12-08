@@ -158,9 +158,14 @@
     syncNativePanel(false);
     cleanupTabBar(tabBar);
     braccatoDeactivate();
+    // Drop the SDK client/frame and its in-flight lookups before removing the
+    // panel the challenge box may be anchored to.
+    if (typeof resetSpicySdk === "function") resetSpicySdk();
     if (panelEl) panelEl.remove();
     const optsOverlay = document.querySelector(".ym-sl-options-overlay");
     if (optsOverlay) optsOverlay.remove();
+    // The Spicy human-check dialog is a <body> child, not a panel child.
+    if (spicyChallengeNote) spicyChallengeNote.remove();
     const style = document.getElementById("ym-sl-style");
     if (style) style.remove();
     if (fontLinkEl) fontLinkEl.remove();
@@ -217,6 +222,7 @@
     }
     wordSyncQualityNoticeShownFor = "";
     wordSyncQualityNoticeEl = null;
+    spicyChallengeNote = null;
     panelVisible = false;
     adBreakActive = false;
     adBreakLyricsState = "idle";

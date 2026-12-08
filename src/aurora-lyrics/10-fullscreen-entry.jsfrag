@@ -76,14 +76,16 @@
     // The renderer loads SpicyLyrics inside its own mount point, which can
     // leave light-DOM elements (like this title) without the family. Re-pin
     // the stylesheet at document level so the @font-face is visible here too.
-    // Best-effort: spikerko.org may CORS-block music.youtube.com, in which case
-    // the link silently fails and the inline fontFamily above still applies
+    // Bundled stylesheet only: the old live fonts.spikerko.org link was
+    // unpinned and carried no integrity check, so a compromise of that host
+    // meant attacker-controlled CSS on every YouTube Music page. If the
+    // bundled link cannot load, the inline fontFamily above still applies
     // (falling through to the next family in the stack).
     try {
-      if (!document.querySelector("link[data-aurora-spicy-font]")) {
+      if (SPICY_LYRICS_FONT_CSS && !document.querySelector("link[data-aurora-spicy-font]")) {
         const fontLink = document.createElement("link");
         fontLink.rel = "stylesheet";
-        fontLink.href = "https://fonts.spikerko.org/spicy-lyrics/source.css";
+        fontLink.href = SPICY_LYRICS_FONT_CSS;
         fontLink.setAttribute("data-aurora-spicy-font", "1");
         document.head.appendChild(fontLink);
       }

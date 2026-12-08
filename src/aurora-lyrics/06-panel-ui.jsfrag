@@ -3,6 +3,125 @@
      picker. Module scope, like jumpButton. */
   let optionsButton = null;
 
+  // Shown while the Spicy SDK's human check is waiting, or when the SDK is
+  // permanently unavailable for this page. The adapter owns the SDK callbacks;
+  // this module owns the surface. It is a body-level dialog, not a chip inside
+  // the lyrics panel: the SDK positions its Turnstile iframe over whatever
+  // challengeContainer returns, and the old panel-anchored chip had no room for
+  // the frame. Everything is created lazily, so a track that never touches
+  // Spicy pays nothing.
+  let spicyChallengeNote = null;
+  let spicyChallengeBody = null;
+
+  function dismissSpicyChallenge() {
+    // Hiding keeps the card laid out (off-screen), so the SDK's fixed iframe,
+    // which tracks the slot's rect, follows it out of the viewport instead of
+    // snapping to the page corner while the challenge is still pending.
+    if (spicyChallengeNote) spicyChallengeNote.classList.add("hidden");
+  }
+
+  function ensureSpicyChallengeModal() {
+    if (spicyChallengeNote && spicyChallengeNote.isConnected) return spicyChallengeNote;
+    const body = h("p", {
+      class: "ym-sl-spicy-modal-body",
+      id: "ym-sl-spicy-modal-body",
+      text: "Spicy Lyrics asks for a quick human check before its word-synced lyrics can load.",
+    });
+    const slot = h("div", {
+      id: "ym-sl-spicy-challenge-slot",
+      class: "ym-sl-spicy-challenge-slot",
+    });
+    const dismiss = h("button", {
+      class: "ym-sl-spicy-modal-dismiss",
+      type: "button",
+      text: "Continue without Spicy lyrics",
+    });
+    dismiss.addEventListener("click", dismissSpicyChallenge);
+    const card = h("div", { class: "ym-sl-spicy-modal-card" },
+      // Aurora on the left, Spicy on the right, joined by the blended line: the
+      // dialog is the hand-off between the two apps, so the header says it.
+      h("div", { class: "ym-sl-spicy-modal-brands" },
+        h("img", {
+          class: "ym-sl-spicy-modal-brand",
+          src: AURORA_LOGO_URL,
+          alt: "Aurora Lyrics",
+          draggable: "false",
+        }),
+        h("span", { class: "ym-sl-spicy-modal-link", "aria-hidden": "true" }),
+        h("img", {
+          class: "ym-sl-spicy-modal-brand",
+          src: SPICY_LYRICS_LOGO_URL,
+          alt: "Spicy Lyrics",
+          draggable: "false",
+        })
+      ),
+      h("h2", {
+        class: "ym-sl-spicy-modal-title",
+        id: "ym-sl-spicy-modal-title",
+        text: "Confirm you're human",
+      }),
+      body,
+      slot,
+      h("div", { class: "ym-sl-spicy-modal-status" },
+        h("span", { class: "ym-sl-spicy-modal-spinner", "aria-hidden": "true" }),
+        h("span", { text: "Waiting for the check to finish…" })
+      ),
+      h("div", { class: "ym-sl-spicy-modal-actions" }, dismiss)
+    );
+    const modal = h("div", {
+      id: "ym-sl-spicy-modal",
+      class: "ym-sl-spicy-modal hidden",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "ym-sl-spicy-modal-title",
+      "aria-describedby": "ym-sl-spicy-modal-body",
+    }, card);
+    // Escape and a backdrop click both mean "not now". The check keeps running
+    // in the background; Aurora has already moved on to another source.
+    modal.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      dismissSpicyChallenge();
+    });
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) dismissSpicyChallenge();
+    });
+    document.body.appendChild(modal);
+    spicyChallengeNote = modal;
+    spicyChallengeBody = body;
+    return modal;
+  }
+
+  function setSpicyChallengeState(active, message) {
+    if (!active) {
+      if (!spicyChallengeNote) return;
+      spicyChallengeNote.classList.add("hidden");
+      spicyChallengeNote.classList.remove("is-error");
+      return;
+    }
+    const modal = ensureSpicyChallengeModal();
+    // A message only travels with the permanent-failure path; onChallenge(true)
+    // calls in without one, and that is the human check.
+    const failure = typeof message === "string" && message.trim().length > 0;
+    const wasHidden = modal.classList.contains("hidden");
+    modal.classList.remove("hidden");
+    modal.classList.toggle("is-error", failure);
+    const title = modal.querySelector(".ym-sl-spicy-modal-title");
+    if (title) title.textContent = failure ? "Spicy Lyrics is unavailable" : "Confirm you're human";
+    if (spicyChallengeBody) {
+      spicyChallengeBody.textContent = failure
+        ? message
+        : "Spicy Lyrics asks for a quick human check before its word-synced lyrics can load. Finish it below and the lyrics appear on this track.";
+    }
+    // Only take focus when the user has not put it somewhere of their own
+    // (YTM's search box, for example). The dialog is one button plus the frame.
+    const focused = document.activeElement;
+    if (wasHidden && !failure && (!focused || focused === document.body)) {
+      const dismiss = modal.querySelector(".ym-sl-spicy-modal-dismiss");
+      if (dismiss) dismiss.focus({ preventScroll: true });
+    }
+  }
+
   function findTabBar() {
     return (
       document.querySelector("ytmusic-player-page tp-yt-paper-tabs.tab-header-container") ||
@@ -107,6 +226,142 @@
     panel.addEventListener("pointercancel", endDrag);
   }
 
+  // Guidelines prompt shown before a shared offset is posted. It is built on
+  // first use: the panel can be rebuilt on an extension reload, and a detached
+  // copy would otherwise keep its document key listener alive.
+  let communityOffsetGuide = null;
+
+  // aria-modal is a promise, so the page behind has to be inert for real: a
+  // screen reader's virtual cursor otherwise walks the panel and the player
+  // while the prompt is up. Only elements this file marked are restored, so a
+  // host that uses inert for its own reasons keeps it.
+  const GUIDE_INERT_SKIP = new Set(["SCRIPT", "STYLE", "LINK", "TEMPLATE"]);
+
+  function setPageInertForGuide(active) {
+    for (const child of document.body.children) {
+      if (child === communityOffsetGuide) continue;
+      if (GUIDE_INERT_SKIP.has(child.tagName)) continue;
+      if (active) {
+        if (!child.hasAttribute("data-ym-sl-guide-inert")) {
+          child.setAttribute("data-ym-sl-guide-inert", "");
+          child.setAttribute("inert", "");
+        }
+      } else if (child.hasAttribute("data-ym-sl-guide-inert")) {
+        child.removeAttribute("inert");
+        child.removeAttribute("data-ym-sl-guide-inert");
+      }
+    }
+  }
+
+  function ensureCommunityOffsetGuide() {
+    if (communityOffsetGuide && communityOffsetGuide.isConnected) return communityOffsetGuide;
+    const guide = h("div", {
+      class: "ym-sl-offset-guide hidden",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "ym-sl-offset-guide-title",
+      "aria-describedby": "ym-sl-offset-guide-body",
+    });
+    const link = h("a", {
+      class: "ym-sl-offset-guide-link",
+      href: AURORA_OFFSETS_URL,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: "Read the guidelines",
+      "aria-label": "Read the guidelines (opens in a new tab)",
+    });
+    const cancel = h("button", {
+      class: "ym-sl-offset-guide-cancel",
+      type: "button",
+      text: "Cancel",
+    });
+    const post = h("button", {
+      class: "ym-sl-offset-guide-post",
+      type: "button",
+      text: "Post offset",
+    });
+    guide.append(
+      h("div", { class: "ym-sl-offset-guide-card" },
+        h("h2", {
+          class: "ym-sl-offset-guide-title",
+          id: "ym-sl-offset-guide-title",
+          text: "Post this offset?",
+        }),
+        h("p", {
+          class: "ym-sl-offset-guide-body",
+          id: "ym-sl-offset-guide-body",
+          text: "A shared offset is public: everyone who plays this track gets your timing, and anyone can report it.",
+        }),
+        link,
+        h("div", { class: "ym-sl-offset-guide-actions" }, cancel, post)
+      )
+    );
+    guide.addEventListener("click", (event) => {
+      if (event.target === guide) closeCommunityOffsetGuide();
+    });
+    cancel.addEventListener("click", () => { closeCommunityOffsetGuide(); });
+    post.addEventListener("click", () => {
+      // Focus would land on a disabled Post button if it were restored here, so
+      // leave it; the status line announces the result.
+      closeCommunityOffsetGuide(false);
+      postCommunityOffset();
+    });
+    document.body.appendChild(guide);
+    communityOffsetGuide = guide;
+    return guide;
+  }
+
+  function onCommunityOffsetGuideKey(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCommunityOffsetGuide();
+      return;
+    }
+    if (event.key !== "Tab" || !communityOffsetGuide) return;
+    const focusable = communityOffsetGuide.querySelectorAll("a[href], button:not([disabled])");
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    // A backdrop click drops focus to <body>; Tab from there would walk the
+    // page behind the prompt, so send it to the first control instead.
+    if (!communityOffsetGuide.contains(document.activeElement)) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    // Three controls, so the wrap is explicit: Tab off the last lands on the
+    // first, Shift+Tab off the first lands on the last. Nothing behind the
+    // backdrop is reachable while the prompt is up.
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function openCommunityOffsetGuide() {
+    const guide = ensureCommunityOffsetGuide();
+    if (!guide.classList.contains("hidden")) return;
+    guide.classList.remove("hidden");
+    document.addEventListener("keydown", onCommunityOffsetGuideKey, true);
+    setPageInertForGuide(true);
+    // The guidelines link takes focus: it is the one thing this prompt is for.
+    const link = guide.querySelector(".ym-sl-offset-guide-link");
+    if (link) link.focus({ preventScroll: true });
+  }
+
+  function closeCommunityOffsetGuide(restoreFocus = true) {
+    if (!communityOffsetGuide || communityOffsetGuide.classList.contains("hidden")) return;
+    communityOffsetGuide.classList.add("hidden");
+    document.removeEventListener("keydown", onCommunityOffsetGuideKey, true);
+    setPageInertForGuide(false);
+    if (restoreFocus && communityOffsetPostButton && communityOffsetPostButton.isConnected) {
+      communityOffsetPostButton.focus({ preventScroll: true });
+    }
+  }
+
   function buildUI() {
     // On extension reload Chrome re-injects the content script but does NOT remove
     // DOM we created earlier, so a stale (possibly open) panel/style from the previous
@@ -121,6 +376,17 @@
     // would otherwise stack up as duplicates on every extension reload.
     const staleOptions = document.querySelector(".ym-sl-options-overlay");
     if (staleOptions) staleOptions.remove();
+    // The Spicy human-check dialog also lives on <body> and outlives a rebuild.
+    const staleSpicyModal = document.getElementById("ym-sl-spicy-modal");
+    if (staleSpicyModal) staleSpicyModal.remove();
+    // Same for the guidelines prompt shown before a community offset is posted.
+    // Close it first so its document key listener goes with it, then let the
+    // next open build a fresh element.
+    const staleOffsetGuide = document.querySelector(".ym-sl-offset-guide");
+    if (staleOffsetGuide) staleOffsetGuide.remove();
+    document.removeEventListener("keydown", onCommunityOffsetGuideKey, true);
+    communityOffsetGuide = null;
+    setPageInertForGuide(false);
     // A rebuild (e.g. extension reload) orphaned the old panel; drop the stale
     // search popover reference and any in-flight request so we recreate cleanly.
     if (searchAbortController) {
@@ -260,9 +526,24 @@
     // through the website bridge.
     const communityOffsetWrap = h("div", { class: "ym-sl-community-offset" });
     const communityOffsetHead = h("div", { class: "ym-sl-community-offset-head" });
+    // The guidelines page is the one place that explains what a shared offset
+    // has to be, so the section title carries the way there. It opens the real
+    // site in a new tab: the panel lives inside YouTube Music and a same-tab
+    // navigation would take the player with it.
     communityOffsetHead.append(
       h("span", { class: "ym-sl-options-section-title", text: "Community offset" }),
-      h("span", { class: "ym-sl-community-offset-badge", text: "shared" })
+      h("span", { class: "ym-sl-community-offset-headmeta" },
+        h("span", { class: "ym-sl-community-offset-badge", text: "shared" }),
+        h("a", {
+          class: "ym-sl-community-offset-link",
+          href: AURORA_OFFSETS_URL,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          text: "Guidelines",
+          title: "How shared offsets should be posted",
+          "aria-label": "Community offset guidelines (opens in a new tab)",
+        })
+      )
     );
     communityOffsetStatus = h("div", {
       class: "ym-sl-community-offset-status",
@@ -356,9 +637,15 @@
       title: "Report this offset to the moderators",
       text: "Report",
     });
-    communityOffsetPostButton.addEventListener("click", () => { postCommunityOffset(); });
+    communityOffsetPostButton.addEventListener("click", () => {
+      // Only prompt when the post could actually go out; the same guards run
+      // again inside postCommunityOffset as the request's own check.
+      if (!communityOffsetPostReady()) return;
+      openCommunityOffsetGuide();
+    });
     communityOffsetUndoButton.addEventListener("click", () => { undoCommunityOffset(); });
     communityOffsetReportButton.addEventListener("click", () => { reportCommunityOffset(); });
+
     const communityOffsetActions = h("div", { class: "ym-sl-community-offset-actions" },
       communityOffsetPostButton, communityOffsetUndoButton, communityOffsetReportButton
     );
@@ -910,6 +1197,7 @@
     function closeOptionsPanel() {
       if (optionsOverlay.classList.contains("hidden")) return;
       if (optionsOverlay.classList.contains("ym-sl-options-docked")) return;
+      closeCommunityOffsetGuide(false);
       optionsOverlay.classList.add("hidden");
       if (optionsFocusBefore && optionsFocusBefore.isConnected) {
         optionsFocusBefore.focus({ preventScroll: true });

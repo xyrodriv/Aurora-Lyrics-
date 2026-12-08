@@ -129,7 +129,7 @@
       }
 
       const spicy = await attempt("Spicy", () =>
-        fetchSpicyLyrics(next, key, controller, { prefetch: true })
+        requestSpicy(next, key, controller, { prefetch: true })
       );
       if (stale()) return;
       let unison = null;
@@ -154,6 +154,7 @@
             source: "unison",
             format: "ttml",
             lyrics: unison.lyrics,
+            wordByWord: true,
             submitter: unison.submitter || null,
           });
           return;
@@ -652,6 +653,14 @@
     if (key === currentTrackKey) return;
 
     currentTrackKey = key;
+    // A prefetch belongs to the track that was current when it started. Abort
+    // it on a real track change so a slow SDK challenge cannot keep looking up
+    // a skipped song or save its winner under the new track's key.
+    if (prefetchAbort && prefetchInFlightKey && prefetchInFlightKey !== key) {
+      prefetchAbort.abort();
+      prefetchAbort = null;
+      prefetchInFlightKey = "";
+    }
     // Recycle the Apple Music player while the loading skeleton is about to go
     // up. A browser refresh makes both renderers fast again after a long
     // session; the built-in line DOM is already rebuilt per track, while the

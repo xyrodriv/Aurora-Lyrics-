@@ -160,6 +160,14 @@ DEVELOPERS/
 # part of the extension and is not published with the source.
 website/
 
+# The Spicy Lyrics client SDK is licensed for bundling inside the extension,
+# but not for keeping in a public source repository. Fetch it before building.
+vendor/sdk.global.js
+
+# Local scratch: throwaway SDK probes, copied bundles and preview pages. Never
+# commit it; a modified SDK copy in here must not become public.
+.tmp/
+
 # Chrome Web Store packaging output and release ZIPs
 build/
 builds/

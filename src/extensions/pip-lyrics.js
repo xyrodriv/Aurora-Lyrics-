@@ -2456,7 +2456,7 @@
     "Apple Music": "provider-apple-music.png",
     "Spicy Lyrics": "provider-spicy-lyrics.png",
     "Unison": "provider-unison.svg",
-    "Aurora Community": "provider-aurora.png",
+    "Aurora Community": "provider-aurora-crimson.png",
     "LRCLIB": "provider-lrclib.png",
   };
 

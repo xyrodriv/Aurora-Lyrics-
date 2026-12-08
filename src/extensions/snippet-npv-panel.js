@@ -2808,16 +2808,24 @@ body.ym-npv-animating ytmusic-player-page#player-page {
 }
 `;
     (document.head || document.documentElement).appendChild(style);
-    // Make the SpicyLyrics webfont available on the page (idempotent). Spicy
-    // Lyrics itself injects this same stylesheet when it's active, so this is
-    // usually a no-op; but it keeps the NPV self-contained if that extension
-    // isn't installed or hasn't run yet on this tab. The @font-face declares
-    // weights 400/500/600/700, which our text weights (400 monthly+desc, 500
-    // byline, 700 title+card-name+show-more) map onto directly.
-    if (!document.querySelector('link[href*="spicy-lyrics"]')) {
+    // Make the SpicyLyrics webfont available on the page (idempotent) from the
+    // stylesheet bundled with the extension. The @font-face declares weights
+    // 400/500/600/700, which our text weights (400 monthly+desc, 500 byline,
+    // 700 title+card-name+show-more) map onto directly.
+    // Bundled only: this used to load fonts.spikerko.org live, which was
+    // unpinned and un-integrity-checked, so a compromise of that host meant
+    // attacker CSS on every YouTube Music page. The page world cannot call
+    // chrome.runtime.getURL(), so resolve against the base content.js stamps
+    // on <html>; with no base, skip the link rather than reach the network.
+    let fontHref = "";
+    try {
+      const extBase = document.documentElement.dataset.ymExtBase;
+      if (extBase) fontHref = new URL("src/extensions/fonts/spicy-lyrics.css", extBase).href;
+    } catch (_) {}
+    if (fontHref && !document.querySelector('link[href*="spicy-lyrics"]')) {
       const fontLink = document.createElement("link");
       fontLink.rel = "stylesheet";
-      fontLink.href = "https://fonts.spikerko.org/spicy-lyrics/source.css";
+      fontLink.href = fontHref;
       (document.head || document.documentElement).appendChild(fontLink);
     }
   }

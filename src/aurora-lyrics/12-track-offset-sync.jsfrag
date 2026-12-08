@@ -349,10 +349,14 @@
   function communityOffsetErrorText(body, fallback) {
     const labels = {
       offset_locked: "Someone already posted an offset for this track.",
+      not_a_music_video: "Offsets are only for music videos.",
+      video_not_found: "That video is not available on YouTube.",
+      music_check_unavailable: "YouTube could not confirm this is a music video. Try again in a few minutes.",
       offset_not_found: "That shared offset is no longer active.",
       forbidden: "Only the person who posted this offset can undo it.",
       missing_offset_token: "This browser does not have the owner token for that offset.",
-      rate_limited: "Too many reports from this connection. Try again later.",
+      rate_limited: "Too many requests from this connection. Try again later.",
+      origin_not_allowed: "This page cannot post community offsets. Open Aurora on YouTube Music and try again.",
       reports_not_configured: "Reporting is not configured on the community server.",
       invalid_offset: "That offset value is not valid.",
       offset_out_of_range: "The offset must be between -60s and +60s.",
@@ -445,6 +449,9 @@
     const owner = !!(offset && communityOffsetTokens[offset.id]);
     const identity = communityOffsetIdentity;
     const busy = communityOffsetBusy;
+    // One answer for the whole paint: the track type cannot change mid-render,
+    // and the slider calls this on every pointer move.
+    const hasNoVideo = communityOffsetTrackHasNoVideo();
     // Aurora Community lyrics are the canonical shared timing for the track.
     // A second public offset would compete with them, so this provider can keep
     // local slider edits but cannot upload. Undo/report stay available when an
@@ -455,12 +462,14 @@
     const setStatus = (fallback, state) => {
       communityOffsetStatus.textContent = statusText || fallback;
       communityOffsetStatus.dataset.state = communityOffsetNoticeError ? "error" : (state || "none");
-      communityOffsetStatus.title = offset ? "Offset ID: " + offset.id : "";
+      communityOffsetStatus.title = !hasNoVideo && offset ? "Offset ID: " + offset.id : "";
     };
     // Any failed community-offset action (check, post, undo, report) gets the
     // code, reference, copy and retry. The status line above stays the short
     // summary; this card carries the details a report needs.
-    const showError = !!communityOffsetErrorInfo;
+    // A cover-art track has no offset UI to fail, so a failed GET must not sit
+    // under the "only for music videos" line.
+    const showError = !!communityOffsetErrorInfo && !hasNoVideo;
     const errorRef = showError ? (communityOffsetErrorInfo.ref || "unknown") : "";
     const errorChanged = errorRef !== communityOffsetErrorRenderedRef;
     if (communityOffsetError) {
@@ -515,6 +524,18 @@
       show(communityOffsetUndoButton, false);
       show(communityOffsetReportButton, false);
       setStatus("Waiting for this track's video ID…", "none");
+      return;
+    }
+
+    // A cover-art track has no video to time, so the section never shows a
+    // shared offset there — not even one posted before this rule.
+    if (hasNoVideo) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, false);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      setStatus("Offsets are only for music videos.", "none");
       return;
     }
 
@@ -578,23 +599,21 @@
     );
   }
 
+  // Only the video slot is shared. The song slot would only ever apply to a
+  // cover-art track, and those keep their own local offset instead.
   function applyCommunityOffsetData() {
-    let changed = false;
-    for (const mode of ["video", "song"]) {
-      const shared = communityOffsetData[mode];
-      if (!shared || !Number.isFinite(Number(shared.offsetMs))) continue;
-      const ms = clamp(Math.round(Number(shared.offsetMs) / 100) * 100, -60000, 60000);
-      if (mode === "video") offsetVideoMs = ms;
-      else offsetSongMs = ms;
-      changed = true;
-    }
-    if (!changed) return;
+    const shared = communityOffsetData.video;
+    if (!shared || !Number.isFinite(Number(shared.offsetMs))) return;
+    offsetVideoMs = clamp(Math.round(Number(shared.offsetMs) / 100) * 100, -60000, 60000);
     refreshVideoOffsetControl();
     lastActiveLine = -1;
     publishSyncState();
   }
 
   function loadCommunityOffsetForTrack(track) {
+    // A prompt about the previous track must not survive the change; the post
+    // would go out for whatever is playing now.
+    closeCommunityOffsetGuide(false);
     const key = track ? getTrackKey(track) : "";
     const videoId = track && typeof track.videoId === "string" ? track.videoId : "";
     const requestId = ++communityOffsetRequestSeq;
@@ -650,13 +669,50 @@
     });
   }
 
-  async function postCommunityOffset() {
-    if (communityOffsetBusy) return;
+  // Community offsets are for music videos only: a cover-art track has no video
+  // to time, so nobody can post one for it. The player response names the track
+  // type as soon as the track loads, which is earlier and steadier than waiting
+  // for the <video> to decode. ATV is the album-track (cover art) type, and a
+  // podcast episode is not a music video either.
+  function communityOffsetTrackHasNoVideo() {
+    let type = "";
+    // Both wrappers answer getPlayerResponse() and they do not always carry the
+    // same fields, so take the first one that actually names a type.
+    try {
+      for (const selector of ["#movie_player", "ytmusic-player"]) {
+        const player = document.querySelector(selector);
+        const response = player && player.getPlayerResponse && player.getPlayerResponse();
+        const details = response && response.videoDetails;
+        if (details && typeof details.musicVideoType === "string" && details.musicVideoType) {
+          type = details.musicVideoType;
+          break;
+        }
+      }
+    } catch (_) {}
+    if (type) {
+      return type === "MUSIC_VIDEO_TYPE_ATV" || type === "MUSIC_VIDEO_TYPE_PODCAST_EPISODE";
+    }
+    // No answer yet: a decoded live video is the only proof this is not a song.
+    return !hasMusicVideo();
+  }
+
+  // Every reason a post cannot go out, in the order the UI would hit them. The
+  // Post button runs this before opening the guidelines prompt, so a doomed
+  // click never shows a dialog; postCommunityOffset runs it again as the
+  // request's own guard.
+  function communityOffsetPostReady() {
+    if (communityOffsetBusy) return false;
     if (currentProvider === "Aurora Community") {
       communityOffsetNotice = "Aurora Community lyrics use local-only offsets.";
       communityOffsetNoticeError = false;
       renderCommunityOffsetUI();
-      return;
+      return false;
+    }
+    if (communityOffsetTrackHasNoVideo()) {
+      communityOffsetNotice = "Offsets are only for music videos.";
+      communityOffsetNoticeError = true;
+      renderCommunityOffsetUI();
+      return false;
     }
     const track = getCurrentTrack();
     const key = currentTrackKey || getTrackKey(track);
@@ -664,22 +720,30 @@
       communityOffsetNotice = "Play a track before posting an offset.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
-      return;
+      return false;
     }
-    if (communityOffsetLoading) return;
+    if (communityOffsetLoading) return false;
     if (currentCommunityOffset()) {
       communityOffsetNotice = "This track already has a shared offset.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
-      return;
+      return false;
     }
     const offsetMs = getActiveOffsetMs();
     if (offsetMs === 0) {
       communityOffsetNotice = "Set a non-zero offset before posting.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
-      return;
+      return false;
     }
+    return true;
+  }
+
+  async function postCommunityOffset() {
+    if (!communityOffsetPostReady()) return;
+    const track = getCurrentTrack();
+    const key = currentTrackKey || getTrackKey(track);
+    const offsetMs = getActiveOffsetMs();
     const username = communityOffsetIdentity && communityOffsetIdentity.username
       ? communityOffsetIdentity.username
       : (communityOffsetName ? communityOffsetName.value.trim().slice(0, 24) : "");
@@ -779,7 +843,10 @@
         communityOffsetNoticeError = false;
         return;
       }
-      if (response.status === 403) {
+      // Only `forbidden` means the token is wrong. The origin gate also answers
+      // 403 (origin_not_allowed); dropping the token for that would lock the
+      // poster out of their own undo even after they return to YouTube Music.
+      if (response.status === 403 && body && body.error === "forbidden") {
         delete communityOffsetTokens[offset.id];
         persistCommunityOffsetTokens();
         communityOffsetNotice = "This browser's owner token was rejected. Only the poster can undo it.";
@@ -857,7 +924,10 @@
       }
       communityOffsetReported.add(offset.id);
       communityOffsetErrorInfo = null;
-      communityOffsetNotice = "Report sent to the moderators. Thanks.";
+      const duplicate = !!(body && body.data && body.data.duplicate);
+      communityOffsetNotice = duplicate
+        ? "You already reported this offset. The moderators have it."
+        : "Report sent to the moderators. Thanks.";
       communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "report");

@@ -72,27 +72,29 @@ title. Frame 120 lands back on frame 1 (49 dB).
 
 | File | What it is |
 | --- | --- |
-| `store-promo-tile/index.html` | The card: aurora ribbons, mark left, wordmark and "(for YouTube Music)" right |
+| `store-promo-tile/index.html` | The card: Crimson OG-style field, wordmark left, approved Crimson tile right |
 | `store-promo-tile/variants.html` | The two directions that lost: a kicker lockup and a lyric panel |
-| `store-promo-tile/mark.png` | `../../branding/logos/logo transparent.png` cropped to its ink (644×515 at 78,142) |
-| `store-promo-tile/backdrop.png` | `../../branding/logos/search result card.png`, the 440×280 gradient |
+| `store-promo-tile/mark.png` | `../../logo/round11/crimson-small.svg` rendered at 512×512 |
+| `store-promo-tile/backdrop.png` | Legacy old gradient, still used only by `variants.html` |
 | `out/promo-tile-440x280.png` | The upload: 24-bit PNG, no alpha, exactly 440×280 |
 
-The wordmark is the extension's own typeface, so the page has to be served:
-`node .scratch/serve-mockup.cjs` from the repo root puts it on 127.0.0.1:8792.
+The wordmark is the site's Satoshi and the tile is the approved Crimson
+small-cut mark. The page has no server dependency; allow local file access so
+Chrome can load the font and mark.
 
 ```bash
 # from the repo root: shoot at 2x, then land on the size the listing wants
-chrome --headless=new --window-size=440,280 --force-device-scale-factor=2 \
-  --virtual-time-budget=4000 --hide-scrollbars --force-color-profile=srgb \
-  --screenshot=.scratch/promo-tile-2x.png \
-  http://127.0.0.1:8792/mockups/store-promo-tile/index.html
+CHROME="${CHROME_PATH:-/c/Program Files/Google/Chrome/Application/chrome.exe}"
+"$CHROME" --headless=new --window-size=440,280 --force-device-scale-factor=2 \
+  --allow-file-access-from-files --virtual-time-budget=5000 --hide-scrollbars \
+  --force-color-profile=srgb --screenshot=.scratch/promo-tile-2x.png \
+  "$(node -e "console.log(require('url').pathToFileURL(require('path').resolve('Aurora Lyrics/mockups/store-promo-tile/index.html')).href)")"
 ffmpeg -i .scratch/promo-tile-2x.png -vf scale=440:280:flags=lanczos -pix_fmt rgb24 \
-  mockups/out/promo-tile-440x280.png
+  "Aurora Lyrics/mockups/out/promo-tile-440x280.png"
 ```
 
-Shooting 2x and scaling back down supersamples the type and the 1px frame; `rgb24`
-drops the alpha channel the store's promo tile does not accept.
+Shooting 2x and scaling back down supersamples the type and the tile edge;
+`rgb24` drops the alpha channel the store's promo tile does not accept.
 
 ## Rendering
 

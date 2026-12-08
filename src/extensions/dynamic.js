@@ -79,6 +79,16 @@
   // Cap the wait: a page that never exposes the host API used to leave a 200ms
   // poll running for the whole session. teardown() stops it outright.
   let disposed = false;
+  // Every live instance registers its teardown here. A page can end up with more
+  // than one dynamic.js closure for this add-on: the add-on is toggled off and
+  // back on (a fresh <script> is injected while the old code object is still
+  // alive), or the extension is reloaded with the tab open. Tearing down only
+  // the closure that happened to handle the message left the others running, and
+  // their tick re-mounted the backdrop that had just been removed - so turning
+  // Kawarp off "didn't stick" and it came back on the next route change. A
+  // disable now stops every registered instance.
+  const liveInstances = window.__ymDynamicInstances || (window.__ymDynamicInstances = []);
+  liveInstances.push(teardown);
   function whenYTMod(callback, tries) {
     if (disposed) return;
     if (window.YTMod && window.YTMod.player) return callback();
@@ -269,7 +279,12 @@
     // the captured stream immediately; turning it on lets the next tick attach
     // to whatever the player is currently using.
     if (!currentSettings.audioReactive) {
-      if (audioContext || audioSource) stopAudioReactive();
+      // Unconditional. The graph can outlive its source (a context the browser
+      // closed leaves `audioSource` null while the analyser still holds the
+      // flow), and that half-released state kept Kawarp running at its last
+      // audio speed after the switch went off.
+      stopAudioReactive();
+      setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
     } else {
       syncAudioReactive();
     }
@@ -1152,7 +1167,10 @@
 
   function syncAudioReactive() {
     if (!currentSettings.audioReactive) {
-      if (audioContext || audioSource) stopAudioReactive();
+      if (audioContext || audioSource || audioAnalyser) stopAudioReactive();
+      // Belt and braces: the instance may have been left on an audio-derived
+      // speed by a tick that ran before the switch flipped.
+      setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
       return;
     }
     if (!kawarpInstance || editorOwnsBackdrop()) {
@@ -1683,57 +1701,91 @@
 
   function teardown() {
     disposed = true;
-    stopAudioReactive();
+    try {
+      const registered = window.__ymDynamicInstances;
+      const at = registered ? registered.indexOf(teardown) : -1;
+      if (at !== -1) registered.splice(at, 1);
+    } catch (_) {}
+    // Stop painting and hand the page back FIRST. Everything that follows can
+    // throw - dispose() on a lost WebGL context, a half-torn audio graph, a node
+    // YouTube re-rendered underneath us - and when one of them did, the cleanup
+    // below it never ran: the backdrop stayed on screen until a reload. That is
+    // the "I turned Kawarp off and it's still there" report. Nothing about the
+    // add-on's own state is allowed to keep the page looking themed.
+    try { if (raf) cancelAnimationFrame(raf); } catch (_) {}
+    raf = 0;
+    try { if (pageChromeRaf) cancelAnimationFrame(pageChromeRaf); } catch (_) {}
+    pageChromeRaf = 0;
+    pageChromeState = "";
+    if (pageScrollHandler) {
+      try { window.removeEventListener("scroll", pageScrollHandler); } catch (_) {}
+      pageScrollHandler = null;
+    }
+    try { if (rootObserver) rootObserver.disconnect(); } catch (_) {}
+    try { if (resizeObserver) resizeObserver.disconnect(); } catch (_) {}
+    rootObserver = null;
+    resizeObserver = null;
+    try { if (kawarpLostTimer) clearTimeout(kawarpLostTimer); } catch (_) {}
+    kawarpLostTimer = 0;
+    // Sweep by class, not by reference. The Synced Lyrics add-on reparents this
+    // add-on's Kawarp canvas into its own fullscreen container while it owns the
+    // backdrop, so the canvas can outlive the host it was built in and keep
+    // painting the artwork after the theme has been switched off — the "it turns
+    // off the player-bar blur but the background Kawarp stays" report. An
+    // earlier instance that stopped half-way leaves the same debris.
+    try {
+      document.querySelectorAll(
+        ".ym-dynamic-page-bg-host, .ym-dynamic-kawarp-bg, .ym-dynamic-kawarp-shade, .ym-dynamic-bar-blur"
+      ).forEach((node) => {
+        try { node.remove(); } catch (_) {}
+      });
+    } catch (_) {}
+    pageBgHost = null;
+    if (pageBarBlur) { try { pageBarBlur.remove(); } catch (_) {} }
+    pageBarBlur = null;
+    if (pageBgRoot) {
+      try {
+        pageBgRoot.classList.remove(
+          "ym-dynamic-page-bg-root",
+          "ym-dynamic-page-bg-needs-position",
+          "ym-dynamic-song-mode",
+          "ym-dynamic-home-mode",
+          "ym-dynamic-topbar-scrolled"
+        );
+      } catch (_) {}
+    }
+    pageBgRoot = null;
+    try { dropArtworkAccent(); } catch (_) {}
+    const accentStyleEl = document.getElementById("ym-dynamic-accent-style");
+    if (accentStyleEl) { try { accentStyleEl.remove(); } catch (_) {} }
+    try { document.documentElement.style.removeProperty("--ym-artwork-accent"); } catch (_) {}
+    try { document.documentElement.classList.remove("ym-dynamic-page-bg-active"); } catch (_) {}
+    try { document.body.classList.remove("ym-dynamic-page-bg-active"); } catch (_) {}
+    const style = document.getElementById("ym-dynamic-style");
+    if (style) { try { style.remove(); } catch (_) {} }
+
+    // Only now the instance and the audio graph. Losing the DOM already means
+    // nothing is on screen, so a failure here cannot leave the theme visible.
+    try { stopAudioReactive(); } catch (_) {}
     appliedAnimationSpeed = 1;
     audioLastTickAt = 0;
-    window.removeEventListener("message", onMessage);
+    try { window.removeEventListener("message", onMessage); } catch (_) {}
     customBgReadSeq++;
-    if (customBgUrl) { URL.revokeObjectURL(customBgUrl); customBgUrl = ""; }
+    if (customBgUrl) { try { URL.revokeObjectURL(customBgUrl); } catch (_) {} customBgUrl = ""; }
     customBgSig = "";
     customBgState = "off";
     customImgEl = null;
     kawarpLostBackoffMs = 400;
     kawarpSuspended = false;
     kawarpCoveredByEditor = false;
-    if (kawarpLostTimer) { clearTimeout(kawarpLostTimer); kawarpLostTimer = 0; }
-    if (pageChromeRaf) { cancelAnimationFrame(pageChromeRaf); pageChromeRaf = 0; }
-    pageChromeState = "";
-    dropArtworkAccent();
     try { delete window.__ymAuroraDynamic; } catch (_) { window.__ymAuroraDynamic = undefined; }
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-    if (rootObserver) rootObserver.disconnect();
-    if (resizeObserver) resizeObserver.disconnect();
-    rootObserver = null;
-    resizeObserver = null;
     ++kawarpRequestSeq;
-    if (kawarpInstance) kawarpInstance.dispose();
+    try { if (kawarpInstance) kawarpInstance.dispose(); } catch (_) {}
     kawarpInstance = null;
     kawarpCanvas = null;
     kawarpArtworkUrl = "";
     requestedKawarpArtworkUrl = "";
-    if (pageBarBlur) pageBarBlur.remove();
-    pageBarBlur = null;
-    if (pageBgHost) pageBgHost.remove();
-    if (pageBgRoot) {
-      pageBgRoot.classList.remove(
-        "ym-dynamic-page-bg-root",
-        "ym-dynamic-page-bg-needs-position",
-        "ym-dynamic-song-mode",
-        "ym-dynamic-home-mode",
-        "ym-dynamic-topbar-scrolled"
-      );
-    }
-    pageBgHost = null;
-    pageBgRoot = null;
-    if (pageScrollHandler) {
-      window.removeEventListener("scroll", pageScrollHandler);
-      pageScrollHandler = null;
-    }
-    document.documentElement.classList.remove("ym-dynamic-page-bg-active");
-    document.body.classList.remove("ym-dynamic-page-bg-active");
-    const style = document.getElementById("ym-dynamic-style");
-    if (style) style.remove();
+    pageChromeState = "";
   }
 
   function onMessage(event) {
@@ -1747,7 +1799,12 @@
     if (data.type !== "ytmod-ext") return;
     if (data.action === "suspend") { suspendKawarp(); return; }
     if (data.action === "resume") { resumeKawarp(); return; }
-    if (data.action === "disable") teardown();
+    if (data.action === "disable") {
+      const instances = window.__ymDynamicInstances || [];
+      window.__ymDynamicInstances = [];
+      for (const stop of instances) { try { stop(); } catch (_) {} }
+      try { teardown(); } catch (_) {}
+    }
   }
   window.addEventListener("message", onMessage);
 

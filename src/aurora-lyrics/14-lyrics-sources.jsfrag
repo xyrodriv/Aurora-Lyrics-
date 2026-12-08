@@ -1,8 +1,7 @@
-  // ---- Spicy Lyrics API integration (publishable key, client-side) ----
+  // ---- Spicy Lyrics client SDK integration (publishable key, client-side) ----
   // ---- Spicy Lyrics API cache -----------------------------------------------
-  // The /v1/lyrics endpoint is rate-limited, and every play of a song we've
-  // already resolved would otherwise re-run the track search plus the API
-  // round-trip.
+  // Spicy SDK calls are rate-limited, and every play of a song we've already
+  // resolved would otherwise re-run the track search plus the lyrics call.
   //
   // RETENTION — Terms of Service s7. Caching and storage are allowed, and they
   // ask that we do NOT hit the API for every view, on one hard condition:
@@ -20,7 +19,7 @@
   // Bump whenever the stored ENTRY SHAPE or the parsing that fills it changes.
   // `sweepSpicyCache` drops anything whose `v` differs, so a bump clears the
   // whole cache on the next page load. v2 added the Line-body parser and the
-  // rule that only a 404 may write a negative entry.
+  // rule that only `lyrics_not_found` may write a negative entry.
   //
   // v3 — the cached value is the TTML STRING that `parseSpicyLyrics` SERIALIZES
   // from the API's JSON, so it is only ever as current as the serializer that
@@ -395,11 +394,11 @@
 
   // ---- YTM -> Spotify id ------------------------------------------------------
   // The Spicy Lyrics API is keyed by a Spotify track id, which YouTube Music
-  // does not expose. /tracks/search answers that question directly: give it the
-  // title, artist, album and duration and it returns ranked Spotify tracks with
-  // a `tier` saying how well each one matches. This replaced the old
-  // metadata-mapping ladder: one request instead of up to twelve, and no second
-  // catalogue to keep in sync.
+  // does not expose. The bundled client SDK's search answers that question
+  // directly: give it the title, artist, album and duration and it returns
+  // ranked Spotify tracks with a `tier` saying how well each one matches. This
+  // replaced the old metadata-mapping ladder: one search instead of up to
+  // twelve, and no second catalogue to keep in sync.
   //
   // Tier behaviour, measured live: `exact` requires the duration within about
   // 3s; a 4-10s drift is still `likely`; past that every result becomes
@@ -423,67 +422,39 @@
   }
 
   /**
-   * One request against /tracks/search. `duration` is seconds, or 0 to omit it.
+   * One SDK search. `duration` is seconds, or 0 to omit it.
    * Returns { results, transient, aborted } — `transient` means the answer is
-   * unknowable right now (timeout, 429, 5xx), not that the track has no match.
+   * unknowable right now (timeout, rate limit, network/5xx), not that the track
+   * has no match.
    */
   async function spicySearchTracks(title, artist, album, duration, controller) {
-    const params = new URLSearchParams();
-    params.set("title", title);
-    if (artist) params.set("artist", artist);
-    if (album) params.set("album", album);
-    if (duration > 0) params.set("duration", String(duration));
-    params.set("limit", String(SPICY_SEARCH_LIMIT));
-
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), SPICY_SEARCH_TIMEOUT_MS);
-    const onAbort = () => timeout.abort();
-    if (controller && controller.signal) {
-      if (controller.signal.aborted) {
-        clearTimeout(timer);
+    if (controller && controller.signal && controller.signal.aborted) {
+      return { results: [], transient: false, aborted: true };
+    }
+    const query = { title, limit: SPICY_SEARCH_LIMIT };
+    if (artist) query.artist = artist;
+    if (album) query.album = album;
+    if (duration > 0) query.duration = duration;
+    try {
+      const body = await spicySdkSearch(query);
+      if (controller && controller.signal && controller.signal.aborted) {
         return { results: [], transient: false, aborted: true };
       }
-      controller.signal.addEventListener("abort", onAbort, { once: true });
-    }
-
-    let response;
-    try {
-      response = await fetch(`${SPICY_LYRICS_BASE}/tracks/search?${params.toString()}`, {
-        headers: { Authorization: "Bearer " + SPICY_LYRICS_PUBLISHABLE_KEY },
-        credentials: "omit",
-        signal: timeout.signal,
-      });
+      if (!body) return { results: [], transient: true };
+      const results = Array.isArray(body.results) ? body.results : [];
+      return { results, transient: false };
     } catch (error) {
-      const userAborted = !!(controller && controller.signal && controller.signal.aborted);
-      if (!userAborted) alWarn("Spicy search failed:", error && error.message);
-      return { results: [], transient: !userAborted, aborted: userAborted };
-    } finally {
-      clearTimeout(timer);
-      if (controller && controller.signal) controller.signal.removeEventListener("abort", onAbort);
+      const aborted = !!(controller && controller.signal && controller.signal.aborted);
+      const code = error && typeof error.code === "string" ? error.code : "";
+      if (!aborted) {
+        alWarn(`Spicy SDK search failed${code ? ` (${code})` : ""}; trying the next source.`);
+      }
+      return {
+        results: [],
+        transient: !aborted && isSpicyTransientError(error),
+        aborted,
+      };
     }
-
-    if (response.status === 429) {
-      const retryAfter = Number(response.headers.get("Retry-After"));
-      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 30_000;
-      spicySearchThrottledUntil = Date.now() + Math.min(waitMs, 60_000);
-      alWarn("Spicy search rate-limited; backing off.");
-      return { results: [], transient: true };
-    }
-    if (response.status === 0 || response.status >= 500) {
-      return { results: [], transient: true };
-    }
-    if (response.status === 401 || response.status === 403) {
-      // Revoked key, disabled application, or this origin left the allowlist.
-      // Falling through is right, but staying quiet would hide a permanently
-      // broken key behind a working fallback path.
-      alWarn(`Spicy search rejected the key (HTTP ${response.status}); lyrics calls will fail too.`);
-      return { results: [], transient: false };
-    }
-    if (!response.ok) return { results: [], transient: false };
-
-    const json = await response.json().catch(() => null);
-    const results = json && json.Body && Array.isArray(json.Body.results) ? json.Body.results : [];
-    return { results, transient: false };
   }
 
   /** First result that is safe to take automatically, or null. */
@@ -522,10 +493,6 @@
     const prefetching = !!(options && options.prefetch);
     const stale = () => controller.signal.aborted || (!prefetching && key !== currentTrackKey);
     if (stale()) return { id: null, transient: false };
-    if (spicySearchThrottledUntil > Date.now()) {
-      alWarn("Spicy search still backing off; skipping this lookup.");
-      return { id: null, transient: true };
-    }
 
     const artist = (track && track.artist) || "";
     const album = (track && track.album) || "";
@@ -1258,7 +1225,7 @@
   // Cache-only Spicy lookup used before a lower-priority prefetched winner.
   // Resolving the Spotify id is already cached by the failed Spicy attempt, so
   // this cannot add a network request to the normal path.
-  async function applyCachedSpicyLyrics(track, key) {
+  async function applyCachedSpicyLyrics(track, key, options = null) {
     const keys = await spicyCacheKeysForTrack(track);
     const cache = await loadSpicyCache();
     if (key && key !== currentTrackKey) return false;
@@ -1267,6 +1234,8 @@
       if (!cached || typeof cached.ttml !== "string" || !cached.ttml) continue;
       if (cached.hit === false || cached.v !== SPICY_CACHE_VERSION
         || !Number.isFinite(cached.exp) || cached.exp <= Date.now()) continue;
+      const wordByWord = cached.wordByWord === true || ttmlHasWordTiming(cached.ttml);
+      if (options && options.requireWordByWord && !wordByWord) continue;
       pendingSpicyCredits = {
         attribution: cached.attribution || null,
         songwriters: Array.isArray(cached.songwriters) ? cached.songwriters : [],
@@ -1417,6 +1386,9 @@
     if (cached) {
       if (cached.ttml) {
         alLog(`served TTML from cache (${spotifyId}).`);
+        // A cached answer proves the SDK/key path works, so it also unlocks
+        // prefetch even when the first request of this page was cache-served.
+        noteSpicySuccess();
         return {
           ttml: cached.ttml,
           attribution: cached.attribution || null,
@@ -1427,6 +1399,7 @@
       }
       if (cached.hit === false) {
         alLog(`cached "no sync available" for ${spotifyId}; skipping API.`);
+        noteSpicySuccess();
         return null;
       }
       // An entry that is neither TTML nor a recorded miss is a half-written
@@ -1435,79 +1408,59 @@
       // fall-through to the API and reads as "the cache did nothing".
       alWarn(`cache entry for ${spotifyId} is incomplete; re-querying the API.`);
     }
-    alLog(`querying ${SPICY_LYRICS_API}/${spotifyId}`);
+    alLog(`querying Spicy SDK for ${spotifyId}`);
 
-    // Every exit from here on logs. This function used to have several silent
-    // `return null` paths, and because those are indistinguishable in the console
-    // from "the request never happened", a resolved id followed by nothing at all
-    // sent us chasing the resolver twice. A drop-in replacement for the guard
-    // below, used everywhere so no branch can go quiet again.
+    // Every exit from here on logs. Several silent `return null` paths in the
+    // old HTTP implementation made a resolved id followed by nothing look like
+    // "the request never happened". Keep one logger for every branch.
     const bail = (why) => {
       alWarn(`giving up on ${spotifyId} — ${why}`);
       return null;
     };
 
-    let response;
+    // The SDK owns the HTTP status, the publishable-key check and the session.
+    // It resolves directly to the API Body (no `{ Body }` wrapper).
+    let body;
     try {
-      response = await fetch(`${SPICY_LYRICS_API}/${spotifyId}`, {
-        headers: { Authorization: "Bearer " + SPICY_LYRICS_PUBLISHABLE_KEY },
-        credentials: "omit",
-        // The controller is the track-change guard: passing it to fetch (not
-        // just checking it afterwards) is what actually cancels the request on
-        // a skip, instead of leaving a rate-limited call running to completion.
-        signal: controller.signal,
-      });
-    } catch (e) {
-      if (controller.signal.aborted) return bail("request was aborted (a newer track/request superseded it)");
-      alWarn("request failed:", e);
-      return null;
+      body = await spicySdkLyrics(spotifyId);
+    } catch (error) {
+      const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+      const code = error && typeof error.code === "string" ? error.code : "";
+      if (code === "lyrics_not_found") {
+        // The SDK's real "no lyrics" answer. Only this code may write a
+        // negative cache entry; timeouts and configuration failures may not.
+        setSpicyCacheEntry(cacheKey, { hit: false });
+        return bail(stale
+          ? "SDK says no lyrics for this id — cached the 12h miss even though the track moved"
+          : "SDK says no lyrics for this id — cached as a 12h miss");
+      }
+      if (code === "track_not_found" || code === "invalid_track_id") {
+        return bail(`SDK rejected the track id (${code})`);
+      }
+      return bail(`SDK call failed${code ? ` (${code})` : ""}`);
     }
-    // Report WHICH condition dropped the answer — aborted vs a changed track are
-    // very different bugs and used to be one silent `return null`.
-    if (controller.signal.aborted) {
-      return bail("request was aborted (a newer track/request superseded it)");
+    if (!body) {
+      return bail("SDK returned no Body (client unavailable or call was refused)");
     }
-    if (!prefetching && key !== currentTrackKey) {
-      return bail(`track key moved (\`${key}\` -> \`${currentTrackKey}\`)`);
-    }
-    alLog(`answered HTTP ${response.status} for ${spotifyId}`);
-    if (response.status === 404) {
-      // The API itself says it has no TTML for this id. That is a real answer
-      // and safe to remember.
-      setSpicyCacheEntry(cacheKey, { hit: false });
-      return bail("API returned 404 (no TTML for this id) — cached as a 12h miss");
-    }
-    if (!response.ok) {
-      return bail(`API returned HTTP ${response.status}`);
-    }
+    // A late result is still useful: parse and cache it by the resolved Spotify
+    // id, but do not hand it to a renderer that has moved to another track.
+    const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
 
     /* ---------------------------------------------------------------------
        Read the body BEFORE touching the cache.
 
-       This ordering is load-bearing. These failure branches used to call
-       setSpicyCacheEntry(cacheKey, { hit: false }) on the way out, which meant
-       a TENTATIVE failure — an unreadable body, or a TTML string our own parser
-       could not render — was banked as a durable 12h negative keyed by
-       `sp:<spotifyId>`. The next play then short-circuited on
-       `cached.hit === false` and the API was never asked again, so a hiccup or
-       a parser gap became a permanent "this song has no synced lyrics" even
-       though the API was serving real TTML the whole time.
+       A TENTATIVE failure — an unreadable body, or a TTML string our own parser
+       could not render — must not be banked as a durable 12h negative keyed by
+       `sp:<spotifyId>`. The next play then short-circuits on
+       `cached.hit === false` and the SDK is never asked again, so a hiccup or
+       a parser gap becomes a permanent "this song has no synced lyrics".
 
-       A negative entry may now only be written when the API tells us there is
-       nothing to fetch (404). Everything else is a miss for THIS attempt and
-       gets retried on the next play.
+       A negative entry may now only be written for `lyrics_not_found`.
     --------------------------------------------------------------------- */
-    const json = await response.json().catch(() => null);
-    if (!json) {
-      return bail("response body was not valid JSON");
-    }
-    if (!json.Body) {
-      return bail(`answer had no Body (top-level keys: ${Object.keys(json).join(", ") || "none"})`);
-    }
-    const parsed = parseSpicyLyrics(json.Body);
+    const parsed = parseSpicyLyrics(body);
     if (!parsed) {
-      return bail(`Body parse produced nothing (Body.Type=${json.Body.Type}, Content=${Array.isArray(json.Body.Content) ? json.Body.Content.length : "n/a"} ` +
-        `with ${Array.isArray(json.Body.Content) ? json.Body.Content.filter((c) => (c && ((c.Lead && Array.isArray(c.Lead.Syllables) && c.Lead.Syllables.length) || (Array.isArray(c.Background) && c.Background.length) || (typeof c.Text === "string" && c.Text.trim())))).length : 0} usable entr(ies))`);
+      return bail(`Body parse produced nothing (Body.Type=${body.Type}, Content=${Array.isArray(body.Content) ? body.Content.length : "n/a"} ` +
+        `with ${Array.isArray(body.Content) ? body.Content.filter((c) => (c && ((c.Lead && Array.isArray(c.Lead.Syllables) && c.Lead.Syllables.length) || (Array.isArray(c.Background) && c.Background.length) || (typeof c.Text === "string" && c.Text.trim())))).length : 0} usable entr(ies))`);
     }
     if (!parsed.ttml) {
       return bail("parser produced no TTML string");
@@ -1527,7 +1480,11 @@
       spotifyId,
     });
     parsed.wordByWord = wordByWord;
-    alLog(`parsed ${parsed.ttml.length}-byte TTML for ${spotifyId} (${wordByWord ? "word" : "line"}-level); handing to the renderer.`);
+    alLog(`parsed ${parsed.ttml.length}-byte TTML for ${spotifyId} (${wordByWord ? "word" : "line"}-level); ${stale ? "cached for the next play" : "handing to the renderer"}.`);
+    if (stale) {
+      alWarn(`Spicy result for ${spotifyId} arrived after the track moved; cached, not rendered.`);
+      return null;
+    }
     return parsed;
   }
 
@@ -1641,12 +1598,19 @@
       // A cached Spicy upload outranks both Unison and LRCLIB. Prefetch can
       // pick either while a Spicy row existed or was written during the gap.
       // A line-level Unison prefetch may have replaced line-level Spicy; in that
-      // one case a cached Spicy row is lower priority and must not win.
+      // one case a cached Spicy row is lower priority and must not win. A
+      // word-level Unison prefetch only yields to cached word-level Spicy.
+      const prefetchedWordLevelUnison =
+        prefetched.source === "unison" && prefetched.wordByWord === true;
       if (prefetched.source === "lrclib"
-        || (prefetched.source === "unison" && prefetched.wordByWord !== true)) {
+        || (prefetched.source === "unison" && !prefetchedWordLevelUnison)) {
         const cachedSpicy = await applyCachedSpicyLyrics(track, key);
         if (stale()) return;
         if (cachedSpicy) return;
+      } else if (prefetchedWordLevelUnison) {
+        const cachedWordSpicy = await applyCachedSpicyLyrics(track, key, { requireWordByWord: true });
+        if (stale()) return;
+        if (cachedWordSpicy) return;
       }
       if (prefetched.source === "lrclib") {
         const cachedUnison = await applyCachedUnisonLyrics(track, key);
@@ -1782,7 +1746,22 @@
 
       spicy: async () => {
         try {
-          const spicyResult = await fetchSpicyLyrics(track, key, controller);
+          const attempt = requestSpicy(track, key, controller);
+          if (!attempt) {
+            alLog("Spicy lookup deferred or backing off; trying the next source.");
+            return false;
+          }
+          const spicyResult = await Promise.race([
+            attempt,
+            new Promise((resolve) => setTimeout(() => resolve(SPICY_PENDING), SPICY_SDK_SOFT_DEADLINE_MS)),
+          ]);
+          if (spicyResult === SPICY_PENDING) {
+            // Keep the shared promise alive. A challenge or slow session check
+            // can finish while Unison/LRCLIB answer; the tail below waits for it
+            // only when every other source missed.
+            alLog("Spicy still checking; continuing with other sources.");
+            return false;
+          }
           if (stale()) {
             // Silence here was a real dead end: the TTML was fetched and parsed,
             // then dropped on the floor with no output, which reads as "the fetch
@@ -1900,6 +1879,11 @@
     // Safety net: if a line-level Spicy result was held and the Unison runner
     // could not consume it, load it before declaring the track a miss.
     if (pendingSpicyLineResult && loadPendingSpicy()) return;
+    // Every other source missed while Spicy was still checking. The adapter
+    // owns the in-flight/queued/last-result rules and respects the two-call cap.
+    const late = await waitForSpicyTail(key, SPICY_SDK_TAIL_WAIT_MS, controller);
+    if (stale()) return;
+    if (late && loadSpicyResult(late)) return;
     // Every runner missed (or failed) for this track, so there is nothing for
     // the panel to resume with after an ad. Recorded for the ad notice's retry.
     adBreakNoteResult("none", "");

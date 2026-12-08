@@ -1,0 +1,82 @@
+Aurora Lyrics — third-party notices
+
+Spicy Lyrics Client SDK
+Source: https://cdn.spicylyrics.org/sdk.global.js
+Project: https://github.com/spicylyrics/client-sdk
+Licence: https://raw.githubusercontent.com/spicylyrics/client-sdk/main/LICENSE
+Vendored build: sdk.global.js, unchanged; SHA-256 c4413f49ce96d2877898634d0d264a31b31f4684d5f1cb5b53bcc986ab140648
+
+The copy shipped with Aurora Lyrics is the unchanged Spicy Lyrics client SDK global build, bundled under the licence below. It is not kept in Aurora Lyrics’ public source repository.
+
+--------------------------------------------------------------------------------
+
+Spicy Lyrics Client SDK License
+
+Copyright (c) 2026 Spicy Lyrics. All rights reserved.
+
+1. Permission. You may install, use and copy this package, and include it in
+   your own apps and websites, including code you ship to other people's
+   sites as a Library application, for the sole purpose of using the Spicy
+   Lyrics API, through the Spicy Lyrics client SDK or directly.
+
+   You may bundle, minify, tree-shake and transpile it as part of building
+   your app, as long as the code that runs behaves the same. That is not
+   modifying it. The copy published on npm is the official copy.
+
+   Your users may run the Spicy Lyrics SDK in their browsers or on their
+   devices as part of using your app. Copying it out of that use, saving it
+   or hosting it is not allowed, except as the next paragraph allows.
+
+   A browser extension may include the SDK's global build, the file
+   sdk.global.js as published on the official CDN, in its own package,
+   unchanged, and run that copy on the pages it works on. Fetch it from the
+   CDN when you build the extension; it may not be kept in a public source
+   repository. That copy does not update itself. Spicy Lyrics may stop
+   accepting copies older than a version it chooses, and those copies then
+   stop working.
+
+2. Terms. Your use of the Spicy Lyrics API and of the SDK this package loads
+   is governed by the Spicy Lyrics Developer Terms at
+   https://developers.spicylyrics.org/terms.
+
+3. Restrictions. You may not:
+   a. call, or send data from this package to, any service other than
+      Spicy Lyrics' own: its API, its CDN and the frame the SDK opens. Your
+      app may use other services alongside it, as long as this package does
+      not call them;
+   b. make it load the Spicy Lyrics SDK from anywhere other than its
+      official CDN, by any means, including import maps, proxies, service
+      workers, a copy of the SDK or a rebuild with a different address,
+      other than a browser extension's copy that clause 1 allows;
+   c. hide, block or alter the SDK's verification, its result or its box,
+      other than placing the box with the challengeContainer option;
+   d. make a copy of it, changed or not, or of any code that contains one,
+      available for others to install, import, load or build on, as a
+      package, library, file, mirror, gist or in any other form. Code you
+      ship as part of your own app is not this.
+
+4. Forks. GitHub lets people view and fork this repository. A fork gets no
+   rights from this file beyond those in clause 1, and every other clause
+   applies to it in full.
+
+5. Ending. This permission ends for an app when the Developer Terms stop
+   letting it use the Spicy Lyrics API, and ends for you entirely when you
+   break clause 3. If that access is restored, the permission applies again.
+   When it ends, stop using the package in that app and remove the copies
+   you control.
+
+6. Changes. A change to this file takes effect when it is published, in the
+   repository or in a new package version, and applies from then on,
+   including to copies you already have. It does not change anything done
+   under an earlier version.
+
+7. No warranty. This package is provided "as is", without warranty of any
+   kind. Liability is limited as set out in the "No warranty, and limits on
+   liability" section of the Developer Terms, which applies to this package
+   too.
+
+8. Law. This file is governed by the law that governs the Developer Terms.
+   Nothing in it limits rights that mandatory law gives you, including
+   consumer and data-protection law that applies to you.
+
+9. Everything not granted here is reserved by Spicy Lyrics.

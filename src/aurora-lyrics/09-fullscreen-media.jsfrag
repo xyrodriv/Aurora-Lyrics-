@@ -89,10 +89,16 @@
   function syncFullscreenKawarpAudioSpeed() {
     if (!fsKawarpActive || !fsKawarp) return;
     const dyn = window.__ymAuroraDynamic;
-    if (!dyn || typeof dyn.getAudioSpeed !== "function") return;
+    // No page instance means no audio signal: Kawarp's add-on is disabled or
+    // uninstalled, or it has not mounted yet. Fall through with the base speed
+    // instead of returning, which used to leave this instance pinned at the
+    // last audio-driven speed - the reaction appeared to stay on after the
+    // switch (or the theme) went away.
     let speed = 1;
-    try { speed = dyn.getAudioSpeed(); } catch (_) { return; }
-    if (!Number.isFinite(speed)) return;
+    if (dyn && typeof dyn.getAudioSpeed === "function") {
+      try { speed = dyn.getAudioSpeed(); } catch (_) { speed = 1; }
+    }
+    if (!Number.isFinite(speed)) speed = 1;
     // Dynamic already clamps its target; let the core's setter own the absolute
     // bounds so this copy cannot drift from the page's audio mapping.
     const next = Math.max(0.1, speed);

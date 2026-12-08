@@ -525,6 +525,31 @@
       justify-content: space-between;
       gap: 8px;
     }
+    .ym-sl-community-offset-headmeta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+    .ym-sl-community-offset-link {
+      color: #ff4d6d;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(255,77,109,.45);
+      transition: color .15s ease, border-color .15s ease;
+    }
+    .ym-sl-community-offset-link:hover,
+    .ym-sl-community-offset-link:focus-visible {
+      color: #ff7a93;
+      border-bottom-color: currentColor;
+    }
+    .ym-sl-community-offset-link:focus-visible {
+      outline: 2px solid rgba(255,122,147,.6);
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
     .ym-sl-community-offset-badge {
       flex: 0 0 auto;
       padding: 2px 6px;
@@ -5208,6 +5233,316 @@
     .ym-sl-source-chip {
       top: 40px;
     }
+    /* ===== Spicy human check (body-level dialog) ==========================
+       The SDK draws its Turnstile iframe as a fixed overlay centred on the
+       element challengeContainer returns, so that element is a slot inside
+       this card instead of the lyrics panel, which had no room for it.
+       .hidden keeps layout on purpose: a challenge that is still pending after
+       a dismiss must follow the card off-screen, not snap to a page corner. */
+    .ym-sl-spicy-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483400;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: 24px;
+      background: rgba(8, 9, 13, .58);
+      -webkit-backdrop-filter: blur(10px) saturate(1.25);
+      backdrop-filter: blur(10px) saturate(1.25);
+      color: #fff;
+      font-family: "SpicyLyrics", "Roboto", "YouTube Sans", system-ui, -apple-system, sans-serif;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity .2s ease, visibility 0s linear 0s;
+    }
+    .ym-sl-spicy-modal.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .16s ease, visibility 0s linear .16s;
+    }
+    .ym-sl-spicy-modal-card {
+      position: relative;
+      width: 420px;
+      max-width: 100%;
+      max-height: min(88vh, 620px);
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 26px 26px 22px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 22px;
+      /* Flat, near-opaque surface. A tinted gradient used to sit here, but at
+         the rounded edges the blend showed through the translucent 1px border
+         as coloured hairlines, and the card read as a template rather than
+         part of the app. */
+      background: rgba(18, 20, 26, .97);
+      box-shadow:
+        0 40px 120px -30px rgba(0, 0, 0, .8),
+        inset 0 1px 0 rgba(255, 255, 255, .14);
+      transition: transform .2s ease;
+    }
+    .ym-sl-spicy-modal.hidden .ym-sl-spicy-modal-card {
+      transform: translate(-150vw, 0);
+    }
+    .ym-sl-spicy-modal-brands {
+      display: flex;
+      align-items: center;
+      margin: 0 0 20px;
+    }
+    .ym-sl-spicy-modal-brand {
+      flex: 0 0 auto;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: block;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, .12),
+        0 12px 24px -14px rgba(0, 0, 0, .95);
+    }
+    /* The connector carries both brand colours and keeps a lit node in the
+       middle, so the row reads as a hand-off rather than two stray icons. */
+    .ym-sl-spicy-modal-link {
+      position: relative;
+      flex: 1 1 auto;
+      height: 1px;
+      margin: 0 12px;
+      border-radius: 1px;
+      background: linear-gradient(90deg,
+        rgba(224, 16, 64, .7) 0%,
+        rgba(150, 92, 170, .55) 52%,
+        rgba(132, 114, 198, .75) 100%);
+    }
+    .ym-sl-spicy-modal-link::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 5px;
+      height: 5px;
+      margin: -2.5px 0 0 -2.5px;
+      border-radius: 50%;
+      background: #f2eeff;
+      box-shadow: 0 0 10px 2px rgba(172, 142, 255, .45);
+      animation: ym-sl-spicy-link-pulse 2.4s ease-in-out infinite;
+    }
+    @keyframes ym-sl-spicy-link-pulse {
+      0%, 100% { opacity: .45; transform: scale(.8); }
+      50% { opacity: 1; transform: scale(1); }
+    }
+    .ym-sl-spicy-modal-title {
+      margin: 0;
+      color: #fff;
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -.01em;
+    }
+    .ym-sl-spicy-modal-body {
+      margin: 9px 0 0;
+      color: rgba(255, 255, 255, .7);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.55;
+    }
+    /* No plate or ring: the slot only exists to give the SDK's fixed iframe a
+       rect to centre on. The Turnstile widget already draws its own frame. */
+    .ym-sl-spicy-challenge-slot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 76px;
+      margin: 18px 0 0;
+      box-sizing: border-box;
+    }
+    .ym-sl-spicy-modal-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 12px 0 0;
+      color: rgba(255, 255, 255, .52);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    .ym-sl-spicy-modal-spinner {
+      flex: 0 0 auto;
+      width: 11px;
+      height: 11px;
+      border: 2px solid rgba(255, 255, 255, .18);
+      border-top-color: #ff5b7d;
+      border-radius: 50%;
+      animation: ym-sl-spicy-spin .85s linear infinite;
+    }
+    @keyframes ym-sl-spicy-spin { to { transform: rotate(360deg); } }
+    .ym-sl-spicy-modal.is-error .ym-sl-spicy-challenge-slot,
+    .ym-sl-spicy-modal.is-error .ym-sl-spicy-modal-status {
+      display: none;
+    }
+    .ym-sl-spicy-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 20px;
+    }
+    .ym-sl-spicy-modal-dismiss {
+      min-height: 36px;
+      padding: 0 15px;
+      border: 0;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .07);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+      color: rgba(255, 255, 255, .9);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s ease, box-shadow .15s ease, color .15s ease;
+    }
+    .ym-sl-spicy-modal-dismiss:hover {
+      background: rgba(255, 255, 255, .11);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
+      color: #fff;
+    }
+    .ym-sl-spicy-modal-dismiss:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .5);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-spicy-modal,
+      .ym-sl-spicy-modal-card { transition: none; }
+      .ym-sl-spicy-modal-spinner { animation-duration: 2.4s; }
+      .ym-sl-spicy-modal-link::after { animation: none; }
+    }
+    /* Guidelines prompt shown when Post offset is clicked. Same shell as the
+       Spicy dialog and also on <body>, so it covers the options overlay; the
+       card is small because it is one question with two actions. */
+    .ym-sl-offset-guide {
+      position: fixed;
+      inset: 0;
+      /* Above the options overlays (3200/3100), below the Spicy human check
+         (3400): a lyrics-blocking dialog outranks this one. */
+      z-index: 2147483300;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: 24px;
+      background: rgba(8, 9, 13, .58);
+      -webkit-backdrop-filter: blur(10px) saturate(1.25);
+      backdrop-filter: blur(10px) saturate(1.25);
+      color: #fff;
+      font-family: "SpicyLyrics", "Roboto", "YouTube Sans", system-ui, -apple-system, sans-serif;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity .18s ease, visibility 0s linear 0s;
+    }
+    .ym-sl-offset-guide.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .16s ease, visibility 0s linear .16s;
+    }
+    .ym-sl-offset-guide-card {
+      box-sizing: border-box;
+      width: 380px;
+      max-width: 100%;
+      padding: 24px 24px 20px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 20px;
+      background: rgba(18, 20, 26, .97);
+      box-shadow:
+        0 40px 120px -30px rgba(0, 0, 0, .8),
+        inset 0 1px 0 rgba(255, 255, 255, .14);
+    }
+    .ym-sl-offset-guide-title {
+      margin: 0;
+      color: #fff;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -.01em;
+      text-align: center;
+    }
+    .ym-sl-offset-guide-body {
+      margin: 8px 0 0;
+      color: rgba(255, 255, 255, .72);
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1.55;
+    }
+    .ym-sl-offset-guide-link {
+      /* The one line the prompt needs read sits centred under the copy; the
+         title and body stay left-aligned. */
+      display: flex;
+      width: fit-content;
+      align-items: center;
+      gap: 5px;
+      margin: 14px auto 0;
+      color: #ff4d6d;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(255, 77, 109, .45);
+    }
+    .ym-sl-offset-guide-link::after {
+      content: "↗";
+      font-size: 11px;
+      line-height: 1;
+    }
+    .ym-sl-offset-guide-link:hover,
+    .ym-sl-offset-guide-link:focus-visible {
+      color: #ff7a93;
+      border-bottom-color: currentColor;
+    }
+    .ym-sl-offset-guide-link:focus-visible {
+      outline: 2px solid rgba(255, 122, 147, .6);
+      outline-offset: 3px;
+      border-radius: 3px;
+    }
+    .ym-sl-offset-guide-actions {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 20px;
+    }
+    .ym-sl-offset-guide-cancel,
+    .ym-sl-offset-guide-post {
+      min-height: 36px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .15s ease, box-shadow .15s ease, color .15s ease;
+    }
+    .ym-sl-offset-guide-cancel {
+      background: rgba(255, 255, 255, .07);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+      color: rgba(255, 255, 255, .9);
+    }
+    .ym-sl-offset-guide-cancel:hover {
+      background: rgba(255, 255, 255, .11);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
+      color: #fff;
+    }
+    .ym-sl-offset-guide-post {
+      background: #e01040;
+      color: #fff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
+    }
+    .ym-sl-offset-guide-post:hover { background: #f0204f; }
+    .ym-sl-offset-guide-cancel:focus-visible,
+    .ym-sl-offset-guide-post:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .55);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-offset-guide { transition: none; }
+    }
     /* LRCLIB word-by-word quality warning. It owns the top slot for its
        five-second countdown, then fades out; the timer line needs the extra
        bottom padding so it never sits on the text. */
@@ -7804,7 +8139,7 @@
        composition nothing else has, and landscape only - the portrait layout
        turns the art into a corner card the side swap does not apply to, so the
        button is not rendered there at all. */
-    .ym-sl-fs-art-ui { display: none; }
+    .ym-sl-fs-art-ui { display: none; gap: 9px; }
     .ym-sl-fs-art-layout-buttons { display: contents; }
     @media (min-aspect-ratio: 1 / 1) {
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui {
@@ -7859,15 +8194,23 @@
       appearance: none;
       display: grid;
       place-items: center;
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
       margin: 0;
       padding: 0;
-      border: 1px solid rgba(255, 255, 255, .18);
+      border: 1px solid rgba(255, 255, 255, .16);
       border-radius: 50%;
-      background: rgba(14, 14, 18, .46);
-      -webkit-backdrop-filter: blur(16px) saturate(1.4);
-      backdrop-filter: blur(16px) saturate(1.4);
+      /* Two layers: a top highlight that dies out by the middle, and the glass
+         body under it. Reads as a lit lens instead of a flat dark dot. */
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .02) 46%, rgba(255, 255, 255, 0) 100%),
+        rgba(14, 14, 18, .6);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      backdrop-filter: blur(18px) saturate(1.5);
+      box-shadow:
+        0 12px 26px -14px rgba(0, 0, 0, .85),
+        inset 0 1px 0 rgba(255, 255, 255, .16),
+        inset 0 -1px 0 rgba(0, 0, 0, .3);
       color: #fff;
       cursor: pointer;
       opacity: 0;
@@ -7878,6 +8221,10 @@
         transform .24s cubic-bezier(.22, .61, .36, 1),
         background .15s ease,
         border-color .15s ease,
+        box-shadow .15s ease,
+        /* Colour travels with the fill: without it the dark glyph of the on
+           state lands on the still-dark glass for the first frames. */
+        color .15s ease,
         visibility 0s linear .18s;
     }
     .ym-sl-fs-overlay:not(.ym-sl-fs-idle) .ym-sl-fs-media > .ym-sl-fs-art-ui:hover .ym-sl-fs-art-swap {
@@ -7887,8 +8234,14 @@
       transition-delay: 0s;
     }
     .ym-sl-fs-art-swap:hover {
-      background: rgba(32, 32, 38, .62);
-      border-color: rgba(255, 255, 255, .28);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .05) 46%, rgba(255, 255, 255, .02) 100%),
+        rgba(26, 26, 33, .68);
+      border-color: rgba(255, 255, 255, .3);
+      box-shadow:
+        0 14px 30px -14px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .24),
+        inset 0 -1px 0 rgba(0, 0, 0, .3);
     }
     .ym-sl-fs-art-swap:focus-visible {
       outline: 2px solid rgba(255, 255, 255, .72);
@@ -7901,6 +8254,9 @@
       transform-origin: 50% 50%;
       transition: transform .18s cubic-bezier(.22, .61, .36, 1);
     }
+    /* Hover grows the glyph a touch. :active comes after it on purpose: a mouse
+       press also matches :hover, and the squash is the press. */
+    .ym-sl-fs-art-swap:hover .ym-sl-fs-art-swap-icon { transform: scale(1.08); }
     .ym-sl-fs-art-swap:active .ym-sl-fs-art-swap-icon { transform: scale(.86); }
     /* The glyph swap runs on the SAME clock and curve as the layout move (0.6s
        cubic-bezier(.4,0,.2,1)), so the icon and the cover art travel as one
@@ -10073,6 +10429,19 @@
       color: rgba(63, 224, 197, .9);
       font-size: 9px;
     }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-headmeta {
+      gap: 10px;
+    }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-link {
+      color: #ff4d6d;
+      font-size: 11px;
+      letter-spacing: 0;
+    }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-link:hover,
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-link:focus-visible {
+      color: #ff7a93;
+      border-bottom-color: currentColor;
+    }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-community-offset-status {
       color: var(--op-muted);
       font-size: 12px;
@@ -10851,7 +11220,65 @@
       stroke-width: 1.6;
     }
     .ym-sl-fs-stage-fade { fill: currentColor; }
-    .ym-sl-fs-stage-toggle.is-on { color: #fff; }
+    /* Stage on is a lit state, not only a stored preference: the button flips to
+       the panel's selected-chip treatment (near-white fill, dark glyph), so it
+       cannot be mistaken for the hover glass, and the panorama inside comes
+       alive. The 1px dark rim keeps the edge on white artwork. */
+    .ym-sl-fs-stage-toggle.is-on {
+      color: #14161a;
+      border-color: rgba(255, 255, 255, .92);
+      background: rgba(255, 255, 255, .92);
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, .25),
+        0 12px 26px -14px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .7);
+    }
+    .ym-sl-fs-stage-toggle.is-on:hover {
+      color: #0c0d12;
+      border-color: #fff;
+      background: #fff;
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, .3),
+        0 14px 30px -14px rgba(0, 0, 0, .95),
+        inset 0 1px 0 rgba(255, 255, 255, .8);
+    }
+    /* Two-tone focus: the white ring reads on dark art, the dark halo outside
+       it reads on bright art. The state's own shadows are repeated because a
+       focus rule replaces the whole box-shadow list. */
+    .ym-sl-fs-stage-toggle.is-on:focus-visible {
+      outline-color: #fff;
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, .25),
+        0 12px 26px -14px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .7),
+        /* 2px outline sits at 2-4px, so a 6px halo leaves 2px of dark outside
+           the white ring on bright art. */
+        0 0 0 6px rgba(8, 8, 12, .55);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade {
+        animation: ym-sl-fs-stage-bar 2.8s cubic-bezier(.4, 0, .2, 1) infinite;
+      }
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade:nth-of-type(3) { animation-delay: .22s; }
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade:nth-of-type(4) { animation-delay: .44s; }
+      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-frame {
+        animation: ym-sl-fs-stage-frame 4.2s ease-in-out infinite;
+      }
+      /* The cluster is hidden after two idle seconds; the infinite bars do not
+         need to keep painting behind an invisible button. */
+      .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade,
+      .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-frame {
+        animation-play-state: paused;
+      }
+    }
+    @keyframes ym-sl-fs-stage-bar {
+      0%, 100% { opacity: .26; }
+      45% { opacity: 1; }
+    }
+    @keyframes ym-sl-fs-stage-frame {
+      0%, 100% { opacity: .68; }
+      50% { opacity: 1; }
+    }
     /* Readability veil over the picture, UNDER the hover cluster: a black wash
        at low alpha, not a per-frame brightness filter. Its opacity is a
        registered variable so the same stage transition can animate it. */

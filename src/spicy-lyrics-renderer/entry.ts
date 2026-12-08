@@ -784,12 +784,16 @@ const loadIncomingLyrics = (lyrics: any, credits: any, translations: any) => {
 	}
 };
 
-// renderer.html is a web-accessible resource only on music.youtube.com, so the
-// parent is always that origin; reject a frame that somehow gets another one.
+// renderer.html is a web-accessible resource only on music.youtube.com, so in
+// the extension the parent is always that origin. The same renderer is also
+// embedded by the site on its own origin, so a same-origin parent is allowed
+// too — that clause is what the shipped build has carried since 1.8.1, and it
+// is kept here so a rebuild from this source cannot silently narrow the check
+// and break the site's copy.
 const HOST_ORIGIN = "https://music.youtube.com";
 window.addEventListener("message", (event) => {
 	if (event.source !== window.parent) return;
-	if (event.origin && event.origin !== HOST_ORIGIN) return;
+	if (event.origin && event.origin !== HOST_ORIGIN && event.origin !== window.location.origin) return;
 	const data = event.data as any;
 	if (!data || typeof data !== "object") return;
 	if (data.type === "aurora-spicy:load") {

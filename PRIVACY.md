@@ -1,13 +1,16 @@
 # Aurora Lyrics privacy policy
 
-**Last updated:** 15 November 2026
+**Last updated:** 7 December 2026
 
 Aurora Lyrics is a browser extension for YouTube Music. This document explains
 what it does with your information.
 
 The short version: **the extension has no account and there is no analytics.**
-Aurora Lyrics reads a small public announcement feed, looks up community lyrics
-by YouTube video ID, and sends one view report when a community sync starts.
+Aurora Lyrics reads a small public announcement feed, sends the current track's
+metadata to lyric services, uses the **Spicy Lyrics SDK** for community lyrics,
+and sends one view report when an Aurora Community sync starts. The SDK's
+verification frame is remote and performs a Cloudflare Turnstile human check;
+that is described under [What is transmitted, and to whom](#what-is-transmitted-and-to-whom).
 Makers may optionally sign in on the website with Discord to customise their
 public profile; that sign-in is described under [This website](#this-website).
 The optional community-offset feature shares a timing value and an optional
@@ -19,11 +22,13 @@ display name; it is described under [Community offsets](#community-offsets).
 can store a display name you type and a random owner token on your device; no
 Aurora account is created. Aurora Lyrics has no crash reporting and no user
 accounts. The announcement relay stores only the announcement text you see
-in the app; it does not receive anything about you. Community lyric lookups send
-the current YouTube video ID and nothing else about you. When a community-synced
-track starts playing, the extension sends one report containing that upload's
-id so its public profile can count the view. There is no account, install id, or
-other track metadata in that report.
+in the app; it does not receive anything about you. Aurora Community lyric
+lookups send the current YouTube video ID and nothing else about you. Spicy
+Lyrics lookups send the track metadata described below and use the Spicy SDK's
+verification frame. When an Aurora Community-synced track starts playing, the
+extension sends one report containing that upload's id so its public profile can
+count the view. There is no account, install id, or other track metadata in that
+report.
 
 ## Community uploads
 
@@ -80,6 +85,14 @@ YouTube Music page's `localStorage`. It never uses `chrome.storage.sync`.
 - Per-video offset values and fullscreen layout/rating choices.
 - Plain-text song notes you save for a track.
 
+**The Spicy SDK frame's own `localStorage`** keeps its six-hour verification
+pass, so the human check is not repeated for every song. The pass is scoped to
+the Spicy frame's origin and the current browser/network; Aurora does not read
+it. The frame deletes an expired pass the next time it loads, and clearing that
+site's data removes it immediately; Spicy's [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk)
+explains the pass and its lifetime. Cloudflare Turnstile may also store and read
+its own data in the frame under [Cloudflare's Turnstile privacy policy](https://www.cloudflare.com/turnstile-privacy-policy/).
+
 This data stays on your device. Only the posted community offset and its
 optional display name are sent to the community API; if you are signed in as a
 maker, only the display name is posted with an offset. Uninstalling the
@@ -93,10 +106,12 @@ metadata** (title, artist, album, and duration) to third-party lyric and
 metadata services. This is necessary: a lyric service cannot return lyrics
 without being told which song you want.
 
-**For lyric lookups, no personal information is included.** No account, no
-identifiers, no browsing history. The requests contain only what is needed to
-identify the song. They do come from your browser, so the service answering one
-sees your IP address, the same way it would for any page you opened.
+**Aurora's own lyric requests contain only track metadata.** No account, no
+identifiers, no browsing history; they contain only what is needed to identify
+the song. They do come from your browser, so the service answering one sees your
+IP address, the same way it would for any page you opened. The Spicy Lyrics SDK
+also performs a verification check, described below, which processes the IP
+address and technical details of your browser and connection.
 
 Aurora Lyrics also reads a small public announcement feed. That is a plain GET
 for a JSON file: no track metadata, no account, and no identifier. The feed
@@ -106,7 +121,9 @@ The services contacted are:
 
 | Service | Purpose |
 |---|---|
-| `api.spicylyrics.org` | Synced (TTML) lyrics |
+| `api.spicylyrics.org` | Spicy Lyrics sync/search API, called by the SDK frame |
+| `fhost.sdkcompanion.spicylyrics.org` | Spicy SDK session endpoint and verification frame; Cloudflare Turnstile human check |
+| Cloudflare Turnstile | Human-check challenge inside the Spicy SDK frame |
 | `unison.boidu.dev` | Synced lyrics |
 | `lrclib.net` | Synced lyrics |
 | `api.aurora-lyrics.com` | Aurora Community TTML, offsets, profiles, uploads and view counts |
@@ -114,7 +131,15 @@ The services contacted are:
 | `cdn.discordapp.com` | Community uploader and maker avatars |
 | `raw.githubusercontent.com` | Update check (release notes only) |
 | `site-ecb11ddf30644a24b5d9f12c57480dbd.freebuff.page` | Announcements (read-only) |
-| `fonts.spikerko.org` | Lyrics typeface stylesheet |
+
+The Spicy Lyrics SDK is run by Spicy Lyrics. Its verification frame receives
+your IP address and technical details of your browser and connection, and
+passes them to **Cloudflare Turnstile** to check that a person is using the
+lyrics feature. The SDK keeps the short-lived session in page memory and hands
+it to its frame; Aurora does not store it. Spicy's [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk)
+explains what Spicy and Cloudflare process, why, and your rights, and applies to
+this SDK/Turnstile check. The SDK JavaScript is bundled inside Aurora Lyrics;
+its verification frame and session endpoint are remote.
 
 The lyrics and metadata services are independent third parties with their own
 privacy policies. Aurora Lyrics does not control them and is not responsible
@@ -131,8 +156,8 @@ address, like any other image request.
 
 The update check requests a release-notes file and nothing else; it carries no
 track metadata. The announcement feed is also read-only and carries nothing
-about you. The typeface stylesheet is requested only when the bundled copy
-cannot be resolved, and is the same face the lyrics are drawn in.
+about you. The lyrics typeface ships inside the extension; no stylesheet is
+fetched from a third party for it.
 
 ## Data handled by the extension
 
@@ -153,6 +178,10 @@ For Chrome Web Store disclosure, the extension handles these categories:
   cache, imported TTML, song notes, offsets, fullscreen choices, and owner
   tokens. These stay on your device.
 
+The Spicy Lyrics SDK's verification frame also processes your IP address and
+technical details of your browser and connection, and passes them to Cloudflare
+Turnstile for the human check. Aurora does not receive those details; Spicy and
+Cloudflare handle them under the [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk).
 No health, financial, authentication, personal-communications, location, or web
 history data is collected.
 
@@ -204,8 +233,11 @@ request is never made.
 Aurora Lyrics uses the information it accesses only to provide its single
 purpose: synced lyrics. It does not sell that information, use it for
 advertising, or transfer it to anyone except the lyric services listed above, or
-where the law requires it. This use follows the Chrome Web Store User Data
-Policy, including the Limited Use requirements.
+where the law requires it. The Spicy SDK's verification frame processes the IP
+address and technical details described above for its human check under the
+[SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk). This use
+follows the Chrome Web Store User Data Policy, including the Limited Use
+requirements.
 
 ## Children
 

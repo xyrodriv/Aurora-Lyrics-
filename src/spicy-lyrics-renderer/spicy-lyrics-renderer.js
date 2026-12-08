@@ -3300,6 +3300,18 @@
         lineElements.push(musicalLine);
       }
     });
+    // A syllable line is a flex row, so whitespace-only text nodes are not
+    // rendered but remain in textContent for copy and screen readers.
+    lineElements.forEach((lineEl) => {
+      const parts = Array.from(lineEl.children).filter(
+        (child) => child.classList.contains("word")
+          || child.classList.contains("word-group")
+          || child.classList.contains("letterGroup")
+      );
+      parts.forEach((part, index) => {
+        if (index < parts.length - 1) part.after(document.createTextNode(" "));
+      });
+    });
     ApplySongCredits(data, LyricsContainer);
     if (LyricsContainerParent) {
       LyricsContainerInstance.Append(LyricsContainerParent);
@@ -4000,9 +4012,11 @@
     }
   };
   var HOST_ORIGIN = "https://music.youtube.com";
+  // The same renderer is embedded by the site on its own origin; only the
+  // extension's YouTube host and a same-origin parent may drive it.
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent) return;
-    if (event.origin && event.origin !== HOST_ORIGIN) return;
+    if (event.origin && event.origin !== HOST_ORIGIN && event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
     if (data.type === "aurora-spicy:load") {
@@ -4026,6 +4040,13 @@
         setJumpButtonVisible(false);
       }
       position2 = next;
+      // Background tabs suspend requestAnimationFrame, so apply the host clock
+      // once here to keep the active line current while the tab is hidden.
+      if (document.hidden) {
+        setPlaybackPosition(next);
+        LyricsInterval();
+        followActiveLine();
+      }
     } else if (data.type === "aurora-spicy:jumpToCurrent") {
       jumpToCurrent();
     }
