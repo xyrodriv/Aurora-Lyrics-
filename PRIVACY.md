@@ -83,14 +83,6 @@ For Chrome Web Store disclosure, the extension handles these categories:
 
 The Spicy Lyrics SDK's verification frame also processes your IP address and technical details of your browser and connection, and passes them to Cloudflare Turnstile for the human check. Aurora does not receive those details; Spicy and Cloudflare handle them under the [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk). No health, financial, authentication, personal-communications, location, or web history data is collected.
 
-## This website
-
-The site you are reading is a static page. It sets no cookies, runs no analytics, and serves its fonts and images from its own origin. A community profile page fetches the public maker profile from the Aurora Community API; that request carries no account or persistent identifier. Profile avatars load from `cdn.discordapp.com`, which carries your IP address like any image request.
-
-If you are a maker with an approved community upload, you may optionally sign in with Discord to edit your profile. During sign-in, the Aurora Community API receives your Discord user id, display name, and avatar. It stores that id, name, and avatar, plus the social links and background you choose, so it can render your public profile. The sign-in session is stored as a token in this browser's localStorage; it is not a cookie and is sent only to the Aurora Community API for profile requests, not to Discord or other services. You can clear it by signing out or clearing site data. Signing in is not required to read any profile.
-
-One panel on the home page lists who is online in the community Discord. When that panel comes close to the viewport, the page asks `discord.com` for the server's public widget data, and the avatars it draws come from `cdn.discordapp.com`. Discord therefore sees that request and the IP address it came from. Nothing travels the other way: no account, no identifier, and no record of what you clicked. If you never scroll as far as the panel, the request is never made.
-
 ## What we do NOT do
 
 - No analytics, tracking pixels, or telemetry.
