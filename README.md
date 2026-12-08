@@ -67,6 +67,7 @@ nothing else to download, and nothing needs an extension reload to switch on.
 - **Song Notes** — a note per song, saved locally
 - **Snippets** — track-change notification, centered home, Now Playing panel,
   arrow-key seeking
+- **Gapless playback** — Prepares the next song in your queue to reduce the pause between tracks.
 
 On a fresh profile the lyric renderer, Kawarp, Aurora Flow and Centered home
 arrive enabled; the rest are opt-in.
@@ -140,7 +141,7 @@ None of them endorse or support this project.
 
 **GNU Affero General Public License v3.0** — see [`LICENSE`](./LICENSE).
 
-Aurora Lyrics is unofficial and unaffiliated with Spicy Lyrics, Spikerko, Better
+Aurora Lyrics is unofficial and unaffiliated with Spicy Lyrics, Better
 Lyrics, AMLL or YouTube. The upstream licence and attribution travel with any
 adapted build. Lyrics fetched through the Spicy Lyrics API are credited on
 screen from each response's `source` field, and community syncs name and link
