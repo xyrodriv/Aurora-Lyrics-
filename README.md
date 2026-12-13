@@ -69,7 +69,7 @@ nothing else to download, and nothing needs an extension reload to switch on.
   arrow-key seeking
 - **Gapless playback** — Prepares the next song in your queue to reduce the pause between tracks.
 
-On a fresh profile the lyric renderer, Kawarp, Aurora Flow and Centered home
+On a fresh profile, Aurora Lyrics, Kawarp and Animated Artwork
 arrive enabled; the rest are opt-in.
 
 ## Installing
