@@ -75,7 +75,18 @@ if (process.argv.length > 3 || (process.argv.length === 3 && !check)) {
 }
 
 const source = Buffer.concat(await Promise.all(
-  parts.map((part) => readFile(path.join(sourceDir, part)))
+  parts.map(async (part) => {
+    const file = path.join(sourceDir, part);
+    if (part !== "05-styles.jsfrag") return readFile(file);
+    // The host and Spicy iframe share the Crimson banner. Escape literal CSS
+    // before inserting it into the host's template string.
+    const marker = "/* @aurora-credits */";
+    const host = await readFile(file, "utf8");
+    const banner = await readFile(path.join(sourceDir, "credits-aurora.css"), "utf8");
+    if (!host.includes(marker)) throw new Error("Missing Aurora credits style marker");
+    const escaped = banner.replace(/[\\`$]/g, (ch) => "\\" + ch);
+    return Buffer.from(host.replace(marker, () => escaped));
+  })
 ));
 
 // GUARD: the bundle is injected as a CLASSIC <script> (no type="module"), so a

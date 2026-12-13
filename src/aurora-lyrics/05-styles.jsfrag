@@ -6771,42 +6771,6 @@
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
-    /* Aurora Community reuses Spicy's rail and layout, but its mark is black
-       and red, so the border follows those colours instead of the violet.
-       border-image paints ONLY the 1px frame; a border-box background would
-       tint the whole interior and kill the glass transparency. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--aurora {
-      border-color: transparent;
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .012) 58%),
-        rgba(58, 18, 24, .30);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--aurora::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      box-sizing: border-box;
-      padding: 1px;
-      border-radius: inherit;
-      background: linear-gradient(90deg, #e11d2e 0%, #3b070b 48%, #050505 100%);
-      -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
-      -webkit-mask-size: 100% 100%;
-      -webkit-mask-clip: content-box, border-box;
-      -webkit-mask-composite: xor;
-      mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
-      mask-size: 100% 100%;
-      mask-clip: content-box, border-box;
-      mask-composite: exclude;
-      pointer-events: none;
-      z-index: 3;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--aurora.align-right::before {
-      background: linear-gradient(270deg, #e11d2e 0%, #3b070b 48%, #050505 100%);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--aurora .ym-sl-credit-provider .ym-sl-provider-icon {
-      border-radius: 5px;
-    }
     /* Apple Music has no contributor rows. The provider mark is the whole
        headline, so it gets a large rounded square at the far left and the
        writers become the quiet bottom footnote. */
@@ -7666,6 +7630,7 @@
       margin: 2px 0 0;
       text-align: right;
     }
+    /* @aurora-credits */
     tp-yt-paper-tab.ym-sl-tab { position: relative; cursor: pointer; }
     tp-yt-paper-tab.ym-sl-tab .tab-content { pointer-events: none; }
     /* YTM disables the native Lyrics tab (pointer-events:none, disabled, tabindex

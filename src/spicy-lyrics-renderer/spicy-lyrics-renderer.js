@@ -3742,7 +3742,6 @@
       footer.classList.add("ym-sl-credits--spicy");
     } else if (provider === "Aurora Community") {
       footer.classList.add("ym-sl-credits--spicy", "ym-sl-credits--aurora");
-      addBrand();
     } else if (provider === "Apple Music") {
       footer.classList.add("ym-sl-credits--apple");
       addBrand();
@@ -3769,7 +3768,7 @@
       const box = creditBox("ym-sl-credit-provider");
       const row = makeEl("div", "ym-sl-provider");
       row.appendChild(makeEl("span", "ym-sl-provider-label", "Provided by"));
-      if (credits.providerIcon) {
+      if (provider !== "Aurora Community" && credits.providerIcon) {
         const icon = document.createElement("img");
         icon.className = "ym-sl-provider-icon";
         icon.alt = "";
@@ -3798,9 +3797,9 @@
       }
       row.appendChild(name);
       box.appendChild(row);
-      if (submitted && writers.length) box.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
+      if (submitted && (writers.length || provider === "Aurora Community")) box.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
       footer.appendChild(box);
-      if (submitted && !writers.length) {
+      if (submitted && !writers.length && provider !== "Aurora Community") {
         footer.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
       }
     } else if (submitted) {

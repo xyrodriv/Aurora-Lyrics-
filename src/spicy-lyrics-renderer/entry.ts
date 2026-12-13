@@ -1,5 +1,6 @@
 import "./styles.css";
 import "./credits-providers.css";
+import "../aurora-lyrics/credits-aurora.css";
 
 import { ApplyLineLyrics } from "@spicy/utils/Lyrics/Applyer/Synced/Line.ts";
 import { ApplySyllableLyrics } from "@spicy/utils/Lyrics/Applyer/Synced/Syllable.ts";
@@ -482,7 +483,6 @@ function buildSpicyCredits(credits: any): HTMLElement | null {
 		footer.classList.add("ym-sl-credits--spicy");
 	} else if (provider === "Aurora Community") {
 		footer.classList.add("ym-sl-credits--spicy", "ym-sl-credits--aurora");
-		addBrand();
 	} else if (provider === "Apple Music") {
 		footer.classList.add("ym-sl-credits--apple");
 		addBrand();
@@ -512,7 +512,7 @@ function buildSpicyCredits(credits: any): HTMLElement | null {
 		const box = creditBox("ym-sl-credit-provider");
 		const row = makeEl("div", "ym-sl-provider");
 		row.appendChild(makeEl("span", "ym-sl-provider-label", "Provided by"));
-		if (credits.providerIcon) {
+		if (provider !== "Aurora Community" && credits.providerIcon) {
 			const icon = document.createElement("img");
 			icon.className = "ym-sl-provider-icon";
 			icon.alt = "";
@@ -536,9 +536,9 @@ function buildSpicyCredits(credits: any): HTMLElement | null {
 		}
 		row.appendChild(name);
 		box.appendChild(row);
-		if (submitted && writers.length) box.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
+		if (submitted && (writers.length || provider === "Aurora Community")) box.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
 		footer.appendChild(box);
-		if (submitted && !writers.length) {
+		if (submitted && !writers.length && provider !== "Aurora Community") {
 			footer.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
 		}
 	} else if (submitted) {

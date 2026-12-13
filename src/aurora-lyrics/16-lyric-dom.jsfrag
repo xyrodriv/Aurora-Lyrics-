@@ -306,14 +306,7 @@
         } catch (e) {}
       }
     } else if (currentProvider === "Aurora Community") {
-      // Aurora Community deliberately reuses the Spicy rail treatment; the
-      // identity class leaves room for an Aurora-only override later.
       footer.classList.add("ym-sl-credits--spicy", "ym-sl-credits--aurora");
-      const brand = buildProviderIcon("Aurora Community");
-      if (brand) {
-        brand.classList.add("ym-sl-credit-brand");
-        footer.appendChild(brand);
-      }
     } else if (currentProvider === "Apple Music") {
       // Apple has no contributor rows, so the provider mark becomes the lead
       // element and the writers become the footnote.
@@ -362,11 +355,12 @@
       const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-provider" });
       box.appendChild(buildProviderRow(currentProvider, staticLyricsActive));
       const submitted = formatCreditDate(currentUploader && currentUploader.createdAt);
-      if (submitted && hasWriters) {
+      const dateWithProvider = hasWriters || currentProvider === "Aurora Community";
+      if (submitted && dateWithProvider) {
         box.appendChild(h("span", { class: "ym-sl-provider-date", text: submitted }));
       }
       footer.appendChild(box);
-      if (submitted && !hasWriters) {
+      if (submitted && !dateWithProvider) {
         footer.appendChild(h("span", { class: "ym-sl-provider-date", text: submitted }));
       }
     }
@@ -468,7 +462,7 @@
     const row = h("div", { class: "ym-sl-provider" + (warn ? " ym-sl-provider-warn" : "") });
     if (warn) row.appendChild(buildProviderWarnIcon());
     row.appendChild(h("span", { class: "ym-sl-provider-label", text: "Provided by" }));
-    const icon = buildProviderIcon(provider);
+    const icon = provider === "Aurora Community" ? null : buildProviderIcon(provider);
     if (icon) row.appendChild(icon);
     const url = PROVIDER_URLS[provider] || "";
     if (url) {
