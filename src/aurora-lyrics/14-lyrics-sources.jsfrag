@@ -1325,6 +1325,7 @@
       });
     } catch (error) {
       if (controller.signal.aborted || (error && error.name === "AbortError")) return null;
+      options?.onFailure?.();
       alWarn("Aurora Community request failed:", error);
       return null;
     }
@@ -1334,12 +1335,14 @@
       return null;
     }
     if (!response.ok) {
+      options?.onFailure?.();
       alWarn(`Aurora Community returned HTTP ${response.status}.`);
       return null;
     }
     const json = await response.json().catch(() => null);
     const data = json && json.data ? json.data : null;
     if (!data || typeof data.ttml !== "string" || !data.ttml.trim()) {
+      options?.onFailure?.();
       alWarn("Aurora Community returned no usable TTML.");
       return null;
     }
@@ -1546,6 +1549,11 @@
   async function fetchLRCLyrics(track, key) {
     const requestId = ++trackRequestSeq;
     lrclibOutage = false;
+    emptyRequestVideo = "";
+    refreshEmptyRequest();
+    let lookupFailed = false;
+    const lookupOptions = { onFailure() { lookupFailed = true; } };
+    let instrumental = false;
     if (activeTrackAbort) activeTrackAbort.abort();
     const controller = new AbortController();
     activeTrackAbort = controller;
@@ -1652,6 +1660,8 @@
         throw error;
       }
       let data = response.ok ? response.data : null;
+      instrumental = data?.instrumental === true;
+      if (instrumental) return null;
       if (!data || (!data.syncedLyrics && !data.lyricsfile)) {
         const searchParams = new URLSearchParams({
           q: [track.title, track.artist].filter(Boolean).join(" "),
@@ -1672,7 +1682,7 @@
         //. Both are scored against the current track on the
         // same search response — no second request.
         data = selectLRCLIBResult(searchResponse.data, track)
-          || selectLRCLIBPlainResult(searchResponse.data, track);
+          || selectLRCLIBPlainResult(searchResponse.data, track) || data;
       }
       if (!data || (!data.syncedLyrics && !data.plainLyrics && !data.lyricsfile)) return null;
       cacheLRCLyrics(key, data);
@@ -1719,7 +1729,7 @@
     const runners = {
       community: async () => {
         try {
-          const communityResult = await fetchCommunityLyrics(track, key, controller);
+          const communityResult = await fetchCommunityLyrics(track, key, controller, lookupOptions);
           if (stale()) return true;
           if (communityResult && communityResult.ttml) {
             pendingSpicyCredits = {
@@ -1739,6 +1749,7 @@
           }
         } catch (error) {
           if (error && error.name === "AbortError") return true;
+          lookupFailed = true;
           alWarn("Aurora Community lookup failed; trying the next source:", error);
         }
         return false;
@@ -1789,6 +1800,7 @@
           }
         } catch (error) {
           if (error && error.name === "AbortError") return true;
+          lookupFailed = true;
           alWarn("lookup failed; trying the next source:", error);
         }
         return false;
@@ -1797,7 +1809,7 @@
       unison: async () => {
         try {
           const pendingSpicy = pendingSpicyLineResult;
-          const unisonData = await fetchUnisonLyrics(track, key, controller);
+          const unisonData = await fetchUnisonLyrics(track, key, controller, lookupOptions);
           if (stale()) return true;
           const credits = unisonData ? unisonCredits(unisonData) : null;
 
@@ -1838,6 +1850,7 @@
           }
         } catch (error) {
           if (error && error.name === "AbortError") return true;
+          lookupFailed = true;
           alWarn("Unison lookup failed; trying the next source:", error);
         }
         // Never paint a held result from the old track after a track change.
@@ -1852,11 +1865,13 @@
           const data = await fetchLrclibData();
           if (stale()) return true;
           if (!data) return false;
+          if (data.instrumental === true || instrumental) { instrumental = true; return false; }
           loadLRCLyrics(data, track.durationMs);
           return true;
         } catch (error) {
           if (error && error.name === "AbortError") return true;
           if (stale()) return true;
+          lookupFailed = true;
           alWarn("LRCLIB lookup failed:", error);
           lrclibOutage = isLrclibOutage(error);
           return false;
@@ -1887,6 +1902,7 @@
     // Every runner missed (or failed) for this track, so there is nothing for
     // the panel to resume with after an ad. Recorded for the ad notice's retry.
     adBreakNoteResult("none", "");
-    showLyricsMessage(lrclibOutage ? LRCLIB_OUTAGE_MESSAGE : NO_LYRICS_MESSAGE);
+    showLyricsMessage(lrclibOutage ? LRCLIB_OUTAGE_MESSAGE : NO_LYRICS_MESSAGE,
+      lookupFailed || instrumental || lrclibOutage ? "" : trackVideoId(track));
   }
 

@@ -2315,6 +2315,39 @@
   }
 
   const CSS = `
+    .ym-lr-button:not(.ym-sl-fs-search-cta),dialog.ym-lr :is(button,a){
+      display:inline-flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;
+      color:#fafafa;background:rgba(128,128,140,.2);font:700 14px/1.3 Satoshi,system-ui,sans-serif;
+      padding:10px 16px;border:0;border-radius:22px;text-decoration:none;transition:background .18s,transform .18s;
+    }
+    .ym-lr-button:not(.ym-sl-fs-search-cta):hover,dialog.ym-lr :is(button,a):hover{background:#48484e;transform:translateY(-1px)}
+    .ym-sl-fs-overlay .ym-sl-fs-search-cta.ym-lr-button{margin-bottom:52px}
+    dialog.ym-lr{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(420px,94vw);padding:26px;
+      color:#fafafa;background:#19191e;border:1px solid #ffffff12;border-radius:24px;text-align:left;
+      box-shadow:0 24px 100px #0008;font:500 15px/1.45 Satoshi,system-ui,sans-serif;color-scheme:dark;
+      opacity:1;transform:none;overflow-x:hidden;scrollbar-width:none;
+      transition:opacity .2s ease,transform .3s cubic-bezier(.2,.85,.2,1)}
+    dialog.ym-lr::backdrop{background:#050508aa;backdrop-filter:blur(10px);opacity:1;transition:opacity .22s ease}
+    @starting-style {
+      dialog.ym-lr[open]{opacity:0;transform:translateY(12px) scale(.965)}
+      dialog.ym-lr[open]::backdrop{opacity:0}
+    }
+    dialog.ym-lr.ym-lr-leaving{pointer-events:none;transition:none}
+    dialog.ym-lr.ym-lr-leaving::backdrop{opacity:0;transition:opacity .22s ease-in-out}
+    @media(prefers-reduced-motion:reduce){dialog.ym-lr,dialog.ym-lr::backdrop{transition:none!important}}
+    dialog.ym-lr small,.ym-lr-badge{font-size:13px;font-weight:700;color:#ff89a9}
+    dialog.ym-lr h2{font:800 27px/1.18 Satoshi,system-ui,sans-serif;letter-spacing:-.8px;margin:4px 0 22px}
+    .ym-lr-track,.ym-lr-meta,.ym-lr-actions{display:flex;align-items:center;gap:14px}
+    .ym-lr-track img{width:76px;height:76px;border-radius:12px;object-fit:cover}
+    .ym-lr-track div{min-width:0}
+    .ym-lr-track :is(strong,span){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ym-lr-track strong{font-size:18px}
+    .ym-lr-track span,.ym-lr-meta{font-size:14px;color:#c4c3cb}
+    .ym-lr-meta{margin-top:16px;padding-bottom:14px;justify-content:space-between;border-bottom:1px solid #ffffff14}
+    dialog.ym-lr p{margin:16px 0 22px;color:#cdccd3;line-height:1.5}
+    .ym-lr-actions{justify-content:flex-end;gap:8px;flex-wrap:wrap}
+    dialog.ym-lr .ym-lr-actions .primary{background:#e31151;color:white}
+    dialog.ym-lr .ym-lr-actions .primary:hover{background:#f52a68}
     /* Stage goes from a solid rounded card to a feathered full-height pane. A
        mask gradient cannot interpolate in Chrome, so the STOPS are alpha
        variables: all 1 in the card, the real feather in stage. The stage
@@ -6689,85 +6722,141 @@
       background: rgba(255,255,255,.14);
       transform: translateY(-1px);
     }
-    /* Rich terminal state: a code badge names the failure (404 / ERR / OUTAGE),
-       the actions offer the escape hatch, and the reference ties a copied
-       report to this exact lookup. */
-    .ym-sl-empty-error {
-      width: min(100%, 32em);
-      max-width: 100%;
+    /* Keep the track's backdrop visible behind the empty lyrics panel. */
+    #ym-sl-panel.SpicyRenderer .ym-sl-empty.ym-sl-empty-error,
+    .ym-sl-empty.ym-sl-empty-error {
+      display: block;
+      position: relative;
       box-sizing: border-box;
-    }
-    .ym-sl-empty-kicker {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .ym-sl-empty-code {
-      color: rgba(255,255,255,.92);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: .08em;
-      line-height: 1;
-    }
-    .ym-sl-empty-kicker-label {
-      color: rgba(255,255,255,.82);
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: .11em;
-      text-transform: uppercase;
+      width: min(86%, 348px);
+      margin: auto;
+      padding: 16px 0;
+      text-align: left;
+      color: white;
+      font: 500 14px/1.35 Satoshi, system-ui, sans-serif;
     }
     .ym-sl-empty-error .ym-sl-empty-msg {
-      font-size: 1.45em;
+      margin: 0 40px 14px 0;
+      font: 800 28px/1.2 Satoshi, system-ui, sans-serif;
+      letter-spacing: -.04em;
+      color: inherit;
     }
-    .ym-sl-empty-actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 1.35em;
+    .ym-sl-empty-error svg {
+      display: block;
+      width: 23px;
+      height: 23px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
-    .ym-sl-empty-actions .ym-sl-empty-search {
-      margin-top: 0;
-      font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
-        "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
-        BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    .ym-sl-empty-error .ym-sl-empty-actions > button {
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr) 16px;
+      gap: 15px;
+      align-items: center;
+      width: 100%;
+      height: auto;
+      box-sizing: border-box;
+      margin: 0;
+      background: transparent;
+      padding: 15px 0;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      font: 700 16px/1.3 Satoshi, system-ui, sans-serif;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: opacity .16s ease;
     }
-    .ym-sl-empty-copy {
-      background: rgba(255,255,255,.035);
-      box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+    .ym-sl-empty-actions > button + button {
+      position: relative;
+    }
+    .ym-sl-empty-actions > button + button::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 39px;
+      height: 1px;
+      background: rgba(255,255,255,.16);
+    }
+    .ym-sl-action-hint {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: .7;
+      margin-top: 3px;
+    }
+    .ym-sl-empty-actions > button svg:last-child {
+      width: 16px;
+      opacity: .55;
+      stroke-width: 2.4;
+      transition: opacity .18s, transform .22s ease;
+    }
+    .ym-sl-empty-error .ym-sl-empty-actions > button:hover { transform: none; background: transparent; }
+    .ym-sl-empty-actions > button:hover svg:last-child { opacity: 1; transform: translateX(3px); }
+    .ym-sl-empty-actions > button:active { opacity: .65; }
+    .ym-sl-empty-details summary {
+      position: absolute;
+      top: 16px;
+      right: -5px;
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      list-style: none;
+      border-radius: 50%;
+      cursor: pointer;
       color: rgba(255,255,255,.8);
-      transition: background .18s ease, box-shadow .34s cubic-bezier(.22,1,.36,1),
-        transform .34s cubic-bezier(.22,1,.36,1), color .18s ease;
     }
-    .ym-sl-empty-copy:hover {
-      background: rgba(255,255,255,.08);
-      box-shadow: inset 0 0 0 1px rgba(255,255,255,.18);
+    .ym-sl-empty-details { interpolate-size: allow-keywords; }
+    .ym-sl-empty-details::details-content {
+      height: 0;
+      overflow: clip;
+      opacity: 0;
+      transform: translateY(-5px);
+      transition: height .22s cubic-bezier(.4,0,.2,1), opacity .14s ease,
+        transform .18s ease, content-visibility .22s allow-discrete;
     }
-    /* Must follow the hover rule: while the pointer is still on the pill, the
-       hover shadow would otherwise win and the shrink would never show. */
-    .ym-sl-empty-copy.is-done {
-      color: rgba(140,245,210,.95);
-      box-shadow: inset 0 0 0 0 rgba(63,224,197,0);
-      transform: scale(.96);
+    .ym-sl-empty-details[open]::details-content {
+      height: auto;
+      opacity: 1;
+      transform: none;
+      transition: height .27s cubic-bezier(.22,1,.36,1), opacity .18s ease .03s,
+        transform .24s cubic-bezier(.22,1,.36,1), content-visibility .27s allow-discrete;
     }
-    .ym-sl-empty-ref {
-      margin-top: 1.05em;
-      color: rgba(255,255,255,.55);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 10px;
-      letter-spacing: .06em;
+    .ym-sl-empty-details summary { transition: background-color .16s ease, transform .16s ease; }
+    .ym-sl-empty-details summary:active { transform: scale(.91); }
+    .ym-sl-empty-details summary::-webkit-details-marker { display: none; }
+    .ym-sl-empty-details summary svg { stroke-width: 3.6; }
+    .ym-sl-empty-details[open] summary, .ym-sl-empty-details summary:hover { background: #ffffff18; }
+    .ym-sl-empty-tools {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      border-top: 1px solid #ffffff26;
+      padding-top: 12px;
+      font: 600 13px/1.5 Satoshi, system-ui, sans-serif;
     }
-    .ym-sl-empty-help {
-      margin-top: .7em;
-      color: rgba(255,255,255,.65);
-      font-size: .82em;
+    .ym-sl-empty-tools :is(button,a) {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: inherit;
       text-decoration: none;
+      cursor: pointer;
     }
-    .ym-sl-empty-help:hover {
-      color: rgba(255,255,255,.9);
-      text-decoration: underline;
+    .ym-sl-empty-tools :is(button,a):hover { text-decoration: underline; }
+    .ym-sl-empty-tools span { opacity: .65; font-size: 11px; }
+    .ym-sl-empty-error :is(button,summary,a):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-empty-error { visibility: hidden; }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-empty-error { animation: none; }
+      .ym-sl-empty-details::details-content, .ym-sl-empty-details summary { transition: none !important; }
+      .ym-sl-empty-actions > button:hover svg:last-child { transform: none; }
     }
     @keyframes ym-sl-notice-in {
       from { opacity: 0; transform: translateY(8px); }
@@ -6812,271 +6901,193 @@
     }
     .ym-sl-search {
       --ym-sl-search-edge: 48px;
-      --ym-sl-search-accent: #eeeeef;
-      --ym-sl-search-muted: #aaaab1;
-      --ym-sl-search-rule: rgba(235, 235, 240, .12);
+      --ym-sl-search-accent: #e31151;
+      --ym-sl-search-muted: #b2b1ba;
+      --ym-sl-search-rule: #ffffff14;
       position: absolute;
       top: var(--ym-sl-search-edge);
-      right: 14px;
+      right: 12px;
       z-index: 30;
       box-sizing: border-box;
-      width: min(480px, calc(100% - 28px));
-      max-height: min(480px, calc(100% - var(--ym-sl-search-edge) - 12px));
+      width: min(440px, calc(100% - 24px));
+      max-height: min(540px, calc(100% - var(--ym-sl-search-edge) - 12px));
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      padding: 14px 14px 0;
+      padding: 20px 20px 0;
       overflow: auto;
       overscroll-behavior: contain;
-      border: 1px solid rgba(235, 235, 240, .19);
-      border-radius: 18px;
-      background: #1b1b1e;
-      color: #f2f2f4;
-      font-size: 13px;
+      scrollbar-width: none;
+      border: 1px solid #ffffff10;
+      border-radius: 22px;
+      background: #19191e;
+      box-shadow: 0 16px 48px #0005;
+      color: #fafafa;
+      font: 500 14px/1.35 Satoshi, system-ui, sans-serif;
+      letter-spacing: normal;
+      text-align: left;
       pointer-events: auto;
+      color-scheme: dark;
+      transform-origin: top right;
+      container-type: inline-size;
+    }
+    .ym-sl-search-bottom { transform-origin: bottom right; }
+    /* Keep the notice and search together even when a request row is absent. */
+    #ym-sl-panel.ym-sl-empty-state:has(> .ym-sl-search:not(.hidden,.ym-sl-search-bottom)) {
+      & .LyricsContent.offline .SpicyLyricsScrollContainer { margin-block: 0; }
+      & .ym-sl-empty-error {
+        anchor-name: --ym-empty-notice;
+        top: max(-198px, 126px - 50cqh);
+      }
+      & > .ym-sl-search {
+        inset: calc(anchor(--ym-empty-notice bottom, 45%) + 6px) 0 12px;
+        margin-inline: auto;
+        align-self: start;
+        min-height: 0;
+        max-height: min(540px, calc(100% - max(260px, 50% - 63px)));
+        transform-origin: top center;
+      }
+    }
+    @container ym-sl-credit-rail (height < 520px) {
+      #ym-sl-panel.ym-sl-empty-state:has(> .ym-sl-search:not(.hidden,.ym-sl-search-bottom)) {
+        & .ym-sl-empty-error { top: calc(48px - 50cqh); }
+        & .ym-sl-empty-actions { display: none; }
+        & > .ym-sl-search { max-height: calc(100% - 110px); }
+      }
     }
     .ym-sl-search.hidden { display: none !important; }
     .ym-sl-search.ym-sl-search-closing { pointer-events: none; }
-    .ym-sl-search-head {
+    .ym-sl-search > * { flex: none; }
+    .ym-sl-search button {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+      transition: background-color .16s ease, transform .16s ease;
+    }
+    .ym-sl-search button:disabled { opacity: .48; cursor: default; }
+    .ym-sl-search button:active:not(:disabled) { transform: scale(.98); }
+    .ym-sl-search svg {
+      width: 19px;
+      height: 19px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      stroke-width: 1.9;
+    }
+    .ym-sl-search-head, .ym-sl-search-summary, .ym-sl-search-remember {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
     }
-    .ym-sl-search-title {
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -.025em;
-      line-height: 1.2;
-    }
-    .ym-sl-search-close {
-      flex: 0 0 auto;
+    .ym-sl-search-title { font-weight: 800; font-size: 24px; letter-spacing: -.04em; }
+    .ym-sl-search .ym-sl-search-close, .ym-sl-search .ym-sl-search-submit {
       display: grid;
       place-items: center;
-      width: 36px;
-      height: 36px;
-      padding: 0;
-      border: 0;
-      border-radius: 8px;
-      background: transparent;
-      color: var(--ym-sl-search-muted);
-      font: inherit;
-      font-size: 23px;
-      line-height: 1;
-      cursor: pointer;
+      width: 32px;
+      height: 32px;
+      flex: none;
+      border-radius: 50%;
+      background: #ffffff0d;
+      color: #dad9de;
     }
-    .ym-sl-search-close:hover {
-      background: rgba(235, 235, 240, .08);
-      color: #fff;
-    }
+    .ym-sl-search .ym-sl-search-close:hover { background: #ffffff1a; }
     .ym-sl-search-form {
-      flex: 0 0 auto;
       display: flex;
       align-items: center;
-      gap: 9px;
-      padding: 4px 4px 4px 12px;
-      border: 1px solid var(--ym-sl-search-rule);
-      border-radius: 10px;
-      background: #121214;
+      margin: 17px 0 0;
+      gap: 10px;
+      padding: 6px 6px 6px 13px;
+      background: #29292f;
+      border-radius: 14px;
       color: var(--ym-sl-search-muted);
+      transition: box-shadow .2s;
     }
-    .ym-sl-search-form:focus-within { border-color: var(--ym-sl-search-accent); }
-    .ym-sl-search-icon {
-      position: relative;
-      flex: 0 0 auto;
-      box-sizing: border-box;
-      width: 12px;
-      height: 12px;
-      margin: 0 3px 3px 0;
-      border: 1.5px solid currentColor;
-      border-radius: 50%;
-      pointer-events: none;
-    }
-    .ym-sl-search-icon::after {
-      content: "";
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      width: 5px;
-      border-top: 1.5px solid currentColor;
-      transform: rotate(45deg);
-      transform-origin: left;
-    }
+    .ym-sl-search-form:focus-within { box-shadow: inset 0 0 0 1px #ffffff30; }
     .ym-sl-search-input {
-      flex: 1 1 0;
+      width: 0;
       min-width: 0;
-      align-self: stretch;
-      padding: 0;
+      flex: 1;
       border: 0;
       outline: 0;
       background: transparent;
-      color: #f2f2f4;
-      font: inherit;
+      color: #fff;
+      font: 600 15px/1.5 Satoshi, system-ui, sans-serif;
+      padding: 0;
+      caret-color: #ff89a9;
     }
+    .ym-sl-search-input::selection { background: #ae3059; color: white; }
     .ym-sl-search-input::placeholder { color: var(--ym-sl-search-muted); }
-    .ym-sl-search-input::selection {
-      background: var(--ym-sl-search-accent);
-      color: #171719;
-    }
-    .ym-sl-search-input::-webkit-search-cancel-button {
-      appearance: none;
-      width: 12px;
-      height: 12px;
-      margin-inline: 4px;
-      background:
-        linear-gradient(45deg, transparent 43%, #aaaab1 44% 56%, transparent 57%),
-        linear-gradient(-45deg, transparent 43%, #aaaab1 44% 56%, transparent 57%);
-      background-size: 8px 8px;
-      background-repeat: no-repeat;
-      background-position: center;
-      cursor: pointer;
-    }
-    .ym-sl-search-submit {
-      flex: 0 0 auto;
-      min-height: 36px;
-      padding: 0 14px;
-      border: 0;
-      border-radius: 7px;
-      background: var(--ym-sl-search-accent);
-      color: #171719;
-      font: inherit;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background-color .14s ease;
-    }
-    .ym-sl-search-submit:hover:not(:disabled) { background: #fff; }
-    .ym-sl-search-submit:disabled {
-      background: #303035;
-      color: var(--ym-sl-search-muted);
-      cursor: not-allowed;
-    }
+    .ym-sl-search-input::-webkit-search-cancel-button { cursor: pointer; opacity: .65; }
+    .ym-sl-search .ym-sl-search-submit { background: var(--ym-sl-search-accent); color: white; }
+    .ym-sl-search .ym-sl-search-submit:hover:not(:disabled) { background: #f52a68; }
     .ym-sl-search-summary {
-      display: flex;
-      justify-content: space-between;
       align-items: baseline;
+      color: var(--ym-sl-search-muted);
+      font-size: 13px;
+      padding: 14px 1px;
       flex-wrap: wrap;
       gap: 4px 10px;
-      margin: 0 2px;
-      color: var(--ym-sl-search-muted);
-      font-size: 12px;
-      line-height: 1.45;
     }
-    .ym-sl-search-status { flex: 1 1 140px; }
-    .ym-sl-search-current-duration {
-      margin-inline-start: auto;
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-      color: #dddde2;
-    }
-    .ym-sl-search-current-duration:empty,
-    .ym-sl-search-results:empty,
-    .ym-sl-search-foot:empty { display: none; }
-    .ym-sl-search-link {
-      display: inline-block;
-      margin-top: 3px;
-      color: var(--ym-sl-search-accent);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-    .ym-sl-search-foot {
-      margin: 0 2px;
-      color: #d5d5da;
-      font-size: 12px;
-      line-height: 1.45;
-    }
+    .ym-sl-search-current-duration, .ym-sl-search-duration { font-variant-numeric: tabular-nums; }
+    .ym-sl-search-current-duration { white-space: nowrap; }
+    .ym-sl-search-current-duration:empty, .ym-sl-search-foot:empty { display: none; }
+    .ym-sl-search-link { display: block; color: #ff89a9; margin-top: 6px; }
+    .ym-sl-search-foot { color: #ffadc2; font-size: 13px; margin-bottom: 12px; }
     .ym-sl-search-results {
-      flex: 1 1 auto;
-      min-height: 52px;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      margin: 0;
-      padding: 0 2px;
-      border-top: 1px solid var(--ym-sl-search-rule);
+      flex: 0 1 auto;
+      min-height: 0;
+      height: auto;
+      interpolate-size: allow-keywords;
+      padding: 0;
+      margin: 0 -8px;
       list-style: none;
+      overflow: auto;
+      overscroll-behavior: contain;
       scrollbar-width: thin;
-      scrollbar-color: #55555d transparent;
-      animation: ym-sl-search-results-in .21s cubic-bezier(.22, .61, .36, 1);
+      scrollbar-color: #ffffff28 transparent;
+      transition: height .26s cubic-bezier(.22,1,.36,1);
     }
-    @keyframes ym-sl-search-results-in {
+    .ym-sl-search-results:empty { height: 0; }
+    .ym-sl-search-results:not(:empty) { min-height: 62px; padding-bottom: 8px; }
+    .ym-sl-search-results li { animation: ym-sl-search-row .23s ease-out backwards; }
+    .ym-sl-search-results li:nth-child(2) { animation-delay: 30ms; }
+    .ym-sl-search-results li:nth-child(3) { animation-delay: 55ms; }
+    .ym-sl-search-results li:nth-child(n+4) { animation-delay: 75ms; }
+    @keyframes ym-sl-search-row {
       from { opacity: 0; transform: translateY(5px); }
       to { opacity: 1; transform: none; }
     }
-    .ym-sl-search-results li + li { border-top: 1px solid var(--ym-sl-search-rule); }
-    .ym-sl-search-result {
-      box-sizing: border-box;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto 7px;
-      align-items: center;
-      gap: 9px;
+    .ym-sl-search .ym-sl-search-result {
       width: 100%;
-      min-height: 52px;
-      padding: 7px 7px 7px 3px;
-      border: 0;
-      border-radius: 6px;
-      background: transparent;
-      color: inherit;
-      font: inherit;
-      text-align: start;
-      cursor: pointer;
-      transition: background-color .14s ease;
-    }
-    .ym-sl-search-result:hover:not(:disabled),
-    .ym-sl-search-result:focus-visible { background: #29292d; }
-    .ym-sl-search-result:disabled {
-      color: var(--ym-sl-search-muted);
-      cursor: not-allowed;
-    }
-    .ym-sl-search-result:not(:disabled)::after {
-      content: "";
-      display: block;
-      width: 5px;
-      height: 5px;
-      border-top: 1.5px solid currentColor;
-      border-right: 1.5px solid currentColor;
-      color: var(--ym-sl-search-muted);
-      transform: rotate(45deg);
-    }
-    .ym-sl-search-result:hover::after,
-    .ym-sl-search-result:focus-visible::after { color: var(--ym-sl-search-accent); }
-    .ym-sl-search-info,
-    .ym-sl-search-timing {
-      display: grid;
-      gap: 2px;
-      min-width: 0;
-      line-height: 1.36;
-    }
-    .ym-sl-search-name {
-      font-size: 13.5px;
-      font-weight: 650;
-      overflow-wrap: anywhere;
-    }
-    .ym-sl-search-meta {
-      color: var(--ym-sl-search-muted);
-      overflow-wrap: anywhere;
-    }
-    .ym-sl-search-meta:empty { display: none; }
-    .ym-sl-search-meta,
-    .ym-sl-search-kind { font-size: 11.5px; }
-    .ym-sl-search-timing {
-      justify-items: end;
-      text-align: end;
-      white-space: nowrap;
-    }
-    .ym-sl-search-duration {
-      font-variant-numeric: tabular-nums;
-      font-weight: 650;
-    }
-    .ym-sl-search-kind { color: var(--ym-sl-search-muted); }
-    .ym-sl-search-remember {
+      box-sizing: border-box;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      flex: 0 0 auto;
-      min-height: 42px;
-      padding: 2px 2px 3px;
+      text-align: left;
+      border-radius: 11px;
+      padding: 11px 9px;
+      gap: 12px;
+    }
+    .ym-sl-search-result:hover:not(:disabled),
+    .ym-sl-search-result:focus-visible { background: #ffffff0e; }
+    .ym-sl-search-info, .ym-sl-search-timing { display: grid; min-width: 0; gap: 3px; }
+    .ym-sl-search-name, .ym-sl-search-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ym-sl-search-name { font-size: 15px; font-weight: 700; letter-spacing: -.015em; }
+    .ym-sl-search-meta, .ym-sl-search-kind { font-size: 12.5px; color: var(--ym-sl-search-muted); }
+    .ym-sl-search-meta:empty { display: none; }
+    .ym-sl-search-timing { text-align: right; flex: none; font-weight: 600; }
+    .ym-sl-search-duration { font-size: 14px; }
+    .ym-sl-search-result[data-word] .ym-sl-search-kind { color: #ff89a9; }
+    .ym-sl-search-remember {
+      padding: 15px 0 17px;
       border-top: 1px solid var(--ym-sl-search-rule);
-      color: #dddde2;
+      color: #ecebf0;
+      font-weight: 600;
       cursor: pointer;
       user-select: none;
     }
@@ -7084,45 +7095,43 @@
       appearance: none;
       display: grid;
       align-items: center;
-      flex: 0 0 auto;
+      flex: none;
       box-sizing: border-box;
-      width: 33px;
-      height: 19px;
+      width: 34px;
+      height: 20px;
       margin: 0;
       padding: 2px;
-      border: 1px solid #67676e;
+      border: none;
       border-radius: 999px;
-      background: #303035;
-      color: #dddde2;
+      background: #484850;
       cursor: inherit;
+      transition: background-color .18s;
     }
     .ym-sl-search-remember-box::before {
       content: "";
-      width: 13px;
-      height: 13px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
-      background: currentColor;
-      transition: transform .14s ease;
+      background: white;
+      transition: transform .2s cubic-bezier(.22,1,.36,1);
     }
-    .ym-sl-search-remember-box:checked {
-      border-color: var(--ym-sl-search-accent);
-      background: var(--ym-sl-search-accent);
-      color: #242428;
-    }
+    .ym-sl-search-remember-box:checked { background: var(--ym-sl-search-accent); }
     .ym-sl-search-remember-box:checked::before { transform: translateX(14px); }
-    .ym-sl-search :is(button, a, .ym-sl-search-remember-box):focus-visible {
-      outline: 2px solid var(--ym-sl-search-accent);
+    .ym-sl-search :is(button,a,.ym-sl-search-remember-box):focus-visible {
+      outline: 2px solid #ff89a9;
       outline-offset: 2px;
     }
     .ym-sl-search .ym-sl-search-result:focus-visible { outline-offset: -2px; }
-    @media (pointer: coarse) {
-      .ym-sl-search-close { width: 44px; height: 44px; }
-      .ym-sl-search-submit { min-height: 44px; }
-      .ym-sl-search-remember { min-height: 44px; }
+    @container (max-width: 290px) {
+      .ym-sl-search-title { font-size: 21px; }
+      .ym-sl-search-form { gap: 6px; padding-left: 9px; }
+      .ym-sl-search-form > svg { display: none; }
+      .ym-sl-search-kind { font-size: 11px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-search-results { animation: none; }
-      .ym-sl-search-remember-box::before { transition: none; }
+
+      .ym-sl-search-results li { animation: none; }
+      .ym-sl-search *, .ym-sl-search-remember-box::before { transition: none !important; }
     }
     @media (forced-colors: active) {
       .ym-sl-search-remember-box { appearance: auto; }
@@ -9946,7 +9955,17 @@
       margin: 2px 0 0;
       text-align: right;
     }
-    /* Better Lyrics owns the lyric font, including when a custom face is selected.
+    .ym-sl-credits > .ym-lr-button {
+  order: 4;
+  margin-left: auto;
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.ym-sl-credits--apple > .ym-lr-button {
+  order: 1;
+}
+
+/* Better Lyrics owns the lyric font, including when a custom face is selected.
    Keep the entire footer on the UI face regardless of the provider. */
 #ym-sl-panel.BraccatoRenderer .blyrics-container > .ym-sl-credits.blyrics-credits {
   --blyrics-font-family: "Satoshi", system-ui, sans-serif;
@@ -20601,6 +20620,7 @@
     });
     fsSearchCta.addEventListener("click", () => toggleSearchPanel());
     fsOverlay.appendChild(fsSearchCta);
+    refreshEmptyRequest();
 
     // (The "See all" full-queue panel was removed: click-to-jump was
     // abandoned, so there is nothing left to open. The Next up list above is
@@ -23544,7 +23564,6 @@
   // lyrics": searching it again cannot help, so the empty state drops the
   // Search button and asks the listener to come back later.
   const LRCLIB_OUTAGE_MESSAGE = "LRCLIB is currently experiencing an outage, please try again later.";
-  const NO_LYRICS_TRACK_MESSAGE = "No lyrics were found for this track.";
   // Why the last lookup ended in an error, shown in the search panel footer.
   // "no lyrics" is self-explanatory; a failed fetch is almost always rate
   // limiting, so it gets an explicit ERR line instead.
@@ -23708,7 +23727,9 @@
     loadCommunityOffsetForTrack(getCurrentTrack());
   }
 
-  function showLyricsMessage(message) {
+  function showLyricsMessage(message, requestVideo = "") {
+    emptyRequestVideo = requestVideo;
+    refreshEmptyRequest();
     // A message means the lookup is OVER, so the fullscreen loading spinner has to
     // come down with it. It used to keep spinning over a "No lyrics found." panel
     // forever, because only the success paths ever called hideFsSpinner()
@@ -23758,66 +23779,58 @@
     const empty = h("div", { class: "ym-sl-empty" });
 
     if (terminalError) {
-      const code = outage ? "OUTAGE" : failed ? "ERR" : "404";
-      const kicker = outage ? "Source offline" : failed ? "Lookup failed" : "Lyrics not found";
-      const title = outage || noLyrics ? NO_LYRICS_TRACK_MESSAGE : LOAD_FAILED_MESSAGE;
-      const body = outage
-        ? message
-        : failed
-          ? "The last lookup failed, often because a source is rate limiting. Try again in a couple of minutes."
-          : "Every lyrics source came back empty. Search LRCLIB for a match, or copy the details if you want to report it.";
+      const title = noLyrics ? "No lyrics yet" : outage ? "LRCLIB is offline" : "Lyrics didn’t load";
       const ref = makeDiagnosticRef("al");
       const diagnostics = buildLyricsDiagnostics({
         ref,
         state: outage ? "lyrics-source-outage" : failed ? "lyrics-load-failed" : "lyrics-not-found",
-        code,
+        code: outage ? "OUTAGE" : failed ? "ERR" : "404",
         message: title,
       });
-      empty.className = "ym-sl-empty ym-sl-empty-error";
-      empty.appendChild(h("div", { class: "ym-sl-empty-kicker" },
-        h("span", { class: "ym-sl-empty-code", text: code }),
-        h("span", { class: "ym-sl-empty-kicker-label", text: kicker })
-      ));
-      empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: title }));
-      empty.appendChild(h("div", { class: "ym-sl-empty-body", text: body }));
-      const actions = h("div", { class: "ym-sl-empty-actions" });
-      if (outage || failed) {
-        // A retry is the useful move when the lookup itself broke. Searching
-        // LRCLIB during an outage only asks the same dead service again.
-        const retry = h("button", {
-          class: "ym-sl-empty-search",
-          type: "button",
-          "aria-label": "Try loading the lyrics again",
-          text: "Try again",
-        });
-        retry.addEventListener("click", () => syncTrackLyrics(true));
-        actions.appendChild(retry);
-      } else {
-        const emptySearch = h("button", {
-          class: "ym-sl-empty-search",
-          type: "button",
-          "aria-label": "Search lyrics",
-          text: "Search lyrics",
-        });
-        emptySearch.addEventListener("click", () => toggleSearchPanel());
-        actions.appendChild(emptySearch);
+
+      function icon(d) {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+        return svg;
       }
-      const copy = h("button", {
-        class: "ym-sl-empty-search ym-sl-empty-copy",
-        type: "button",
-        text: "Copy diagnostics",
+      empty.classList.add("ym-sl-empty-error");
+      const heading = h("div", { class: "ym-sl-empty-msg", role: "status", text: title });
+      const actions = h("div", { class: "ym-sl-empty-actions" });
+      function addAction(button, hint, path) {
+        const label = h("span", { class: "ym-sl-action-label", text: button.textContent });
+        button.replaceChildren(icon(path), h("span", {}, label, h("span", {
+          class: "ym-sl-action-hint", text: hint,
+        })), icon("m9 5 7 7-7 7"));
+        actions.appendChild(button);
+      }
+      const primary = h("button", {
+        class: "ym-sl-empty-search", type: "button", text: noLyrics ? "Search lyrics" : "Try again",
       });
+      if (noLyrics) {
+        primary.addEventListener("click", () => toggleSearchPanel());
+        addAction(primary, "Find a match on LRCLIB", "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5");
+        const info = requestInfo(true);
+        if (info) addAction(requestButton(info), "Aurora Community", "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM12 8v7m-3.5-3.5h7");
+      } else {
+        primary.addEventListener("click", () => syncTrackLyrics(true));
+        addAction(primary, outage ? "LRCLIB may need a few minutes" : "Check for lyrics again",
+          "M3 11a9 9 0 1 1 2 7M3 4v7h7");
+      }
+      const copy = h("button", { class: "ym-sl-empty-copy", type: "button", text: "Copy diagnostics" });
       copy.addEventListener("click", () => copyTextToClipboard(diagnostics, (ok) => flashCopyButton(copy, ok)));
-      actions.appendChild(copy);
-      empty.append(actions);
-      empty.appendChild(h("div", { class: "ym-sl-empty-ref", text: "Ref " + ref }));
-      empty.appendChild(h("a", {
-        class: "ym-sl-empty-help",
-        href: AURORA_DISCORD_INVITE,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        text: "Report in Discord",
-      }));
+      const details = h("details", { class: "ym-sl-empty-details" },
+        h("summary", { title: "Troubleshooting", "aria-label": "Troubleshooting" },
+          icon("M5 12h.01M12 12h.01M19 12h.01")),
+        h("div", { class: "ym-sl-empty-tools" }, copy,
+          h("a", { href: AURORA_DISCORD_INVITE, target: "_blank", rel: "noopener noreferrer", text: "Report in Discord" }),
+          h("span", { text: "Ref " + ref }))
+      );
+      empty.append(heading, actions, details);
     } else {
       empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: message }));
       // Keep the old non-terminal escape hatch: a message can still be a track
@@ -23960,6 +23973,287 @@
     fsNoLyricsCountEl = null;
   }
 
+  let emptyRequestVideo = "";
+  const requestQualityNames = {
+    none: "No lyrics",
+    plain: "Unsynced",
+    line: "Line synced",
+    word: "Word synced",
+  };
+  const requestStatusNames = {
+    new: "Request lyrics",
+    open: "Open",
+    claimed: "In progress",
+    review: "In review",
+    completed: "Completed",
+    dismissed: "Dismissed",
+  };
+  let lyricInstall = "";
+  function requestInstallation() {
+    if (!lyricInstall) {
+      const key = "aurora.lyricRequests.install";
+      lyricInstall = localStorage.getItem(key);
+      if (!/^[a-f0-9-]{36}$/i.test(lyricInstall)) {
+        lyricInstall = crypto.randomUUID();
+        localStorage.setItem(key, lyricInstall);
+      }
+    }
+    return lyricInstall;
+  }
+  function requestInfo(empty = false) {
+    const track = getCurrentTrack();
+    const video = trackVideoId(track);
+    if (!track || !/^[\w-]{11}$/.test(video) || getTrackKey(track) !== currentTrackKey) return null;
+    if (editorPreviewDraft) return null;
+    const provider = empty ? "" : currentProvider;
+    if (empty ? emptyRequestVideo !== video : !provider) return null;
+    // Match renderer selection. Repeated spans sharing one time window
+    // still count as a single timed line, including Apple Music TTML.
+    let quality = "none";
+    if (!empty) {
+      if (!lastRendererContent?.length) return null;
+      quality = staticLyricsActive || !amllContentIsTimed(lastRendererContent)
+        ? "plain"
+        : amllContentHasWordTiming(lastRendererContent) ? "word" : "line";
+      if (quality !== "line" && provider !== "LRCLIB") return null;
+    }
+    const seconds = Math.max(0, Math.round((track.durationMs || 0) / 1000));
+    return { track, video, quality, provider, seconds, kind: communityOffsetTrackHasNoVideo() ? "song" : "music_video" };
+  }
+  function requestLabel(video, quality) {
+    try {
+      const count = Number(localStorage.getItem("aurora.request." + video));
+      if (count > 0) return "✓ Requested · " + count;
+    } catch {}
+    return quality === "line" ? "Request word-by-word" : "Request lyrics";
+  }
+  function requestButton(info) {
+    const button = h("button", {
+      class: "ym-lr-button",
+      type: "button",
+      text: requestLabel(info.video, info.quality),
+      "data-request-video": info.video,
+    });
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openLyricRequest(info);
+    });
+    return button;
+  }
+  function refreshEmptyRequest() {
+    const search = fsOverlay?.querySelector(".ym-sl-fs-search-cta:not(.ym-lr-button)");
+    if (!search) return;
+    fsOverlay.querySelector(".ym-sl-fs-search-cta.ym-lr-button")?.remove();
+    const info = emptyRequestVideo && requestInfo(true);
+    if (!info) return;
+    const btn = requestButton(info);
+    btn.classList.add("ym-sl-fs-search-cta");
+    search.after(btn);
+  }
+  function openLyricRequest(info) {
+    if (
+      !info ||
+      requestInfo(info.quality === "none")?.video !== info.video ||
+      document.querySelector("dialog.ym-lr")
+    )
+      return;
+    const { track, video, seconds, kind, quality, provider } = info;
+    const heading = quality === "line" ? "Request word-by-word lyrics" : "Request lyrics";
+    const dialog = h("dialog", { class: "ym-lr", "aria-labelledby": "ym-lr-title" });
+    const title = h("h2", { id: "ym-lr-title", text: heading });
+    const description = h("p", { "aria-live": "polite" });
+    const badge = h("div", { class: "ym-lr-badge" });
+    const actions = h("div", { class: "ym-lr-actions" });
+    const time = seconds ? " · " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") : "";
+    const art = h("img", {
+      alt: "",
+      src: track.artworkUrl || "https://i.ytimg.com/vi/" + video + "/hqdefault.jpg",
+    });
+    dialog.append(
+      h("small", { text: "Aurora Community" }),
+      title,
+      h(
+        "div",
+        { class: "ym-lr-track" },
+        art,
+        h(
+          "div",
+          {},
+          h("strong", { text: track.title }),
+          h("span", { text: track.artist }),
+          h("span", { text: (kind === "song" ? "Song" : "Music video") + time }),
+        ),
+      ),
+      h(
+        "div",
+        { class: "ym-lr-meta" },
+        h("span", { text: requestQualityNames[quality] + (quality === "none" ? "" : " · " + provider) }),
+        badge,
+      ),
+      description,
+      actions,
+    );
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let revision = 0;
+    let resize;
+    const changing = [title, badge, description, actions];
+    async function changeView(update) {
+      const id = ++revision;
+      if (!dialog.open || dialog.classList.contains("ym-lr-leaving")) return;
+      if (reduced.matches || !actions.childElementCount) {
+        update();
+        return;
+      }
+      // A fast response can supersede the sending state before it becomes visible.
+      actions.inert = true;
+      const exits = changing.map(el => {
+        const style = getComputedStyle(el);
+        const from = { opacity: style.opacity, transform: style.transform };
+        el.getAnimations().forEach(animation => animation.cancel());
+        return el.animate([from, { opacity: 0, transform: "translateY(-4px)" }],
+          { duration: 105, easing: "ease-in", fill: "forwards" });
+      });
+      await Promise.allSettled(exits.map(animation => animation.finished));
+      if (id !== revision || !dialog.open) return;
+      const before = dialog.offsetHeight;
+      resize?.cancel();
+      exits.forEach(animation => animation.cancel());
+      update();
+      actions.inert = false;
+      const after = dialog.offsetHeight;
+      if (before !== after) {
+        resize = dialog.animate([{ height: before + "px" }, { height: after + "px" }],
+          { duration: 230, easing: "cubic-bezier(.22,1,.36,1)" });
+      }
+      for (const el of changing) {
+        el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+          { duration: 210, easing: "cubic-bezier(.22,1,.36,1)" });
+      }
+    }
+    async function close() {
+      if (dialog.classList.contains("ym-lr-leaving")) return;
+      ++revision;
+      // Hold the native top layer until the exit we started has finished.
+      // A computed transition list can be empty during the click handler.
+      const style = getComputedStyle(dialog);
+      const from = { opacity: style.opacity, transform: style.transform };
+      dialog.classList.add("ym-lr-leaving");
+      actions.inert = true;
+      if (!reduced.matches) {
+        const exit = dialog.animate([
+          from,
+          { opacity: 0, transform: "translateY(14px) scale(.955)" },
+        ], { duration: 235, easing: "cubic-bezier(.32,0,.4,1)", fill: "forwards" });
+        await exit.finished.catch(() => {});
+      }
+      dialog.close();
+      dialog.remove();
+    }
+    function action(label, fn, primary = false) {
+      const button = h("button", { type: "button", text: label, class: primary ? "primary" : "" });
+      button.onclick = fn;
+      actions.append(button);
+    }
+    function link(label, url) {
+      actions.append(
+        h("a", { text: label, href: url, target: "_blank", rel: "noopener noreferrer", class: "primary" }),
+      );
+    }
+    function discord(data) {
+      title.textContent = "View on Discord";
+      description.textContent = "Join the Aurora Lyrics Discord first so you can open this request.";
+      actions.replaceChildren();
+      action("Back", () => changeView(() => render(data)));
+      link("Join server", "https://discord.gg/aPMnHWmP4K");
+      link("Open request", "https://discord.com/channels/" + data.guild + "/" + data.thread);
+    }
+    function render(data) {
+      const { state, mine, count } = data;
+      const done = state === "completed" || state === "dismissed";
+      title.textContent = done
+        ? requestStatusNames[state]
+        : mine
+          ? "Lyrics requested"
+          : count
+            ? "Support this request"
+            : heading;
+      badge.textContent = state === "new" ? "" : requestStatusNames[state];
+      description.textContent = done
+        ? state === "completed"
+          ? "A community sync is available. Reload lyrics to see it."
+          : "A reviewer closed this request."
+        : (count ? "Requested by " + count + (count === 1 ? " listener. " : " listeners. ") : "") +
+          (mine
+            ? data.thread
+              ? "Your vote is counted."
+              : "Your vote is counted. The Discord post is queued."
+            : "The track will be public in our Discord. Your name stays private. Volunteers choose what to sync, so there’s no guaranteed turnaround.");
+      actions.replaceChildren();
+      action(mine || done ? "Done" : "Cancel", close);
+      if (!done && !mine) action(count ? "Request too" : "Send request", () => submit("send"), true);
+      else if (/^\d{17,20}$/.test(data.thread) && /^\d{17,20}$/.test(data.guild))
+        action("View on Discord", () => changeView(() => discord(data)), true);
+    }
+    async function submit(mode) {
+      changeView(() => {
+        actions.replaceChildren();
+        action("Close", close);
+        description.textContent = mode === "send" ? "Sending request…" : "Checking for an existing request…";
+      });
+      try {
+        const { response, body } = await communityOffsetRequest(
+          AURORA_COMMUNITY_API + "/v1/lyric-requests/" + mode,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ video, seconds, kind, quality, provider, install: requestInstallation() }),
+          },
+        );
+        if (!response.ok || !body?.ok) throw Error(body?.error);
+        const { mine, count } = body;
+        if (mine && count) {
+          try {
+            localStorage.setItem("aurora.request." + video, String(count));
+          } catch {}
+          document
+            .querySelectorAll('[data-request-video="' + video + '"]')
+            .forEach((el) => {
+              const label = el.querySelector(".ym-sl-action-label") || el;
+              label.textContent = requestLabel(video, quality);
+            });
+          spicyLiveFrame?.contentWindow?.postMessage(
+            { type: "aurora-spicy:requested", video, label: requestLabel(video, quality) },
+            "*",
+          );
+        }
+        changeView(() => render(body));
+      } catch (error) {
+        changeView(() => {
+          actions.replaceChildren();
+          action("Close", close);
+          description.textContent =
+            error.message === "rate_limited"
+              ? "You’ve reached the request limit. Try again later."
+              : "Couldn’t confirm the request. Check the status before trying again.";
+          action("Check status", () => submit("status"), true);
+        });
+      }
+    }
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      close();
+    });
+    dialog.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
+    });
+    dialog.addEventListener("keydown", (e) => e.stopPropagation());
+    (document.fullscreenElement || document.body).append(dialog);
+    dialog.showModal();
+    submit("status");
+  }
   /* ---- loading skeleton -----------------------------------------------------
      A placeholder that looks like lyrics while we wait, instead of the words
      "Looking for lyrics…". Two reasons it is worth more than it looks:
@@ -25080,6 +25374,8 @@
   }
 
   function applySyllableContent(content) {
+    emptyRequestVideo = "";
+    refreshEmptyRequest();
     // Pick the renderer BEFORE the lines are built: the spline set and the word
     // markup are chosen at build time, so the owner has to be settled first.
     // amllApplyTrackRenderer also starts the engine when THIS track is the first
@@ -25357,6 +25653,7 @@
       if (response.status === 404) {
         setUnisonCacheEntry(cacheKey, { hit: false }, UNISON_CACHE_NEGATIVE_TTL_MS);
       }
+      if (response.status !== 404) options?.onFailure?.();
       if (!response.aborted) alWarn(`Unison returned HTTP ${response.status || "error"}; trying the next source.`);
       return null;
     }
@@ -26768,6 +27065,7 @@
       });
     } catch (error) {
       if (controller.signal.aborted || (error && error.name === "AbortError")) return null;
+      options?.onFailure?.();
       alWarn("Aurora Community request failed:", error);
       return null;
     }
@@ -26777,12 +27075,14 @@
       return null;
     }
     if (!response.ok) {
+      options?.onFailure?.();
       alWarn(`Aurora Community returned HTTP ${response.status}.`);
       return null;
     }
     const json = await response.json().catch(() => null);
     const data = json && json.data ? json.data : null;
     if (!data || typeof data.ttml !== "string" || !data.ttml.trim()) {
+      options?.onFailure?.();
       alWarn("Aurora Community returned no usable TTML.");
       return null;
     }
@@ -26989,6 +27289,11 @@
   async function fetchLRCLyrics(track, key) {
     const requestId = ++trackRequestSeq;
     lrclibOutage = false;
+    emptyRequestVideo = "";
+    refreshEmptyRequest();
+    let lookupFailed = false;
+    const lookupOptions = { onFailure() { lookupFailed = true; } };
+    let instrumental = false;
     if (activeTrackAbort) activeTrackAbort.abort();
     const controller = new AbortController();
     activeTrackAbort = controller;
@@ -27095,6 +27400,8 @@
         throw error;
       }
       let data = response.ok ? response.data : null;
+      instrumental = data?.instrumental === true;
+      if (instrumental) return null;
       if (!data || (!data.syncedLyrics && !data.lyricsfile)) {
         const searchParams = new URLSearchParams({
           q: [track.title, track.artist].filter(Boolean).join(" "),
@@ -27115,7 +27422,7 @@
         //. Both are scored against the current track on the
         // same search response — no second request.
         data = selectLRCLIBResult(searchResponse.data, track)
-          || selectLRCLIBPlainResult(searchResponse.data, track);
+          || selectLRCLIBPlainResult(searchResponse.data, track) || data;
       }
       if (!data || (!data.syncedLyrics && !data.plainLyrics && !data.lyricsfile)) return null;
       cacheLRCLyrics(key, data);
@@ -27162,7 +27469,7 @@
     const runners = {
       community: async () => {
         try {
-          const communityResult = await fetchCommunityLyrics(track, key, controller);
+          const communityResult = await fetchCommunityLyrics(track, key, controller, lookupOptions);
           if (stale()) return true;
           if (communityResult && communityResult.ttml) {
             pendingSpicyCredits = {
@@ -27182,6 +27489,7 @@
           }
         } catch (error) {
           if (error && error.name === "AbortError") return true;
+          lookupFailed = true;
           alWarn("Aurora Community lookup failed; trying the next source:", error);
         }
         return false;
@@ -27232,6 +27540,7 @@
           }
         } catch (error) {
           if (error && error.name === "AbortError") return true;
+          lookupFailed = true;
           alWarn("lookup failed; trying the next source:", error);
         }
         return false;
@@ -27240,7 +27549,7 @@
       unison: async () => {
         try {
           const pendingSpicy = pendingSpicyLineResult;
-          const unisonData = await fetchUnisonLyrics(track, key, controller);
+          const unisonData = await fetchUnisonLyrics(track, key, controller, lookupOptions);
           if (stale()) return true;
           const credits = unisonData ? unisonCredits(unisonData) : null;
 
@@ -27281,6 +27590,7 @@
           }
         } catch (error) {
           if (error && error.name === "AbortError") return true;
+          lookupFailed = true;
           alWarn("Unison lookup failed; trying the next source:", error);
         }
         // Never paint a held result from the old track after a track change.
@@ -27295,11 +27605,13 @@
           const data = await fetchLrclibData();
           if (stale()) return true;
           if (!data) return false;
+          if (data.instrumental === true || instrumental) { instrumental = true; return false; }
           loadLRCLyrics(data, track.durationMs);
           return true;
         } catch (error) {
           if (error && error.name === "AbortError") return true;
           if (stale()) return true;
+          lookupFailed = true;
           alWarn("LRCLIB lookup failed:", error);
           lrclibOutage = isLrclibOutage(error);
           return false;
@@ -27330,7 +27642,8 @@
     // Every runner missed (or failed) for this track, so there is nothing for
     // the panel to resume with after an ad. Recorded for the ad notice's retry.
     adBreakNoteResult("none", "");
-    showLyricsMessage(lrclibOutage ? LRCLIB_OUTAGE_MESSAGE : NO_LYRICS_MESSAGE);
+    showLyricsMessage(lrclibOutage ? LRCLIB_OUTAGE_MESSAGE : NO_LYRICS_MESSAGE,
+      lookupFailed || instrumental || lrclibOutage ? "" : trackVideoId(track));
   }
 
   /* ===================== Spicy Lyrics client SDK ===================== */
@@ -27752,6 +28065,7 @@
     const response = await fetchLrclibJson(`${LRCLIB_API}?${params.toString()}`, controller.signal);
     if (stale()) return null;
     let data = response && response.ok ? response.data : null;
+    if (data?.instrumental === true) return null;
     if (data && !data.syncedLyrics && !data.plainLyrics && !data.lyricsfile) data = null;
     if (!data) {
       if (response && !response.ok && response.status !== 404) return null;
@@ -27988,13 +28302,22 @@
       role: "dialog",
       "aria-labelledby": "ym-sl-search-title",
     });
+    function searchIcon(d) {
+      const ns = "http://www.w3.org/2000/svg";
+      const icon = document.createElementNS(ns, "svg");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      icon.appendChild(path);
+      return icon;
+    }
     const title = h("div", { class: "ym-sl-search-title", id: "ym-sl-search-title", text: "Search lyrics" });
     const closeBtn = h("button", {
       class: "ym-sl-search-close",
       type: "button",
       "aria-label": "Close search",
-      text: "×",
-    });
+    }, searchIcon("M6 6l12 12M18 6 6 18"));
     const head = h("div", { class: "ym-sl-search-head" }, title, closeBtn);
 
     const input = h("input", {
@@ -28004,9 +28327,11 @@
       "aria-label": "Lyric search query",
       autocomplete: "off",
     });
-    const submit = h("button", { class: "ym-sl-search-submit", type: "submit", text: "Search" });
+    const submit = h("button", { class: "ym-sl-search-submit", type: "submit",
+      "aria-label": "Search LRCLIB", title: "Search LRCLIB",
+    }, searchIcon("M4 12h16m-7-7 7 7-7 7"));
     const form = h("form", { class: "ym-sl-search-form" },
-      h("span", { class: "ym-sl-search-icon", "aria-hidden": "true" }), input, submit);
+      searchIcon("M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5"), input, submit);
 
     const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
     const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
@@ -28060,6 +28385,25 @@
     return true;
   }
 
+  function setSearchVisible(panel, visible) {
+    // Measure the heading across both layouts, including short panes where
+    // the action rows collapse. Start a reversal at its current visual position.
+    const notice = !panel.classList.contains("ym-sl-search-bottom") &&
+      panel.parentElement?.querySelector(".ym-sl-empty-error");
+    const heading = notice && notice.querySelector(".ym-sl-empty-msg");
+    const before = heading && heading.getBoundingClientRect().top;
+    notice?._slide?.cancel();
+    panel.classList.toggle("hidden", !visible);
+    panel.classList.remove("ym-sl-search-closing");
+    if (!heading || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const delta = before - heading.getBoundingClientRect().top;
+    if (Math.abs(delta) < 1) return;
+    notice._slide = notice.animate([
+      { translate: "0 " + delta + "px" },
+      { translate: "0 0" },
+    ], { duration: visible ? 350 : 320, easing: "cubic-bezier(.22,1,.36,1)" });
+  }
+
   function animateSearchPanel(panel, opening) {
     const previous = panel._motion;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -28067,16 +28411,15 @@
       previous?.cancel();
       return null;
     }
-    const full = "inset(0% 0% 0% 0% round 18px)";
-    const folded = panel.classList.contains("ym-sl-search-bottom")
-      ? "inset(100% 0% 0% 0% round 18px)"
-      : "inset(0% 0% 100% 0% round 18px)";
-    // Reuse the visible edge if the listener reverses direction mid-animation.
-    const from = previous ? getComputedStyle(panel).clipPath : opening ? folded : full;
+    const current = getComputedStyle(panel);
+    const full = { opacity: 1, transform: "none" };
+    const offset = panel.classList.contains("ym-sl-search-bottom") ? 10 : -10;
+    const folded = { opacity: 0, transform: "translateY(" + offset + "px) scale(.965)" };
+    const from = previous ? { opacity: current.opacity, transform: current.transform } : opening ? folded : full;
     previous?.cancel();
-    const animation = panel.animate({ clipPath: [from, opening ? full : folded] }, {
-      duration: opening ? 260 : 215,
-      easing: opening ? "cubic-bezier(.23,.72,.27,1)" : "cubic-bezier(.4,0,.3,1)",
+    const animation = panel.animate([from, opening ? full : folded], {
+      duration: opening ? 290 : 195,
+      easing: opening ? "cubic-bezier(.22,1,.36,1)" : "cubic-bezier(.32,0,.4,1)",
       fill: "both",
     });
     panel._motion = animation;
@@ -28098,8 +28441,7 @@
     const animation = animateSearchPanel(panel, false);
     const finish = () => {
       if (panel._motion !== animation || !panel.classList.contains("ym-sl-search-closing")) return;
-      panel.classList.add("hidden");
-      panel.classList.remove("ym-sl-search-closing");
+      setSearchVisible(panel, false);
       panel._motion = null;
       animation?.cancel();
       syncFsSearchCta(false);
@@ -28155,7 +28497,7 @@
       syncSearchTrackDuration(panel, track);
       panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
       panel._results.replaceChildren();
-      panel._status.textContent = "LRCLIB";
+      panel._status.textContent = "Search on LRCLIB";
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
       panel._foot.textContent = lastLyricsError
@@ -28164,7 +28506,7 @@
       panel._trigger = document.activeElement;
       panel.classList.toggle("ym-sl-search-bottom", !!panel.closest(".ym-sl-fs-overlay.ym-sl-fs-no-lyrics"));
     }
-    panel.classList.remove("hidden", "ym-sl-search-closing");
+    setSearchVisible(panel, true);
     panel.inert = false;
     const animation = animateSearchPanel(panel, true);
     if (animation) {
@@ -28212,9 +28554,9 @@
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
       const matches = list.slice(0, 25);
-      panel._status.textContent = matches.length === list.length
+      panel._status.textContent = "LRCLIB · " + (matches.length === list.length
         ? `${matches.length} ${matches.length === 1 ? "match" : "matches"}`
-        : `Showing ${matches.length} of ${list.length} matches`;
+        : `Showing ${matches.length} of ${list.length} matches`);
       panel._results.replaceChildren(...matches.map(item => makeSearchResultRow(item, panel, panel._status)));
       panel._results.scrollTop = 0;
     } catch (error) {
@@ -28241,6 +28583,7 @@
     const hasPlain = !!item.plainLyrics;
     const kind = hasWordSync ? "Word synced" : hasSync ? "Line synced" : hasPlain ? "Plain text" : "Unavailable";
 
+    if (hasWordSync) row.dataset.word = "";
     const timing = h("span", { class: "ym-sl-search-timing" });
     const duration = formatSearchDuration(Number(item.duration) * 1000);
     if (duration) timing.append(h("span", { class: "ym-sl-search-duration", text: duration }));
@@ -28814,6 +29157,8 @@
       if (uploader) box.appendChild(buildPersonRow("Uploaded by", uploader));
       footer.appendChild(box);
     }
+    const info = requestInfo();
+    if (info) footer.appendChild(requestButton(info));
     return footer;
   }
 
@@ -34585,8 +34930,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // The iframe cannot share Aurora's DOM or stylesheet, so the footer is rebuilt
   // there from this plain data. Icons/banners point back at the extension origin.
   function spicyLiveCredits(content) {
+    const info = requestInfo();
     const provider = currentProvider || "";
     return {
+      request: info ? { video: info.video, label: requestLabel(info.video, info.quality) } : null,
       writers: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
       artist: typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist : "",
       provider,
@@ -34895,6 +35242,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // message; send the current map once the frame can receive it.
       spicyLiveTranslationsChanged();
       spicyLiveSync(spicyLivePositionMs, true);
+    } else if (data.type === "aurora-spicy:request") {
+      const info = requestInfo();
+      if (info && data.video === info.video) openLyricRequest(info);
     } else if (data.type === "aurora-spicy:jump") {
       // The frame owns the scroll, but the host owns the pill: its fullscreen
       // clearance rule is the one that keeps Next up from covering it.

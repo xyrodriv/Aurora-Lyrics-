@@ -1,7 +1,7 @@
 :root {
   --rail: 240px;
-  --bg: #0e0e11;
-  --muted: #d1cfd9;
+  --bg: #101114;
+  --muted: #b4b5be;
   --pink: #ff6488;
   --line: #ffffff14;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -92,7 +92,7 @@ svg {
 aside {
   position: fixed;
   inset: 0 auto 0 0;
-  background: #141417;
+  background: #15161a;
   border-right: 1px solid var(--line);
   width: var(--rail);
   padding: 32px 18px 24px;
@@ -126,7 +126,7 @@ nav a,
   padding: 0 14px;
   color: #c5c4ca;
   font-weight: 600;
-  border-radius: 11px;
+  border-radius: 8px;
 }
 nav a:hover,
 .openMusic:hover {
@@ -134,8 +134,11 @@ nav a:hover,
   color: white;
 }
 nav a[aria-current] {
+  color: #fff;
+  background: #ffffff0d;
+}
+nav a[aria-current] svg {
   color: var(--pink);
-  background: #fa37551b;
 }
 .dock {
   margin-top: auto;
@@ -214,8 +217,8 @@ header {
   margin-bottom: 32px;
 }
 h1 {
-  font-size: clamp(32px, 3.2vw, 44px);
-  letter-spacing: -0.055em;
+  font-size: clamp(30px, 2.6vw, 38px);
+  letter-spacing: -0.04em;
 }
 .dawn {
   background-image: url(art/dawn.webp);
@@ -314,38 +317,54 @@ h1 {
 #back:hover {
   background: #ffffff24;
 }
+
 .filters {
-  margin: 26px 0 22px;
   display: flex;
   align-items: center;
+  margin: 24px 0 28px;
   gap: 6px;
+  border-bottom: 1px solid var(--line);
 }
 .filters span {
   flex: 1;
 }
 .filters button {
-  height: 38px;
-  padding: 0 17px;
-  border-radius: 30px;
-  font-weight: 650;
+  height: 44px;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--muted);
 }
-.filters button:hover {
-  color: white;
-  background: #ffffff0d;
+.filters button[data-filter] {
+  position: relative;
+  min-width: 28px;
+  margin-right: 22px;
+  padding: 0;
 }
+.filters button:hover,
 .filters button[aria-pressed="true"] {
-  background: white;
-  color: #141417;
+  color: white;
+}
+.filters button[data-filter]::after {
+  position: absolute;
+  content: "";
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--pink);
+  scale: 0 1;
+  transition: scale 0.24s var(--ease);
+}
+.filters button[data-filter][aria-pressed="true"]::after {
+  scale: 1;
 }
 .filters .layout {
-  border-radius: 10px;
+  width: 34px;
+  height: 32px;
+  border-radius: 7px;
+  margin-bottom: 8px;
   padding: 0;
-  width: 38px;
 }
 .filters .layout[aria-pressed="true"] {
-  color: white;
-  background: #ffffff12;
+  background: #ffffff10;
 }
 .layout svg {
   width: 18px;
@@ -371,20 +390,23 @@ article a {
   isolation: isolate;
   background-size: cover;
   background-position: center;
-  border-radius: 16px;
+  border-radius: 11px;
   overflow: hidden;
   container-type: inline-size;
   transition: transform 0.45s var(--ease);
 }
 
+article .cover {
+  filter: saturate(0.82);
+}
 article a:hover h3 {
   color: var(--pink);
 }
 .about {
-  margin: 15px 85px 0 2px;
+  margin: 13px 85px 0 0;
 }
 .about h3 {
-  font-size: 21px;
+  font-size: 19px;
   transition: color 0.2s;
   letter-spacing: -0.035em;
 }
@@ -405,9 +427,11 @@ article > .install {
 }
 .install {
   margin: 0;
-  background: #ffffff10;
-  color: #ffadc2;
-  padding: 8px 17px;
+  background: #ffffff08;
+  color: #eeeef1;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  padding: 6px 16px;
   font-size: 14px;
 }
 .install:hover {
@@ -874,8 +898,8 @@ article > .install {
   .install {
     padding: 7px 12px;
   }
-  .filters button {
-    padding: 0 13px;
+  .filters button[data-filter] {
+    margin-right: 14px;
   }
 }
 @media (max-width: 1030px) {
@@ -925,7 +949,6 @@ article > .install {
   }
   .filters button {
     font-size: 14px;
-    padding: 0 10px;
   }
 }
 @media (max-width: 680px) {
@@ -960,17 +983,25 @@ article > .install {
     padding-bottom: 120px;
   }
   .filters {
-    flex-wrap: wrap;
-    overflow: auto;
-    gap: 1px;
-    margin: 22px 0 18px;
+    position: relative;
+    justify-content: space-between;
+    margin: 18px 0;
+    gap: 4px;
   }
-  .filters button {
-    white-space: nowrap;
-    flex: none;
+  .filters button[data-filter] {
+    margin: 0;
+    font-size: clamp(12px, 3.6vw, 15px);
   }
   .filters .layout {
-    padding: 7px;
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 16px);
+  }
+  .filters [data-layout="market"] {
+    right: 38px;
+  }
+  .filters span {
+    display: none;
   }
   .list-view article a {
     margin-right: 72px;
@@ -983,23 +1014,6 @@ article > .install {
   .list-view .install {
     font-size: 13px;
     padding: 7px 10px;
-  }
-  @media (max-width: 475px) {
-    .filters {
-      gap: 3px;
-      justify-content: flex-end;
-    }
-    .filters button {
-      font-size: 13px;
-      padding: 0 7px;
-    }
-    .filters span {
-      flex: 0 0 100%;
-    }
-    .filters button[data-filter] {
-      flex: 1;
-      padding: 0 2px;
-    }
   }
   header {
     flex-wrap: wrap;
@@ -1052,14 +1066,12 @@ html.still *:before {
   z-index: -1;
   opacity: 0;
   background: center/cover;
-  filter: blur(65px) saturate(1.35);
+  mask-image: linear-gradient(180deg, black 0%, transparent 75%);
+  filter: blur(65px) saturate(0.72);
   transition: opacity 0.8s;
 }
 #ambience.visible {
-  opacity: 0.31;
-}
-#ambience.idle {
-  opacity: 0.21;
+  opacity: 0.16;
 }
 #ambience canvas {
   display: block;
@@ -1068,15 +1080,12 @@ html.still *:before {
   opacity: 0;
 }
 #ambience.ready {
-  filter: saturate(1.45);
+  filter: saturate(0.72);
 }
 #ambience.ready canvas {
   opacity: 1;
 }
-aside {
-  background: #121215ba;
-  backdrop-filter: blur(28px);
-}
+
 .market :is(kbd, code, pre, output, input, textarea, button, select) {
   font-family: Satoshi, system-ui, sans-serif;
 }
@@ -1484,6 +1493,9 @@ aside {
 }
 
 /* Seasonal scenery stays behind the controls and the live album backdrop stays visible. */
+.market:not(.winter-active, .winter-scene) :is(#solstice, #garland) {
+  display: none;
+}
 #solstice,
 #garland {
   pointer-events: none;
@@ -1623,6 +1635,9 @@ aside {
     0 8px 48px #489bff33;
 }
 @media (max-width: 680px) {
+  .market:has(.filters) #garland {
+    display: none;
+  }
   #garland {
     width: 44vw;
   }

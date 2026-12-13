@@ -53,6 +53,7 @@
     const response = await fetchLrclibJson(`${LRCLIB_API}?${params.toString()}`, controller.signal);
     if (stale()) return null;
     let data = response && response.ok ? response.data : null;
+    if (data?.instrumental === true) return null;
     if (data && !data.syncedLyrics && !data.plainLyrics && !data.lyricsfile) data = null;
     if (!data) {
       if (response && !response.ok && response.status !== 404) return null;
@@ -289,13 +290,22 @@
       role: "dialog",
       "aria-labelledby": "ym-sl-search-title",
     });
+    function searchIcon(d) {
+      const ns = "http://www.w3.org/2000/svg";
+      const icon = document.createElementNS(ns, "svg");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      icon.appendChild(path);
+      return icon;
+    }
     const title = h("div", { class: "ym-sl-search-title", id: "ym-sl-search-title", text: "Search lyrics" });
     const closeBtn = h("button", {
       class: "ym-sl-search-close",
       type: "button",
       "aria-label": "Close search",
-      text: "×",
-    });
+    }, searchIcon("M6 6l12 12M18 6 6 18"));
     const head = h("div", { class: "ym-sl-search-head" }, title, closeBtn);
 
     const input = h("input", {
@@ -305,9 +315,11 @@
       "aria-label": "Lyric search query",
       autocomplete: "off",
     });
-    const submit = h("button", { class: "ym-sl-search-submit", type: "submit", text: "Search" });
+    const submit = h("button", { class: "ym-sl-search-submit", type: "submit",
+      "aria-label": "Search LRCLIB", title: "Search LRCLIB",
+    }, searchIcon("M4 12h16m-7-7 7 7-7 7"));
     const form = h("form", { class: "ym-sl-search-form" },
-      h("span", { class: "ym-sl-search-icon", "aria-hidden": "true" }), input, submit);
+      searchIcon("M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5"), input, submit);
 
     const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
     const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
@@ -361,6 +373,25 @@
     return true;
   }
 
+  function setSearchVisible(panel, visible) {
+    // Measure the heading across both layouts, including short panes where
+    // the action rows collapse. Start a reversal at its current visual position.
+    const notice = !panel.classList.contains("ym-sl-search-bottom") &&
+      panel.parentElement?.querySelector(".ym-sl-empty-error");
+    const heading = notice && notice.querySelector(".ym-sl-empty-msg");
+    const before = heading && heading.getBoundingClientRect().top;
+    notice?._slide?.cancel();
+    panel.classList.toggle("hidden", !visible);
+    panel.classList.remove("ym-sl-search-closing");
+    if (!heading || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const delta = before - heading.getBoundingClientRect().top;
+    if (Math.abs(delta) < 1) return;
+    notice._slide = notice.animate([
+      { translate: "0 " + delta + "px" },
+      { translate: "0 0" },
+    ], { duration: visible ? 350 : 320, easing: "cubic-bezier(.22,1,.36,1)" });
+  }
+
   function animateSearchPanel(panel, opening) {
     const previous = panel._motion;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -368,16 +399,15 @@
       previous?.cancel();
       return null;
     }
-    const full = "inset(0% 0% 0% 0% round 18px)";
-    const folded = panel.classList.contains("ym-sl-search-bottom")
-      ? "inset(100% 0% 0% 0% round 18px)"
-      : "inset(0% 0% 100% 0% round 18px)";
-    // Reuse the visible edge if the listener reverses direction mid-animation.
-    const from = previous ? getComputedStyle(panel).clipPath : opening ? folded : full;
+    const current = getComputedStyle(panel);
+    const full = { opacity: 1, transform: "none" };
+    const offset = panel.classList.contains("ym-sl-search-bottom") ? 10 : -10;
+    const folded = { opacity: 0, transform: "translateY(" + offset + "px) scale(.965)" };
+    const from = previous ? { opacity: current.opacity, transform: current.transform } : opening ? folded : full;
     previous?.cancel();
-    const animation = panel.animate({ clipPath: [from, opening ? full : folded] }, {
-      duration: opening ? 260 : 215,
-      easing: opening ? "cubic-bezier(.23,.72,.27,1)" : "cubic-bezier(.4,0,.3,1)",
+    const animation = panel.animate([from, opening ? full : folded], {
+      duration: opening ? 290 : 195,
+      easing: opening ? "cubic-bezier(.22,1,.36,1)" : "cubic-bezier(.32,0,.4,1)",
       fill: "both",
     });
     panel._motion = animation;
@@ -399,8 +429,7 @@
     const animation = animateSearchPanel(panel, false);
     const finish = () => {
       if (panel._motion !== animation || !panel.classList.contains("ym-sl-search-closing")) return;
-      panel.classList.add("hidden");
-      panel.classList.remove("ym-sl-search-closing");
+      setSearchVisible(panel, false);
       panel._motion = null;
       animation?.cancel();
       syncFsSearchCta(false);
@@ -456,7 +485,7 @@
       syncSearchTrackDuration(panel, track);
       panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
       panel._results.replaceChildren();
-      panel._status.textContent = "LRCLIB";
+      panel._status.textContent = "Search on LRCLIB";
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
       panel._foot.textContent = lastLyricsError
@@ -465,7 +494,7 @@
       panel._trigger = document.activeElement;
       panel.classList.toggle("ym-sl-search-bottom", !!panel.closest(".ym-sl-fs-overlay.ym-sl-fs-no-lyrics"));
     }
-    panel.classList.remove("hidden", "ym-sl-search-closing");
+    setSearchVisible(panel, true);
     panel.inert = false;
     const animation = animateSearchPanel(panel, true);
     if (animation) {
@@ -513,9 +542,9 @@
       panel._emptyTries = 0;
       setSearchSpent(panel, false);
       const matches = list.slice(0, 25);
-      panel._status.textContent = matches.length === list.length
+      panel._status.textContent = "LRCLIB · " + (matches.length === list.length
         ? `${matches.length} ${matches.length === 1 ? "match" : "matches"}`
-        : `Showing ${matches.length} of ${list.length} matches`;
+        : `Showing ${matches.length} of ${list.length} matches`);
       panel._results.replaceChildren(...matches.map(item => makeSearchResultRow(item, panel, panel._status)));
       panel._results.scrollTop = 0;
     } catch (error) {
@@ -542,6 +571,7 @@
     const hasPlain = !!item.plainLyrics;
     const kind = hasWordSync ? "Word synced" : hasSync ? "Line synced" : hasPlain ? "Plain text" : "Unavailable";
 
+    if (hasWordSync) row.dataset.word = "";
     const timing = h("span", { class: "ym-sl-search-timing" });
     const duration = formatSearchDuration(Number(item.duration) * 1000);
     if (duration) timing.append(h("span", { class: "ym-sl-search-duration", text: duration }));

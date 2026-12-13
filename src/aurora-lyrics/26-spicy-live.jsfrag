@@ -163,8 +163,10 @@
   // The iframe cannot share Aurora's DOM or stylesheet, so the footer is rebuilt
   // there from this plain data. Icons/banners point back at the extension origin.
   function spicyLiveCredits(content) {
+    const info = requestInfo();
     const provider = currentProvider || "";
     return {
+      request: info ? { video: info.video, label: requestLabel(info.video, info.quality) } : null,
       writers: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
       artist: typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist : "",
       provider,
@@ -473,6 +475,9 @@
       // message; send the current map once the frame can receive it.
       spicyLiveTranslationsChanged();
       spicyLiveSync(spicyLivePositionMs, true);
+    } else if (data.type === "aurora-spicy:request") {
+      const info = requestInfo();
+      if (info && data.video === info.video) openLyricRequest(info);
     } else if (data.type === "aurora-spicy:jump") {
       // The frame owns the scroll, but the host owns the pill: its fullscreen
       // clearance rule is the one that keeps Next up from covering it.

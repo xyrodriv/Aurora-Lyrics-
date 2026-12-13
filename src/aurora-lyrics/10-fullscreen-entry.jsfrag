@@ -106,6 +106,7 @@
     });
     fsSearchCta.addEventListener("click", () => toggleSearchPanel());
     fsOverlay.appendChild(fsSearchCta);
+    refreshEmptyRequest();
 
     // (The "See all" full-queue panel was removed: click-to-jump was
     // abandoned, so there is nothing left to open. The Next up list above is

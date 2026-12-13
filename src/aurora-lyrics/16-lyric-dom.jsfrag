@@ -381,6 +381,8 @@
       if (uploader) box.appendChild(buildPersonRow("Uploaded by", uploader));
       footer.appendChild(box);
     }
+    const info = requestInfo();
+    if (info) footer.appendChild(requestButton(info));
     return footer;
   }
 

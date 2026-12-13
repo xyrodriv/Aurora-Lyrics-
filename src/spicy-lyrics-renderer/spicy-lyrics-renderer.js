@@ -3816,6 +3816,17 @@
       }
       footer.appendChild(box);
     }
+
+    if (credits.request) {
+      const button = makeEl("button", "ym-lr-button", credits.request.label);
+      button.dataset.video = credits.request.video;
+      button.style.cssText = "pointer-events:auto;cursor:pointer;border:0;padding:10px 16px;border-radius:22px;background:#ffffff24;color:#fff;font:700 14px Satoshi,system-ui,sans-serif";
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        window.parent.postMessage({ type: "aurora-spicy:request", video: credits.request.video }, HOST_ORIGIN);
+      });
+      footer.appendChild(button);
+    }
     return footer;
   }
   function appendSpicyFooter(credits) {
@@ -4019,6 +4030,12 @@
     if (event.origin && event.origin !== HOST_ORIGIN && event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
+    if (data.type === "aurora-spicy:requested") {
+      for (const button of page.querySelectorAll(".ym-lr-button")) {
+        if (button.getAttribute("data-video") === data.video) button.textContent = data.label;
+      }
+      return;
+    }
     if (data.type === "aurora-spicy:load") {
       applyHostSettings(data);
       loadIncomingLyrics(data.lyrics, data.credits, data.translations);

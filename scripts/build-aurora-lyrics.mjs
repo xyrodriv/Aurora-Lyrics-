@@ -20,6 +20,7 @@ const parts = [
   "10-fullscreen-entry.jsfrag",
   "11-fullscreen-next-up.jsfrag",
   "12-track-offset-sync.jsfrag",
+  "29-lyric-requests.jsfrag",
   "13-loading-scroll.jsfrag",
   "14-lyrics-sources.jsfrag",
   "28-spicy-sdk.jsfrag",

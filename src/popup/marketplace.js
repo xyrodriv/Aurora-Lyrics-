@@ -562,7 +562,11 @@ function detail(ext) {
     "</small><h2>" +
     escapeHTML(ext.name) +
     "</h2><p>" +
-    escapeHTML(ext.description) +
+    escapeHTML(
+      ext.id === "ytmod-winter"
+        ? "Bring snowfall to YouTube Music and fullscreen lyrics. Turn on Winter to decorate the Add-ons page, too."
+        : ext.description,
+    ) +
     "</p>" +
     actions +
     (ext.disclaimer ? '<p class="disclaimer">' + escapeHTML(ext.disclaimer) + "</p>" : "") +
@@ -1052,6 +1056,7 @@ function render(scroll = true) {
     return;
   }
   document.body.classList.toggle("winter-scene", id === "ytmod-winter");
+  document.body.classList.toggle("winter-active", enabled(byId("ytmod-winter")));
   paintLights();
   $("#back").hidden = !ext;
   $("h1").textContent = ext ? labels[previous] || "Add-ons" : labels[id];
@@ -1329,23 +1334,27 @@ function animateBackdrop() {
   else warp.start();
 }
 async function updateBackdrop(art) {
-  const src = art?.startsWith("https://") ? art : chrome.runtime.getURL("src/popup/art/flow.webp");
-  backdrop.classList.toggle("idle", !art);
+  const src = art?.startsWith("https://") ? art : "";
   animateBackdrop();
   if (artSource === src) return;
   artSource = src;
   backdrop.style.backgroundImage = src ? "url(" + JSON.stringify(src) + ")" : "";
   backdrop.classList.toggle("visible", !!src);
+  if (!src) {
+    readyArt = "";
+    animateBackdrop();
+    return;
+  }
 
   try {
     const { Kawarp } = await import("../extensions/kawarp-core.js");
     if (artSource !== src) return;
     warp ??= new Kawarp(backdrop.firstElementChild, {
       transitionDuration: 850,
-      animationSpeed: 1.1,
+      animationSpeed: 0.65,
       blurPasses: 4,
       warpIntensity: 0.95,
-      saturation: 1.45,
+      saturation: 1,
     });
     warp.transitionDuration = motionEnabled() && warp.isPlaying ? 850 : 0;
     await warp.loadImage(src, () => artSource === src);

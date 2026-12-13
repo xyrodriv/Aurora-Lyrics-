@@ -1,3 +1,13 @@
+.ym-sl-credits > .ym-lr-button {
+  order: 4;
+  margin-left: auto;
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.ym-sl-credits--apple > .ym-lr-button {
+  order: 1;
+}
+
 /* Better Lyrics owns the lyric font, including when a custom face is selected.
    Keep the entire footer on the UI face regardless of the provider. */
 #ym-sl-panel.BraccatoRenderer .blyrics-container > .ym-sl-credits.blyrics-credits {

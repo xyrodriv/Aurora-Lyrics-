@@ -1118,6 +1118,8 @@
   }
 
   function applySyllableContent(content) {
+    emptyRequestVideo = "";
+    refreshEmptyRequest();
     // Pick the renderer BEFORE the lines are built: the spline set and the word
     // markup are chosen at build time, so the owner has to be settled first.
     // amllApplyTrackRenderer also starts the engine when THIS track is the first
@@ -1395,6 +1397,7 @@
       if (response.status === 404) {
         setUnisonCacheEntry(cacheKey, { hit: false }, UNISON_CACHE_NEGATIVE_TTL_MS);
       }
+      if (response.status !== 404) options?.onFailure?.();
       if (!response.aborted) alWarn(`Unison returned HTTP ${response.status || "error"}; trying the next source.`);
       return null;
     }

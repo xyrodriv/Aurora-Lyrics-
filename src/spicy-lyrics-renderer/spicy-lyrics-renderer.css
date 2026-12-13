@@ -3808,6 +3808,15 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
 }
 
 /* src/aurora-lyrics/credits-aurora.css */
+.ym-sl-credits > .ym-lr-button {
+  order: 4;
+  margin-left: auto;
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.ym-sl-credits--apple > .ym-lr-button {
+  order: 1;
+}
 #ym-sl-panel.BraccatoRenderer .blyrics-container > .ym-sl-credits.blyrics-credits {
   --blyrics-font-family:
     "Satoshi",

@@ -433,10 +433,10 @@ const AVAILABLE = [
 const defaultEnabledFor = (ext) => !ext || ext.defaultEnabled !== false;
 
 const DEFAULT_YT_PREFS = {
-    font: true,
+    font: false,
     scale: 1.2,
     compact: true,
-    volume: true,
+    volume: false,
     noChips: false,
     tightHome: false,
     noCaptions: false,
@@ -451,16 +451,12 @@ const DEFAULT_YT_PREFS = {
     // Wider column on by default too: the lyrics get a usable measure without
     // anyone finding the lever first.
     songWide: true,
-    songTabs: true,
+    songTabs: false,
     // Which of the four player-page layouts is drawn. A string, not a switch,
     // so loadYtPrefs() normalises it by hand (see the schema pass there).
     songLayout: "default",
-    // On by default: this is the look the Aurora theme shipped, and moving it
-    // here should not silently hand people the stock chrome back. Every one of them is a switch on the YouTube page.
-    darkBar: true,
-    // The custom set ships on: it is the look the Apple Music card is for
-
-    customIcons: true,
+    darkBar: false,
+    customIcons: false,
     // Off: the circle is the one filled transport button on the new bar, and
     // the theme reads cleaner with the play control matching its neighbours.
     playCircle: false,

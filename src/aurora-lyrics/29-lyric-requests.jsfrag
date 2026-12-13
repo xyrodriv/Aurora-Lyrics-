@@ -1,0 +1,281 @@
+  let emptyRequestVideo = "";
+  const requestQualityNames = {
+    none: "No lyrics",
+    plain: "Unsynced",
+    line: "Line synced",
+    word: "Word synced",
+  };
+  const requestStatusNames = {
+    new: "Request lyrics",
+    open: "Open",
+    claimed: "In progress",
+    review: "In review",
+    completed: "Completed",
+    dismissed: "Dismissed",
+  };
+  let lyricInstall = "";
+  function requestInstallation() {
+    if (!lyricInstall) {
+      const key = "aurora.lyricRequests.install";
+      lyricInstall = localStorage.getItem(key);
+      if (!/^[a-f0-9-]{36}$/i.test(lyricInstall)) {
+        lyricInstall = crypto.randomUUID();
+        localStorage.setItem(key, lyricInstall);
+      }
+    }
+    return lyricInstall;
+  }
+  function requestInfo(empty = false) {
+    const track = getCurrentTrack();
+    const video = trackVideoId(track);
+    if (!track || !/^[\w-]{11}$/.test(video) || getTrackKey(track) !== currentTrackKey) return null;
+    if (editorPreviewDraft) return null;
+    const provider = empty ? "" : currentProvider;
+    if (empty ? emptyRequestVideo !== video : !provider) return null;
+    // Match renderer selection. Repeated spans sharing one time window
+    // still count as a single timed line, including Apple Music TTML.
+    let quality = "none";
+    if (!empty) {
+      if (!lastRendererContent?.length) return null;
+      quality = staticLyricsActive || !amllContentIsTimed(lastRendererContent)
+        ? "plain"
+        : amllContentHasWordTiming(lastRendererContent) ? "word" : "line";
+      if (quality !== "line" && provider !== "LRCLIB") return null;
+    }
+    const seconds = Math.max(0, Math.round((track.durationMs || 0) / 1000));
+    return { track, video, quality, provider, seconds, kind: communityOffsetTrackHasNoVideo() ? "song" : "music_video" };
+  }
+  function requestLabel(video, quality) {
+    try {
+      const count = Number(localStorage.getItem("aurora.request." + video));
+      if (count > 0) return "✓ Requested · " + count;
+    } catch {}
+    return quality === "line" ? "Request word-by-word" : "Request lyrics";
+  }
+  function requestButton(info) {
+    const button = h("button", {
+      class: "ym-lr-button",
+      type: "button",
+      text: requestLabel(info.video, info.quality),
+      "data-request-video": info.video,
+    });
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openLyricRequest(info);
+    });
+    return button;
+  }
+  function refreshEmptyRequest() {
+    const search = fsOverlay?.querySelector(".ym-sl-fs-search-cta:not(.ym-lr-button)");
+    if (!search) return;
+    fsOverlay.querySelector(".ym-sl-fs-search-cta.ym-lr-button")?.remove();
+    const info = emptyRequestVideo && requestInfo(true);
+    if (!info) return;
+    const btn = requestButton(info);
+    btn.classList.add("ym-sl-fs-search-cta");
+    search.after(btn);
+  }
+  function openLyricRequest(info) {
+    if (
+      !info ||
+      requestInfo(info.quality === "none")?.video !== info.video ||
+      document.querySelector("dialog.ym-lr")
+    )
+      return;
+    const { track, video, seconds, kind, quality, provider } = info;
+    const heading = quality === "line" ? "Request word-by-word lyrics" : "Request lyrics";
+    const dialog = h("dialog", { class: "ym-lr", "aria-labelledby": "ym-lr-title" });
+    const title = h("h2", { id: "ym-lr-title", text: heading });
+    const description = h("p", { "aria-live": "polite" });
+    const badge = h("div", { class: "ym-lr-badge" });
+    const actions = h("div", { class: "ym-lr-actions" });
+    const time = seconds ? " · " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") : "";
+    const art = h("img", {
+      alt: "",
+      src: track.artworkUrl || "https://i.ytimg.com/vi/" + video + "/hqdefault.jpg",
+    });
+    dialog.append(
+      h("small", { text: "Aurora Community" }),
+      title,
+      h(
+        "div",
+        { class: "ym-lr-track" },
+        art,
+        h(
+          "div",
+          {},
+          h("strong", { text: track.title }),
+          h("span", { text: track.artist }),
+          h("span", { text: (kind === "song" ? "Song" : "Music video") + time }),
+        ),
+      ),
+      h(
+        "div",
+        { class: "ym-lr-meta" },
+        h("span", { text: requestQualityNames[quality] + (quality === "none" ? "" : " · " + provider) }),
+        badge,
+      ),
+      description,
+      actions,
+    );
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let revision = 0;
+    let resize;
+    const changing = [title, badge, description, actions];
+    async function changeView(update) {
+      const id = ++revision;
+      if (!dialog.open || dialog.classList.contains("ym-lr-leaving")) return;
+      if (reduced.matches || !actions.childElementCount) {
+        update();
+        return;
+      }
+      // A fast response can supersede the sending state before it becomes visible.
+      actions.inert = true;
+      const exits = changing.map(el => {
+        const style = getComputedStyle(el);
+        const from = { opacity: style.opacity, transform: style.transform };
+        el.getAnimations().forEach(animation => animation.cancel());
+        return el.animate([from, { opacity: 0, transform: "translateY(-4px)" }],
+          { duration: 105, easing: "ease-in", fill: "forwards" });
+      });
+      await Promise.allSettled(exits.map(animation => animation.finished));
+      if (id !== revision || !dialog.open) return;
+      const before = dialog.offsetHeight;
+      resize?.cancel();
+      exits.forEach(animation => animation.cancel());
+      update();
+      actions.inert = false;
+      const after = dialog.offsetHeight;
+      if (before !== after) {
+        resize = dialog.animate([{ height: before + "px" }, { height: after + "px" }],
+          { duration: 230, easing: "cubic-bezier(.22,1,.36,1)" });
+      }
+      for (const el of changing) {
+        el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+          { duration: 210, easing: "cubic-bezier(.22,1,.36,1)" });
+      }
+    }
+    async function close() {
+      if (dialog.classList.contains("ym-lr-leaving")) return;
+      ++revision;
+      // Hold the native top layer until the exit we started has finished.
+      // A computed transition list can be empty during the click handler.
+      const style = getComputedStyle(dialog);
+      const from = { opacity: style.opacity, transform: style.transform };
+      dialog.classList.add("ym-lr-leaving");
+      actions.inert = true;
+      if (!reduced.matches) {
+        const exit = dialog.animate([
+          from,
+          { opacity: 0, transform: "translateY(14px) scale(.955)" },
+        ], { duration: 235, easing: "cubic-bezier(.32,0,.4,1)", fill: "forwards" });
+        await exit.finished.catch(() => {});
+      }
+      dialog.close();
+      dialog.remove();
+    }
+    function action(label, fn, primary = false) {
+      const button = h("button", { type: "button", text: label, class: primary ? "primary" : "" });
+      button.onclick = fn;
+      actions.append(button);
+    }
+    function link(label, url) {
+      actions.append(
+        h("a", { text: label, href: url, target: "_blank", rel: "noopener noreferrer", class: "primary" }),
+      );
+    }
+    function discord(data) {
+      title.textContent = "View on Discord";
+      description.textContent = "Join the Aurora Lyrics Discord first so you can open this request.";
+      actions.replaceChildren();
+      action("Back", () => changeView(() => render(data)));
+      link("Join server", "https://discord.gg/aPMnHWmP4K");
+      link("Open request", "https://discord.com/channels/" + data.guild + "/" + data.thread);
+    }
+    function render(data) {
+      const { state, mine, count } = data;
+      const done = state === "completed" || state === "dismissed";
+      title.textContent = done
+        ? requestStatusNames[state]
+        : mine
+          ? "Lyrics requested"
+          : count
+            ? "Support this request"
+            : heading;
+      badge.textContent = state === "new" ? "" : requestStatusNames[state];
+      description.textContent = done
+        ? state === "completed"
+          ? "A community sync is available. Reload lyrics to see it."
+          : "A reviewer closed this request."
+        : (count ? "Requested by " + count + (count === 1 ? " listener. " : " listeners. ") : "") +
+          (mine
+            ? data.thread
+              ? "Your vote is counted."
+              : "Your vote is counted. The Discord post is queued."
+            : "The track will be public in our Discord. Your name stays private. Volunteers choose what to sync, so there’s no guaranteed turnaround.");
+      actions.replaceChildren();
+      action(mine || done ? "Done" : "Cancel", close);
+      if (!done && !mine) action(count ? "Request too" : "Send request", () => submit("send"), true);
+      else if (/^\d{17,20}$/.test(data.thread) && /^\d{17,20}$/.test(data.guild))
+        action("View on Discord", () => changeView(() => discord(data)), true);
+    }
+    async function submit(mode) {
+      changeView(() => {
+        actions.replaceChildren();
+        action("Close", close);
+        description.textContent = mode === "send" ? "Sending request…" : "Checking for an existing request…";
+      });
+      try {
+        const { response, body } = await communityOffsetRequest(
+          AURORA_COMMUNITY_API + "/v1/lyric-requests/" + mode,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ video, seconds, kind, quality, provider, install: requestInstallation() }),
+          },
+        );
+        if (!response.ok || !body?.ok) throw Error(body?.error);
+        const { mine, count } = body;
+        if (mine && count) {
+          try {
+            localStorage.setItem("aurora.request." + video, String(count));
+          } catch {}
+          document
+            .querySelectorAll('[data-request-video="' + video + '"]')
+            .forEach((el) => {
+              const label = el.querySelector(".ym-sl-action-label") || el;
+              label.textContent = requestLabel(video, quality);
+            });
+          spicyLiveFrame?.contentWindow?.postMessage(
+            { type: "aurora-spicy:requested", video, label: requestLabel(video, quality) },
+            "*",
+          );
+        }
+        changeView(() => render(body));
+      } catch (error) {
+        changeView(() => {
+          actions.replaceChildren();
+          action("Close", close);
+          description.textContent =
+            error.message === "rate_limited"
+              ? "You’ve reached the request limit. Try again later."
+              : "Couldn’t confirm the request. Check the status before trying again.";
+          action("Check status", () => submit("status"), true);
+        });
+      }
+    }
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      close();
+    });
+    dialog.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
+    });
+    dialog.addEventListener("keydown", (e) => e.stopPropagation());
+    (document.fullscreenElement || document.body).append(dialog);
+    dialog.showModal();
+    submit("status");
+  }

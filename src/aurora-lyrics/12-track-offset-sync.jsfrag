@@ -1246,7 +1246,6 @@
   // lyrics": searching it again cannot help, so the empty state drops the
   // Search button and asks the listener to come back later.
   const LRCLIB_OUTAGE_MESSAGE = "LRCLIB is currently experiencing an outage, please try again later.";
-  const NO_LYRICS_TRACK_MESSAGE = "No lyrics were found for this track.";
   // Why the last lookup ended in an error, shown in the search panel footer.
   // "no lyrics" is self-explanatory; a failed fetch is almost always rate
   // limiting, so it gets an explicit ERR line instead.
@@ -1410,7 +1409,9 @@
     loadCommunityOffsetForTrack(getCurrentTrack());
   }
 
-  function showLyricsMessage(message) {
+  function showLyricsMessage(message, requestVideo = "") {
+    emptyRequestVideo = requestVideo;
+    refreshEmptyRequest();
     // A message means the lookup is OVER, so the fullscreen loading spinner has to
     // come down with it. It used to keep spinning over a "No lyrics found." panel
     // forever, because only the success paths ever called hideFsSpinner()
@@ -1460,66 +1461,58 @@
     const empty = h("div", { class: "ym-sl-empty" });
 
     if (terminalError) {
-      const code = outage ? "OUTAGE" : failed ? "ERR" : "404";
-      const kicker = outage ? "Source offline" : failed ? "Lookup failed" : "Lyrics not found";
-      const title = outage || noLyrics ? NO_LYRICS_TRACK_MESSAGE : LOAD_FAILED_MESSAGE;
-      const body = outage
-        ? message
-        : failed
-          ? "The last lookup failed, often because a source is rate limiting. Try again in a couple of minutes."
-          : "Every lyrics source came back empty. Search LRCLIB for a match, or copy the details if you want to report it.";
+      const title = noLyrics ? "No lyrics yet" : outage ? "LRCLIB is offline" : "Lyrics didn’t load";
       const ref = makeDiagnosticRef("al");
       const diagnostics = buildLyricsDiagnostics({
         ref,
         state: outage ? "lyrics-source-outage" : failed ? "lyrics-load-failed" : "lyrics-not-found",
-        code,
+        code: outage ? "OUTAGE" : failed ? "ERR" : "404",
         message: title,
       });
-      empty.className = "ym-sl-empty ym-sl-empty-error";
-      empty.appendChild(h("div", { class: "ym-sl-empty-kicker" },
-        h("span", { class: "ym-sl-empty-code", text: code }),
-        h("span", { class: "ym-sl-empty-kicker-label", text: kicker })
-      ));
-      empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: title }));
-      empty.appendChild(h("div", { class: "ym-sl-empty-body", text: body }));
-      const actions = h("div", { class: "ym-sl-empty-actions" });
-      if (outage || failed) {
-        // A retry is the useful move when the lookup itself broke. Searching
-        // LRCLIB during an outage only asks the same dead service again.
-        const retry = h("button", {
-          class: "ym-sl-empty-search",
-          type: "button",
-          "aria-label": "Try loading the lyrics again",
-          text: "Try again",
-        });
-        retry.addEventListener("click", () => syncTrackLyrics(true));
-        actions.appendChild(retry);
-      } else {
-        const emptySearch = h("button", {
-          class: "ym-sl-empty-search",
-          type: "button",
-          "aria-label": "Search lyrics",
-          text: "Search lyrics",
-        });
-        emptySearch.addEventListener("click", () => toggleSearchPanel());
-        actions.appendChild(emptySearch);
+
+      function icon(d) {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+        return svg;
       }
-      const copy = h("button", {
-        class: "ym-sl-empty-search ym-sl-empty-copy",
-        type: "button",
-        text: "Copy diagnostics",
+      empty.classList.add("ym-sl-empty-error");
+      const heading = h("div", { class: "ym-sl-empty-msg", role: "status", text: title });
+      const actions = h("div", { class: "ym-sl-empty-actions" });
+      function addAction(button, hint, path) {
+        const label = h("span", { class: "ym-sl-action-label", text: button.textContent });
+        button.replaceChildren(icon(path), h("span", {}, label, h("span", {
+          class: "ym-sl-action-hint", text: hint,
+        })), icon("m9 5 7 7-7 7"));
+        actions.appendChild(button);
+      }
+      const primary = h("button", {
+        class: "ym-sl-empty-search", type: "button", text: noLyrics ? "Search lyrics" : "Try again",
       });
+      if (noLyrics) {
+        primary.addEventListener("click", () => toggleSearchPanel());
+        addAction(primary, "Find a match on LRCLIB", "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5");
+        const info = requestInfo(true);
+        if (info) addAction(requestButton(info), "Aurora Community", "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM12 8v7m-3.5-3.5h7");
+      } else {
+        primary.addEventListener("click", () => syncTrackLyrics(true));
+        addAction(primary, outage ? "LRCLIB may need a few minutes" : "Check for lyrics again",
+          "M3 11a9 9 0 1 1 2 7M3 4v7h7");
+      }
+      const copy = h("button", { class: "ym-sl-empty-copy", type: "button", text: "Copy diagnostics" });
       copy.addEventListener("click", () => copyTextToClipboard(diagnostics, (ok) => flashCopyButton(copy, ok)));
-      actions.appendChild(copy);
-      empty.append(actions);
-      empty.appendChild(h("div", { class: "ym-sl-empty-ref", text: "Ref " + ref }));
-      empty.appendChild(h("a", {
-        class: "ym-sl-empty-help",
-        href: AURORA_DISCORD_INVITE,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        text: "Report in Discord",
-      }));
+      const details = h("details", { class: "ym-sl-empty-details" },
+        h("summary", { title: "Troubleshooting", "aria-label": "Troubleshooting" },
+          icon("M5 12h.01M12 12h.01M19 12h.01")),
+        h("div", { class: "ym-sl-empty-tools" }, copy,
+          h("a", { href: AURORA_DISCORD_INVITE, target: "_blank", rel: "noopener noreferrer", text: "Report in Discord" }),
+          h("span", { text: "Ref " + ref }))
+      );
+      empty.append(heading, actions, details);
     } else {
       empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: message }));
       // Keep the old non-terminal escape hatch: a message can still be a track
