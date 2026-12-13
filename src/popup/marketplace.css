@@ -148,15 +148,6 @@ nav a[aria-current] {
   isolation: isolate;
   position: relative;
 }
-#player:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--art) center/cover;
-  opacity: 0.21;
-  filter: blur(26px);
-  z-index: -1;
-}
 .openMusic {
   width: 100%;
   font-size: 14px;
