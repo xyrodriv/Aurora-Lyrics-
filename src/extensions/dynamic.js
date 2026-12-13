@@ -17,7 +17,7 @@
   // the values used until the first settings message arrives.
   const KAWARP_OPTIONS = {
     warpIntensity: 0.60,
-    blurPasses: 5,
+    blurPasses: 8,
     animationSpeed: 0.1,
     // Keep normal playback transitions quick; Kawarp's core default is a very
     // slow 5% per frame, which swallowed most of the audio reaction.
@@ -50,7 +50,7 @@
   const DEFAULT_SETTINGS = {
     brightness: 0.75,
     saturation: 1.25,
-    blurPasses: 5,
+    blurPasses: 8,
     warpIntensity: 0.60,
     // Grain in the final output pass, adjustable from the Kawarp settings.
     dithering: 0.02,

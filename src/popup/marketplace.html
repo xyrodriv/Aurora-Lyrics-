@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Add-ons · Aurora Lyrics</title>
+    <link rel="icon" href="../../icons/icon48.png" />
+    <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="marketplace.css" />
+    <script defer src="../content/addons-catalog.js"></script>
+    <script defer src="settings-controls.js"></script>
+    <script defer src="cover-art.js"></script>
+    <script defer src="choices.js"></script>
+    <script defer src="marketplace.js"></script>
+  </head>
+  <body class="market">
+    <div id="ambience" aria-hidden="true"><canvas width="512" height="320"></canvas></div>
+    <div id="solstice" aria-hidden="true">
+      <div class="pines"></div>
+      <div class="flurries"></div>
+    </div>
+    <div id="garland" aria-hidden="true"></div>
+    <aside>
+      <a class="brand" href="#market"
+        ><img src="../../icons/icon128.png" width="36" height="36" alt="" />Aurora Lyrics</a
+      >
+      <nav id="nav" aria-label="Add-ons"></nav>
+      <div class="dock">
+        <nav id="tools" aria-label="Aurora"></nav>
+        <div id="player"></div>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <button id="back" hidden aria-label="Go back"></button>
+        <h1>Add-ons</h1>
+      </header>
+      <div id="view"></div>
+    </main>
+    <dialog id="discord-gate" aria-labelledby="gate-title" aria-describedby="gate-body">
+      <form method="dialog">
+        <button aria-label="Close" autofocus>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6" /></svg>
+        </button>
+        <img src="../../icons/icon128.png" width="46" height="46" alt="" />
+        <h2 id="gate-title">Already in our Discord?</h2>
+        <p id="gate-body">
+          Join the Aurora Lyrics Discord first to access Extra Tools and apply to create community syncs. If
+          you're already a member, go straight to the channel.
+        </p>
+        <div class="gate-actions">
+          <a id="join-server" href="https://discord.gg/aPMnHWmP4K" target="_blank" rel="noopener noreferrer"
+            >Join Discord</a
+          >
+          <a id="open-channel" target="_blank" rel="noopener noreferrer">Open channel</a>
+        </div>
+      </form>
+    </dialog>
+    <div id="notice" role="status"></div>
+  </body>
+</html>

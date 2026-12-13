@@ -446,7 +446,7 @@
   const byteSize = (value) => {
     try { return JSON.stringify(value).length; } catch (_) { return Infinity; }
   };
-  const sanitizeExtensionSettings = (id, values) => {
+  const sanitizeExtensionSettings = (id, values, trustedFont = false) => {
     const ext = findAvail(String(id || ""));
     if (!ext) throw new Error("unknown add-on: " + id);
     if (!values || typeof values !== "object" || Array.isArray(values)) {
@@ -462,7 +462,12 @@
       if (!allowed.has(key) || values[key] === undefined) continue;
       out[key] = values[key];
     }
-    if (byteSize(out) > SETTINGS_MAX_BYTES) throw new Error("add-on settings payload too large");
+    // Only extension UI may supply an uploaded font larger than the page-world limit.
+    const { customFont, ...rest } = out;
+    const uploaded = trustedFont && id === "ytmod-spicy-lyrics" &&
+      typeof customFont === "string" && customFont.length < 11200000 &&
+      /^data:font\/(ttf|otf|woff2?);base64,[A-Za-z0-9+/]+=*$/.test(customFont);
+    if (byteSize(uploaded ? rest : out) > SETTINGS_MAX_BYTES) throw new Error("add-on settings payload too large");
     return out;
   };
   // Panel controls save on every edit and cannot surface a rejection, but a
@@ -472,19 +477,22 @@
     saveExtensionSettings(id, values).catch((err) => {
       console.warn("[YTMod] settings write rejected:", id, err && err.message ? err.message : err);
     });
-  const saveExtensionSettings = (id, values) => {
+  const saveExtensionSettings = (id, values, trustedFont = false) => {
     // Reachable from the page world (window.YTMod.saveExtensionSettings), so the
     // id and keys are checked before anything reaches chrome.storage.
     let safeValues;
     try {
-      safeValues = sanitizeExtensionSettings(id, values);
+      safeValues = sanitizeExtensionSettings(id, values, trustedFont);
     } catch (err) {
       return Promise.reject(err);
     }
-    extensionSettingsWrite = extensionSettingsWrite.then(async () => {
+    extensionSettingsWrite = extensionSettingsWrite.catch(() => {}).then(async () => {
       const store = await getExtensionSettingsStore();
       extensionSettingsStore = Object.assign({}, store, { [id]: Object.assign({}, safeValues) });
-      await new Promise((res) => chrome.storage.local.set({ [EXT_SETTINGS_KEY]: extensionSettingsStore }, res));
+      await chrome.storage.local.set({ [EXT_SETTINGS_KEY]: extensionSettingsStore }).catch(error => {
+        extensionSettingsStore = store;
+        throw error;
+      });
     });
     // A theme's settings ARE its styling, so they take effect immediately rather
     // than on the next page load. Saved first, classed second: if the write is
@@ -494,7 +502,7 @@
     return extensionSettingsWrite;
   };
   const removeExtensionSettings = (id) => {
-    extensionSettingsWrite = extensionSettingsWrite.then(async () => {
+    extensionSettingsWrite = extensionSettingsWrite.catch(() => {}).then(async () => {
       const store = await getExtensionSettingsStore();
       const next = Object.assign({}, store);
       delete next[id];
@@ -5000,45 +5008,7 @@
   // nav, and the transparent album-art chrome that goes with it. Type sits at
   // 120% — the stock size read small next to the wider column.
   // The home/library/explore levers stay off: those pages are YouTube's own.
-  const DEFAULT_YT_PREFS = {
-    font: true,
-    scale: 1.2,
-    compact: true,
-    volume: true,
-    noChips: false,
-    tightHome: false,
-    noCaptions: false,
-    wideShelves: false,
-    smallTitles: false,
-    libHideEmpty: false,
-    libBig: false,
-    libWide: false,
-    exploreWide: false,
-    exploreMoods: false,
-    exploreNoShortcuts: false,
-    // Wider column on by default too: the lyrics get a usable measure without
-    // anyone finding the lever first.
-    songWide: true,
-    songTabs: true,
-    // Which of the four player-page layouts is drawn. A string, not a switch,
-    // so loadYtPrefs() normalises it by hand (see the schema pass there).
-    songLayout: "default",
-    // On by default: this is the look the Aurora theme shipped, and moving it
-    // here should not silently hand people the stock chrome back. Every one of them is a switch on the YouTube page.
-    darkBar: true,
-    // The custom set ships on: it is the look the Apple Music card is for
-
-    customIcons: true,
-    // Off: the circle is the one filled transport button on the new bar, and
-    // the theme reads cleaner with the play control matching its neighbours.
-    playCircle: false,
-    dock: true,
-    glassChrome: false,
-    noDividers: true,
-    // On by default: a progress line that moves once a second reads as broken
-    // next to everything else on this page.
-    smoothProgress: true,
-  };
+  const { DEFAULT_YT_PREFS } = window.AURORA_ADDONS;
   let ytPrefs = Object.assign({}, DEFAULT_YT_PREFS);
   // Profiles saved before hold these values. Kept ONLY to recognise
   // one that never touched a switch: it gets the new defaults, while anything
@@ -6382,8 +6352,6 @@
     statusPill.style.display = "none";
     status.appendChild(statusPill);
     status.appendChild(h("span", { text: ext.category || "Add-on" }));
-    status.appendChild(h("span", { class: "ym-mk-vr" }));
-    status.appendChild(h("span", { class: "ym-mk-ver", text: "Version " + (ext.version || "?") }));
     titles.appendChild(status);
     head.appendChild(titles);
 
@@ -6761,7 +6729,6 @@
 
     const meta = h("div", { class: "ym-detail-meta" });
     meta.appendChild(h("span", { class: "ym-detail-author", text: "by " + (ext.author || "?") }));
-    meta.appendChild(h("span", { class: "ym-detail-version", text: "v" + (ext.version || "?") }));
 
     const head = h("div", { class: "ym-detail-head" }, titles, meta);
 
@@ -7226,6 +7193,7 @@
       version: (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "",
       url: location.href,
       track: readPlayerBarTrack(),
+      paused: ytPlayerPaused(),
       // Which renderer the page is actually running, and where the panel lives.
       // The panel class is the only truthful source for Better Lyrics: the body
       // class still says simple when Braccato owns the track.
@@ -7252,6 +7220,16 @@
   /* ---- messages from the popup and the standalone panel ---- */
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+    if (changes[YT_PREFS_KEY]) {
+      const prefs = changes[YT_PREFS_KEY].newValue || {};
+      for (const key of Object.keys(DEFAULT_YT_PREFS)) {
+        const value = prefs[key] ?? DEFAULT_YT_PREFS[key];
+        if (key === "scale") ytPrefs.scale = clampYtScale(value);
+        else if (key === "songLayout") ytPrefs.songLayout = songLayoutNormalized(value);
+        else if (typeof value === "boolean") ytPrefs[key] = value;
+      }
+      applyYtPrefs();
+    }
     const winter = changes[EXT_SETTINGS_KEY];
     if (winter && winter.oldValue?.["ytmod-winter"]?.lights !== winter.newValue?.["ytmod-winter"]?.lights) {
       setWinterGarlandLights(winter.newValue?.["ytmod-winter"]?.lights);
@@ -7263,6 +7241,30 @@
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg) return;
+    if (msg.type === "aurora-player") {
+      const selectors = {
+        prev: '.previous-button,button[aria-label*="previous" i]',
+        next: '.next-button,button[aria-label="next" i],button[aria-label^="next song" i]',
+        toggle: '.play-pause-button,button[aria-label="Play" i],button[aria-label="Pause" i]',
+      };
+      if (!Object.hasOwn(selectors, msg.command)) return false;
+      const control = ytPlayerBar()?.querySelector(selectors[msg.command]);
+      if (control) (control.querySelector("button") || control).click();
+      sendResponse({ ok: !!control });
+      return false;
+    }
+    if (msg.type === "aurora-background") {
+      // The background is stored in the player's origin, just like in-panel uploads.
+      (async () => {
+        if (!msg.image) return bgDel("ytmod-dynamic");
+        if (msg.image.length > 12000000 || !/^data:image\/(jpeg|png|webp);base64,/.test(msg.image)) throw Error("Invalid image");
+        const blob = await (await fetch(msg.image)).blob();
+        const prepared = await bgPrepare(blob);
+        if (!prepared) throw Error("Cannot decode image");
+        await bgPut("ytmod-dynamic", { ...prepared, name: String(msg.name).slice(0, 180), bytes: prepared.blob.size });
+      })().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+      return true;
+    }
     if (msg.type === "ytmod-open") openMarketplace();
     else if (msg.type === "ytmod-hint-nav") highlightNavButton();
     else if (msg.type === "ytmod-setEnabled") {
@@ -7282,7 +7284,9 @@
       return true;
     }
     else if (msg.type === "ytmod-saveSettings" && typeof msg.id === "string") {
-      saveExtensionSettings(msg.id, msg.values || {})
+      const trustedFont = sender.id === chrome.runtime.id &&
+        sender.url?.startsWith(chrome.runtime.getURL("src/popup/"));
+      saveExtensionSettings(msg.id, msg.values || {}, trustedFont)
         .then(() => {
           postExtensionSettings(msg.id, msg.values || {});
           renderSection(true);
@@ -8578,6 +8582,7 @@
     // The stored value can still turn them off; this early start is only so the
     // default (on) paints without waiting for storage.
     if (ytPrefs.customIcons) ytStartPlayerIcons();
+    await window.AURORA_ADDONS.seedDefaults();
     const reg = await getReg();
     let registryChanged = false;
     for (const removedId of ["ytmod-rose", "ytmod-compact"]) {
@@ -8600,50 +8605,6 @@
       try { await removeExtensionSettings(id); } catch (_) {}
       try { await bgDel(id); } catch (_) {}
       console.debug("[YTMod] dropped orphaned add-on record:", id);
-    }
-    // First-run seeding: the core add-ons install and enable themselves on a
-    // fresh profile, so a new user gets the full experience without opening the
-    // Marketplace. Lyrics and the Bloom backdrop were the two it shipped with;
-    // Aurora Flow and Centered home joined them on — they are the
-    // motion and the home layout the rest of the defaults assume. Runs once per
-    // browser profile (ytmod_defaults_seeded flag); afterwards the user's own
-    // install/uninstall choices are always respected.
-    const defaultsSeeded = !!(await safeStorageGet("ytmod_defaults_seeded", false));
-    if (!defaultsSeeded) {
-      for (const id of [
-        "ytmod-spicy-lyrics",
-        "ytmod-dynamic",
-        "ytmod-smooth-motion",
-        "snippet-centered-home",
-      ]) {
-        if (!reg[id]) {
-          const ext = findAvail(id);
-          reg[id] = {
-            enabled: defaultEnabledFor(ext),
-            version: (ext && ext.version) || "?",
-            installedAt: Date.now(),
-          };
-          registryChanged = true;
-        }
-      }
-      await new Promise((res) => chrome.storage.local.set({ ytmod_defaults_seeded: true }, res));
-    }
-    // Animated Artwork ships AFTER that seeding, so a profile that has already
-    // run it would never see the card. Its own one-shot key installs it once for
-    // existing profiles; turning it off later is never overridden, because the
-    // flag stays set.
-    const animatedArtSeeded = !!(await safeStorageGet("ytmod_animated_art_seeded", false));
-    if (!animatedArtSeeded) {
-      const animatedArt = findAvail("ytmod-animated-art");
-      if (animatedArt && !reg["ytmod-animated-art"]) {
-        reg["ytmod-animated-art"] = {
-          enabled: true,
-          version: animatedArt.version || "?",
-          installedAt: Date.now(),
-        };
-        registryChanged = true;
-      }
-      await new Promise((res) => chrome.storage.local.set({ ytmod_animated_art_seeded: true }, res));
     }
     if (registryChanged) await setReg(reg);
     // BEFORE the add-ons mount: a Low mode that suspends one of them must not

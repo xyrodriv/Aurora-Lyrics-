@@ -114,7 +114,7 @@
   // state.
   const FS_KAWARP_OPTIONS = {
     warpIntensity: 0.60,
-    blurPasses: 5,
+    blurPasses: 8,
     animationSpeed: 0.1,
     // Matches the page Kawarp: audio changes should read immediately instead of
     // being eased in over half a second.
@@ -1895,7 +1895,7 @@
     // Fade the line that has just ended out and recede it slightly, so the eye
     // follows the line being sung. ON by default; matches Apple Music and
     // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
-    fadePreviousLines: true,
+    fadePreviousLines: false,
     // Scroll behaviour. smoothScrolling ON by default: the eased glide into
     // the active line. Earlier builds turned it off to match a screenshot,
     // but that no longer applies. The Apple

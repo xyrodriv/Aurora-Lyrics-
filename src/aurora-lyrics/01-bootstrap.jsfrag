@@ -114,7 +114,7 @@
   // state.
   const FS_KAWARP_OPTIONS = {
     warpIntensity: 0.60,
-    blurPasses: 5,
+    blurPasses: 8,
     animationSpeed: 0.1,
     // Matches the page Kawarp: audio changes should read immediately instead of
     // being eased in over half a second.

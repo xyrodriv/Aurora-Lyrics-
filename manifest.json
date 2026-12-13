@@ -83,6 +83,7 @@
     {
       "resources": [
         "src/content/public-api.js",
+        "icons/icon128.png",
         "src/extensions/*",
         "src/spicy-lyrics-renderer/renderer.html",
         "src/spicy-lyrics-renderer/spicy-lyrics-renderer.js",

@@ -72,7 +72,7 @@ const AVAILABLE = [
     settings: [
       { key: "brightness", label: "Brightness", min: 0.5, max: 1.2, step: 0.01, default: 0.75, display: "decimal" },
       { key: "saturation", label: "Saturation", min: 0.5, max: 2.5, step: 0.05, default: 1.25, display: "decimal" },
-      { key: "blurPasses", label: "Blur passes", min: 2, max: 8, step: 1, default: 5, display: "passes" },
+      { key: "blurPasses", label: "Blur passes", min: 2, max: 8, step: 1, default: 8, display: "passes" },
       { key: "warpIntensity", label: "Warp intensity", min: 0.2, max: 1, step: 0.05, default: 0.60, display: "decimal" },
       // Grain in Kawarp's final output pass. 0 turns it off; 0.1 is the shader's
       // maximum. 0.05 is the value the backdrop used before it became adjustable.
@@ -145,7 +145,7 @@ const AVAILABLE = [
       // Music and Spicy Lyrics do. ON by default; off leaves finished lines
       // dim but in place. Spicy's version is fullscreen-only, while Aurora can
       // apply it in the panel too because the setting belongs to the lyrics.
-      { key: "fadePreviousLines", label: "Fade away previous lines", note: "Spicy Lyrics renderer", type: "toggle", default: true },
+      { key: "fadePreviousLines", label: "Fade away previous lines", note: "Spicy Lyrics renderer", type: "toggle", default: false },
       { key: "fullscreenLyricsGradient", label: "Fullscreen lyrics gradient", note: "Dims the backdrop for easier reading.", type: "toggle", default: true },
       // In-page fullscreen: the overlay stays inside the tab,
       // so the tab strip, other tabs and the rest of the desktop keep working
@@ -432,5 +432,61 @@ const AVAILABLE = [
 // Add-ons start enabled on install unless the catalog opts out.
 const defaultEnabledFor = (ext) => !ext || ext.defaultEnabled !== false;
 
-window.AURORA_ADDONS = { APPLE_THEME_ID, APPLE_THEME_NAME, AVAILABLE, defaultEnabledFor };
+const DEFAULT_YT_PREFS = {
+    font: true,
+    scale: 1.2,
+    compact: true,
+    volume: true,
+    noChips: false,
+    tightHome: false,
+    noCaptions: false,
+    wideShelves: false,
+    smallTitles: false,
+    libHideEmpty: false,
+    libBig: false,
+    libWide: false,
+    exploreWide: false,
+    exploreMoods: false,
+    exploreNoShortcuts: false,
+    // Wider column on by default too: the lyrics get a usable measure without
+    // anyone finding the lever first.
+    songWide: true,
+    songTabs: true,
+    // Which of the four player-page layouts is drawn. A string, not a switch,
+    // so loadYtPrefs() normalises it by hand (see the schema pass there).
+    songLayout: "default",
+    // On by default: this is the look the Aurora theme shipped, and moving it
+    // here should not silently hand people the stock chrome back. Every one of them is a switch on the YouTube page.
+    darkBar: true,
+    // The custom set ships on: it is the look the Apple Music card is for
+
+    customIcons: true,
+    // Off: the circle is the one filled transport button on the new bar, and
+    // the theme reads cleaner with the play control matching its neighbours.
+    playCircle: false,
+    dock: true,
+    glassChrome: false,
+    noDividers: true,
+    // On by default: a progress line that moves once a second reads as broken
+    // next to everything else on this page.
+    smoothProgress: true,
+  };
+
+// The popup, full page and player can each be the first surface opened.
+async function seedDefaults() {
+  const { ytmod_registry: registry = {}, ytmod_defaults_seeded: seeded } =
+    await chrome.storage.local.get(["ytmod_registry", "ytmod_defaults_seeded"]);
+  if (seeded) return;
+  for (const id of ["ytmod-spicy-lyrics", "ytmod-dynamic", "ytmod-animated-art"]) {
+    const ext = AVAILABLE.find((item) => item.id === id);
+    registry[id] ??= { enabled: true, version: ext.version, installedAt: Date.now() };
+  }
+  await chrome.storage.local.set({
+    ytmod_registry: registry,
+    ytmod_defaults_seeded: true,
+    ytmod_animated_art_seeded: true,
+  });
+}
+
+window.AURORA_ADDONS = { seedDefaults, DEFAULT_YT_PREFS, APPLE_THEME_ID, APPLE_THEME_NAME, AVAILABLE, defaultEnabledFor };
 })();

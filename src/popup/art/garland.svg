@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 100" preserveAspectRatio="none">
+  <defs>
+    <g id="sprig">
+      <path fill="#16453e" d="M-29 0l-12-11 17 5-9-12 19 12-4-9 21 12 12-11-3 8 22-8-9 9 18-2-17 9 10 7-23-5 7 10-19-9-21 9 6-9-24 4z"/>
+      <path fill="#397764" d="M-32 4l19-7-10-9 17 8-3-8L1-2l21-9-7 7 17-1-29 7-13 7 4-7z"/>
+      <path fill="#89baa3" d="M-26-6l19 4-5-5 13 6 20-5-19 8z"/>
+    </g>
+    <g id="sweep">
+      <path d="M0 1C68 1 72 36 150 36S232 1 300 1" fill="none" stroke="#0d302d" stroke-width="16"/>
+      <use href="#sprig" transform="translate(7 0) rotate(5)"/>
+      <use href="#sprig" transform="translate(46 9) rotate(23)"/>
+      <use href="#sprig" transform="translate(85 22) rotate(18)"/>
+      <use href="#sprig" transform="translate(119 32) rotate(13)"/>
+      <use href="#sprig" x="150" y="35"/>
+      <use href="#sprig" transform="translate(184 32) rotate(-10)"/>
+      <use href="#sprig" transform="translate(220 21) rotate(-22)"/>
+      <use href="#sprig" transform="translate(256 8) rotate(-17)"/>
+      <use href="#sprig" x="294"/>
+    </g>
+    <g id="star">
+      <path d="M0 0V38" stroke="#ffe5b2" opacity=".6"/>
+      <path d="M0 32Q2 45 12 46Q2 47 0 61Q-2 47-12 46Q-2 45 0 32" fill="#ffeab3"/>
+    </g>
+  </defs>
+  <use href="#star" x="80" y="21"/><use href="#star" x="300"/><use href="#star" x="507" y="24"/>
+  <use href="#sweep"/><use href="#sweep" x="300"/>
+</svg>

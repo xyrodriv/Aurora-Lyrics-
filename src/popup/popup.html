@@ -7,10 +7,10 @@
   <body>
     <div class="shell">
       <header class="head">
-        <img class="logo" src="../../assets/manifest-logo.webp" alt="" />
-        <span class="name">Aurora Lyrics</span>
+        <img class="logo" src="../../icons/icon128.png" alt="" />
+        <a class="name" href="https://aurora-lyrics.com" target="_blank" rel="noopener">Aurora Lyrics</a>
         <span class="ver" id="ver"></span>
-        <a class="site" href="https://aurora-lyrics.com" target="_blank" rel="noopener noreferrer" title="Open the Aurora Lyrics website">Aurora Lyrics</a>
+        <a class="site" href="marketplace.html" target="_blank" rel="noopener">Add-ons ↗</a>
         <div class="embed-toggle" title="Show add-ons inside this popup">
           <span>Embedded UI</span>
           <button class="switch" id="embedSwitch" type="button" role="switch" aria-checked="false" aria-label="Show embedded add-ons UI" aria-controls="mk"></button>
@@ -34,17 +34,15 @@
               <div class="mk-list" id="mkList">
                 <div class="mk-tools">
                   <div class="mk-tabs" id="mkTabs" role="tablist" aria-label="Add-on categories"></div>
-                  <label class="mk-search">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                    <input id="mkSearch" type="search" placeholder="Search add-ons" aria-label="Search add-ons" autocomplete="off" />
-                  </label>
                 </div>
                 <div class="mk-rows" id="mkRows"></div>
               </div>
             </div>
             <div class="mk-off" id="mkOff">
-              <p>The embedded panel is off. A waffle next to Cast in YouTube Music opens the full marketplace.</p>
-              <button class="btn primary" id="mkOffOpen" type="button">Open full marketplace</button>
+              <div class="market-art">Your add-ons</div>
+              <p>Adjust lyrics, appearance and playback in a new tab.</p>
+              <a class="btn primary" href="marketplace.html" target="_blank" rel="noopener">Manage add-ons ↗</a>
+              <button class="btn" id="mkOffOpen" type="button">Open inside YouTube Music</button>
             </div>
           </section>
 
@@ -66,7 +64,7 @@
             </dl>
 
             <div class="actions">
-              <button class="btn primary" id="openBtn" type="button">Open marketplace</button>
+              <button class="btn primary" id="openBtn" type="button">Open add-ons</button>
               <button class="btn ghost copy" id="copyBtn" type="button" aria-label="Copy diagnostics">
                 <span class="swap">
                   <span class="swap-face swap-idle">Copy diagnostics</span>
@@ -89,6 +87,8 @@
     </div>
 
     <script src="../content/addons-catalog.js"></script>
+    <script src="settings-controls.js"></script>
+    <script src="choices.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>
