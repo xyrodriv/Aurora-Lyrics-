@@ -3719,6 +3719,7 @@
     if (!writers.length && !artist && !provider && !uploader && !maker) return null;
     const footer = makeEl("div", "ym-sl-credits");
     if (credits.alignRight) footer.classList.add("align-right");
+    const communityBanner = provider === "Aurora Community" || provider === "Unison";
     const addBrand = () => {
       if (!credits.providerIcon) return;
       const brand = document.createElement("img");
@@ -3797,9 +3798,9 @@
       }
       row.appendChild(name);
       box.appendChild(row);
-      if (submitted && (writers.length || provider === "Aurora Community")) box.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
+      if (submitted && (writers.length || communityBanner)) box.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
       footer.appendChild(box);
-      if (submitted && !writers.length && provider !== "Aurora Community") {
+      if (submitted && !writers.length && !communityBanner) {
         footer.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
       }
     } else if (submitted) {

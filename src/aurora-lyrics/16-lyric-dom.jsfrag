@@ -291,7 +291,7 @@
     const footer = h("div", { class: "ym-sl-credits" });
     const baseAlignRight = !!alignRight;
     const hasWriters = !!(names && names.length);
-    // Unison keeps the shared rail with its own red skin.
+    // The two community banners keep the date with the provider.
     if (currentProvider === "Unison") {
       footer.classList.add("ym-sl-credits--unison");
       if (!hasWriters) footer.classList.add("ym-sl-credits--no-writers");
@@ -355,7 +355,7 @@
       const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-provider" });
       box.appendChild(buildProviderRow(currentProvider, staticLyricsActive));
       const submitted = formatCreditDate(currentUploader && currentUploader.createdAt);
-      const dateWithProvider = hasWriters || currentProvider === "Aurora Community";
+      const dateWithProvider = hasWriters || currentProvider === "Aurora Community" || currentProvider === "Unison";
       if (submitted && dateWithProvider) {
         box.appendChild(h("span", { class: "ym-sl-provider-date", text: submitted }));
       }
