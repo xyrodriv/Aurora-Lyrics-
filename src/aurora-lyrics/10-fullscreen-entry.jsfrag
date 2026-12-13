@@ -400,8 +400,6 @@
     stopFsNoLyricsAnimation();
     stopFsVideoLayoutMotion();
     stopFsNextUpMove();
-    numericLabels?.clearNumericLabel(fsTimeCurrent);
-    numericLabels?.clearNumericLabel(fsHits?.pillTime);
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -1019,7 +1017,6 @@
    *
    * Built once and patched in place so the artist/track split keeps its
    * different weights. A track change updates the text while the whole block
-   * plays the cover-art scroll/fade; the old per-glyph NumericText transition is
-   * gone from this credit.
+   * plays the cover-art scroll and fade.
    */
 

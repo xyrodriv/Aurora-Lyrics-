@@ -151,8 +151,7 @@
 
      The byline is filled a beat AFTER the track changes, so a title painted on
      the change often has no year yet; syncFsTitleYear() is therefore retried a
-     few times and, when it lands, patches the existing credit in place instead
-     of rebuilding it (a rebuild would restart the numeric glyphs). */
+     few times and patches the existing credit when the year arrives. */
   function readPlayerBarYear() {
     try {
       const bar = document.querySelector("ytmusic-player-bar");
@@ -176,9 +175,7 @@
     return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits"));
   }
 
-  // The credit is built once and patched in place. A track change updates the
-  // plain text and plays the cover-art scroll/fade on the whole block; there is
-  // no per-glyph NumericText layout in this credit.
+  // Keep the credit mounted so track changes can animate the whole block.
   function ensureFsTitleStructure() {
     if (!fsTitleEl) return null;
     if (fsTitleParts && fsTitleParts.inner === fsTitleInner) return fsTitleParts;
@@ -257,10 +254,7 @@
     }, 300);
   }
 
-  // Old credit transition, restored after the NumericText experiment: the
-  // outgoing block lifts and fades on cover art, the text swaps while it is
-  // invisible, then the new block rises and fades in. Duration and distance
-  // match the pre-numeric cover-art animation (240ms out / 340ms in / 22px).
+  // Fade the outgoing credit, swap its text, then bring in the new credit.
   const FS_TITLE_SWAP_MS = 240;
   const FS_TITLE_ENTER_MS = 340;
   const FS_TITLE_SCROLL_PX = 22;

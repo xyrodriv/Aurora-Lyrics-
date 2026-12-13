@@ -222,18 +222,16 @@
   // its own offset fields — the options overlay's Sync tab does.) We skip
   // rewriting a field the user is actively typing in to avoid clobbering the
   // caret.
-  function refreshVideoOffsetControl(motion, countsDown) {
+  function refreshVideoOffsetControl() {
     const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     const text = (ms / 1000).toFixed(1);
     document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
       const range = root.querySelector("input[type=range]");
       const number = root.querySelector("input.ym-sl-offset-number");
-      const value = root.querySelector(".ym-sl-offset-display");
       const applied = root.querySelector(".ym-sl-offset-applied");
       const editing = number && document.activeElement === number;
       if (range && document.activeElement !== range) range.value = String(ms);
-      if (number && !editing) number.value = text;
-      setAuroraNumericLabel(value, text, editing ? undefined : motion, countsDown);
+      if (number && !editing && number.value !== text) number.value = text;
       if (applied) applied.textContent = activeOffsetMode === "video" ? "video" : "song";
     });
   }
@@ -293,7 +291,7 @@
     range.addEventListener("lostpointercapture", end);
   }
 
-  function setVideoOffsetMs(value, save, animateSlider = false) {
+  function setVideoOffsetMs(value, save) {
     const numeric = Number(value);
     const ms = Number.isFinite(numeric)
       // +/- 60s. This clamp is what actually ENFORCES the offset limit — the
@@ -301,7 +299,6 @@
       // advertise it. Keep all three in step.
       ? clamp(Math.round(numeric / 100) * 100, -60000, 60000)
       : 0;
-    const previous = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     if (editingOffsetMode === "video") offsetVideoMs = ms;
     else offsetSongMs = ms;
     // Any manual slider/typed edit is a session-only override of the shared
@@ -320,7 +317,7 @@
       }
       persistVideoOffsets();
     }
-    refreshVideoOffsetControl(animateSlider ? "live" : undefined, ms < previous);
+    refreshVideoOffsetControl();
     renderCommunityOffsetUI();
     lastActiveLine = -1;
     publishSyncState();
@@ -496,7 +493,7 @@
           window.clearTimeout(communityOffsetErrorCopy._copyTimer);
           communityOffsetErrorCopy._copyTimer = 0;
         }
-        setAuroraNumericLabel(communityOffsetErrorCopy, "Copy diagnostics");
+        communityOffsetErrorCopy.textContent = "Copy diagnostics";
         communityOffsetErrorCopy.classList.remove("is-done");
       }
     }
@@ -1317,14 +1314,11 @@
     if (!button) return;
     if (!button.dataset.copyLabel) button.dataset.copyLabel = button.textContent;
     const label = button.dataset.copyLabel;
-    // The same rolling glyphs the fullscreen clock uses. The label is a button,
-    // not a span, but NumericText only needs a container it can replace children
-    // in; its hidden text keeps the accessible name intact.
-    setAuroraNumericLabel(button, ok ? "Copied" : "Copy failed", "tick");
+    button.textContent = ok ? "Copied" : "Copy failed";
     button.classList.toggle("is-done", ok);
     if (button._copyTimer) window.clearTimeout(button._copyTimer);
     button._copyTimer = window.setTimeout(() => {
-      setAuroraNumericLabel(button, label, "tick", true);
+      button.textContent = label;
       button.classList.remove("is-done");
       button._copyTimer = 0;
     }, 1800);

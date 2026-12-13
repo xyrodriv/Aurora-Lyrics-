@@ -505,12 +505,10 @@
       title: "Offset in seconds (typed)",
       "aria-label": "Lyric offset in seconds",
     });
-    const videoOffsetValue = h("span", { class: "ym-sl-offset-display", "aria-hidden": "true", text: "0.0" });
-    const videoOffsetField = h("div", { class: "ym-sl-offset-field" }, videoOffsetNumber, videoOffsetValue);
     const offsetApplied = h("span", { class: "ym-sl-offset-applied", text: "video" });
-    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetField, offsetApplied);
+    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetNumber, offsetApplied);
     videoOffsetRange.addEventListener("input", () => {
-      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true, true);
+      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true);
     });
     attachFineOffsetDrag(videoOffsetRange);
     videoOffsetNumber.addEventListener("input", () => {
@@ -1322,7 +1320,6 @@
     lineScrollEl.addEventListener("pointerleave", clearSungRowHover, { passive: true });
     applySettings(currentSettings);
     document.body.appendChild(panelEl);
-    preloadNumericLabels();
     refreshTrack();
     mountTab();
     mountOptionsPill();

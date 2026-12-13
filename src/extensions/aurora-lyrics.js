@@ -107,7 +107,6 @@
   // Bundled Braccato renderer (the Better Lyrics engine, MIT). Same resolution
   // rule as AMLL: the page world cannot use chrome.runtime.getURL().
   const BRACCATO_CORE_URL = SCRIPT_URL ? new URL("braccato-core.js", SCRIPT_URL).href : "";
-  const NUMERIC_LABEL_URL = SCRIPT_URL ? new URL("numeric-label.js", SCRIPT_URL).href : "";
   // FALLBACK ONLY: the live values come from Aurora Bloom via
   // window.__ymAuroraDynamic.getSettings() — see fullscreenKawarpOptions().
   // These are what the backdrop uses before that handshake lands, and they
@@ -5507,7 +5506,6 @@
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
       transform: translateY(-1px);
     }
-    /* Cover-art and MV credits use the same numeric-only transition. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
       display: flex;
       flex-direction: column;
@@ -5718,8 +5716,7 @@
        pattern .ym-sl-fs-controls uses: hidden at rest, fades in on
        hover/focus-within, and hides again on idle - so the hover rule comes
        first and the idle rule after it, since they carry equal specificity.
-       This opacity/transform transition is the CHROME reveal, not the old
-       track-change credit transition; the credit itself is numeric-only.
+       This opacity/transform transition reveals the fullscreen chrome.
        Side and Lyrics Only are untouched - there the title is part of the
        composition. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-title {
@@ -5826,29 +5823,12 @@
       accent-color: #fff;
       cursor: pointer;
     }
-    .ym-sl-offset-field {
-      position: relative;
-      display: grid;
-      min-width: 0;
-    }
-    .ym-sl-offset-display {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      padding: 0 4px;
-      font-variant-numeric: tabular-nums;
-      color: #fff;
-      white-space: nowrap;
-      pointer-events: none;
-    }
-    .ym-sl-offset-field:focus-within .ym-sl-offset-display { visibility: hidden; }
     .ym-sl-video-offset .ym-sl-offset-number {
-      width: 52px; font-size: 11px; color: transparent; background: rgba(255,255,255,.1);
+      width: 52px; min-width: 0; font-size: 11px; color: #fff; background: rgba(255,255,255,.1);
       border: 0; border-radius: 6px; padding: 2px 4px;
+      font-variant-numeric: tabular-nums;
       -moz-appearance: textfield;
     }
-    .ym-sl-video-offset .ym-sl-offset-number:focus { color: #fff; }
     .ym-sl-video-offset .ym-sl-offset-number::-webkit-outer-spin-button,
     .ym-sl-video-offset .ym-sl-offset-number::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     .ym-sl-video-offset .ym-sl-offset-applied {
@@ -12705,9 +12685,6 @@
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-number:focus {
       box-shadow: inset 0 0 0 1px rgba(224, 16, 64, .55);
     }
-    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-offset-display {
-      padding-inline: 8px;
-    }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset .ym-sl-offset-applied {
       justify-self: end;
       padding: 3px 7px;
@@ -14444,12 +14421,10 @@
       title: "Offset in seconds (typed)",
       "aria-label": "Lyric offset in seconds",
     });
-    const videoOffsetValue = h("span", { class: "ym-sl-offset-display", "aria-hidden": "true", text: "0.0" });
-    const videoOffsetField = h("div", { class: "ym-sl-offset-field" }, videoOffsetNumber, videoOffsetValue);
     const offsetApplied = h("span", { class: "ym-sl-offset-applied", text: "video" });
-    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetField, offsetApplied);
+    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetNumber, offsetApplied);
     videoOffsetRange.addEventListener("input", () => {
-      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true, true);
+      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true);
     });
     attachFineOffsetDrag(videoOffsetRange);
     videoOffsetNumber.addEventListener("input", () => {
@@ -15261,7 +15236,6 @@
     lineScrollEl.addEventListener("pointerleave", clearSungRowHover, { passive: true });
     applySettings(currentSettings);
     document.body.appendChild(panelEl);
-    preloadNumericLabels();
     refreshTrack();
     mountTab();
     mountOptionsPill();
@@ -17051,12 +17025,8 @@
     }
   }
 
-  function clockSeconds(ms) {
-    return Math.max(0, Math.round(Number(ms) / 1000));
-  }
-
   function formatClock(ms) {
-    const total = clockSeconds(ms);
+    const total = Math.max(0, Math.round(Number(ms) / 1000));
     const m = Math.floor(total / 60);
     const s = total % 60;
     return m + ":" + String(s).padStart(2, "0");
@@ -17077,40 +17047,10 @@
   let fsSeekUserAt = 0;
   let fsSeekDragging = false;
 
-  let numericLabels = null;
-  let numericLabelsLoad = null;
-  const fsClockSeconds = new WeakMap();
-
-  function loadNumericLabels() {
-    if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
-      numericLabelsLoad = import(NUMERIC_LABEL_URL)
-        .then((module) => { numericLabels = module; })
-        .catch(() => {});
-    }
-    return numericLabelsLoad;
-  }
-
-  // Start the dynamic import at panel boot so the first Copy click already has
-  // NumericText instead of falling back to a plain text swap.
-  function preloadNumericLabels() {
-    loadNumericLabels();
-  }
-
-  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false, options = {}) {
+  function setFsElapsedClock(label, position) {
     if (!label) return;
-    loadNumericLabels();
-    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock, options);
-    else if (label.textContent !== text) label.textContent = text;
-  }
-
-  function setFsElapsedClock(label, position, scrubbing = false, hidden = false) {
-    if (!label) return;
-    const second = clockSeconds(position);
-    const previous = fsClockSeconds.get(label);
-    if (second === previous) return;
-    fsClockSeconds.set(label, second);
-    const motion = hidden ? undefined : scrubbing ? "live" : second === previous + 1 ? "tick" : undefined;
-    setAuroraNumericLabel(label, formatClock(position), motion, second < previous, true);
+    const text = formatClock(position);
+    if (label.textContent !== text) label.textContent = text;
   }
 
   function syncFullscreenSeekControl(clockOnly = false) {
@@ -17123,11 +17063,7 @@
       performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
     if (!driving) {
       if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
-      if (!clockOnly) {
-        const hidden = fsIdleHidden &&
-          (fsLayoutMode === "background" || (fsStage && fsLayoutMode !== "hits"));
-        setFsElapsedClock(fsTimeCurrent, position, false, hidden);
-      }
+      if (!clockOnly) setFsElapsedClock(fsTimeCurrent, position);
     }
     if (clockOnly) return;
     if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
@@ -18822,8 +18758,8 @@
       const position = Number(fsPlayerSeekRange.value);
       if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
         fsPlayerSeekRange.style.setProperty("--slider-fill", clamp(position / duration * 100, 0, 100) + "%");
-        setFsElapsedClock(fsTimeCurrent, position, true);
-        if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position, true);
+        setFsElapsedClock(fsTimeCurrent, position);
+        if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
       }
       // The bubble tracks the thumb live through the whole drag (input also
       // fires for keyboard arrows, which is the desired behaviour there too).
@@ -20782,8 +20718,6 @@
     stopFsNoLyricsAnimation();
     stopFsVideoLayoutMotion();
     stopFsNextUpMove();
-    numericLabels?.clearNumericLabel(fsTimeCurrent);
-    numericLabels?.clearNumericLabel(fsHits?.pillTime);
 
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -21401,8 +21335,7 @@
    *
    * Built once and patched in place so the artist/track split keeps its
    * different weights. A track change updates the text while the whole block
-   * plays the cover-art scroll/fade; the old per-glyph NumericText transition is
-   * gone from this credit.
+   * plays the cover-art scroll and fade.
    */
 
   /* ---- fullscreen "Next up" list ----------------------------------------
@@ -21558,8 +21491,7 @@
 
      The byline is filled a beat AFTER the track changes, so a title painted on
      the change often has no year yet; syncFsTitleYear() is therefore retried a
-     few times and, when it lands, patches the existing credit in place instead
-     of rebuilding it (a rebuild would restart the numeric glyphs). */
+     few times and patches the existing credit when the year arrives. */
   function readPlayerBarYear() {
     try {
       const bar = document.querySelector("ytmusic-player-bar");
@@ -21583,9 +21515,7 @@
     return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits"));
   }
 
-  // The credit is built once and patched in place. A track change updates the
-  // plain text and plays the cover-art scroll/fade on the whole block; there is
-  // no per-glyph NumericText layout in this credit.
+  // Keep the credit mounted so track changes can animate the whole block.
   function ensureFsTitleStructure() {
     if (!fsTitleEl) return null;
     if (fsTitleParts && fsTitleParts.inner === fsTitleInner) return fsTitleParts;
@@ -21664,10 +21594,7 @@
     }, 300);
   }
 
-  // Old credit transition, restored after the NumericText experiment: the
-  // outgoing block lifts and fades on cover art, the text swaps while it is
-  // invisible, then the new block rises and fades in. Duration and distance
-  // match the pre-numeric cover-art animation (240ms out / 340ms in / 22px).
+  // Fade the outgoing credit, swap its text, then bring in the new credit.
   const FS_TITLE_SWAP_MS = 240;
   const FS_TITLE_ENTER_MS = 340;
   const FS_TITLE_SCROLL_PX = 22;
@@ -22416,18 +22343,16 @@
   // its own offset fields — the options overlay's Sync tab does.) We skip
   // rewriting a field the user is actively typing in to avoid clobbering the
   // caret.
-  function refreshVideoOffsetControl(motion, countsDown) {
+  function refreshVideoOffsetControl() {
     const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     const text = (ms / 1000).toFixed(1);
     document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
       const range = root.querySelector("input[type=range]");
       const number = root.querySelector("input.ym-sl-offset-number");
-      const value = root.querySelector(".ym-sl-offset-display");
       const applied = root.querySelector(".ym-sl-offset-applied");
       const editing = number && document.activeElement === number;
       if (range && document.activeElement !== range) range.value = String(ms);
-      if (number && !editing) number.value = text;
-      setAuroraNumericLabel(value, text, editing ? undefined : motion, countsDown);
+      if (number && !editing && number.value !== text) number.value = text;
       if (applied) applied.textContent = activeOffsetMode === "video" ? "video" : "song";
     });
   }
@@ -22487,7 +22412,7 @@
     range.addEventListener("lostpointercapture", end);
   }
 
-  function setVideoOffsetMs(value, save, animateSlider = false) {
+  function setVideoOffsetMs(value, save) {
     const numeric = Number(value);
     const ms = Number.isFinite(numeric)
       // +/- 60s. This clamp is what actually ENFORCES the offset limit — the
@@ -22495,7 +22420,6 @@
       // advertise it. Keep all three in step.
       ? clamp(Math.round(numeric / 100) * 100, -60000, 60000)
       : 0;
-    const previous = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     if (editingOffsetMode === "video") offsetVideoMs = ms;
     else offsetSongMs = ms;
     // Any manual slider/typed edit is a session-only override of the shared
@@ -22514,7 +22438,7 @@
       }
       persistVideoOffsets();
     }
-    refreshVideoOffsetControl(animateSlider ? "live" : undefined, ms < previous);
+    refreshVideoOffsetControl();
     renderCommunityOffsetUI();
     lastActiveLine = -1;
     publishSyncState();
@@ -22690,7 +22614,7 @@
           window.clearTimeout(communityOffsetErrorCopy._copyTimer);
           communityOffsetErrorCopy._copyTimer = 0;
         }
-        setAuroraNumericLabel(communityOffsetErrorCopy, "Copy diagnostics");
+        communityOffsetErrorCopy.textContent = "Copy diagnostics";
         communityOffsetErrorCopy.classList.remove("is-done");
       }
     }
@@ -23511,14 +23435,11 @@
     if (!button) return;
     if (!button.dataset.copyLabel) button.dataset.copyLabel = button.textContent;
     const label = button.dataset.copyLabel;
-    // The same rolling glyphs the fullscreen clock uses. The label is a button,
-    // not a span, but NumericText only needs a container it can replace children
-    // in; its hidden text keeps the accessible name intact.
-    setAuroraNumericLabel(button, ok ? "Copied" : "Copy failed", "tick");
+    button.textContent = ok ? "Copied" : "Copy failed";
     button.classList.toggle("is-done", ok);
     if (button._copyTimer) window.clearTimeout(button._copyTimer);
     button._copyTimer = window.setTimeout(() => {
-      setAuroraNumericLabel(button, label, "tick", true);
+      button.textContent = label;
       button.classList.remove("is-done");
       button._copyTimer = 0;
     }, 1800);

@@ -1728,12 +1728,8 @@
     }
   }
 
-  function clockSeconds(ms) {
-    return Math.max(0, Math.round(Number(ms) / 1000));
-  }
-
   function formatClock(ms) {
-    const total = clockSeconds(ms);
+    const total = Math.max(0, Math.round(Number(ms) / 1000));
     const m = Math.floor(total / 60);
     const s = total % 60;
     return m + ":" + String(s).padStart(2, "0");
@@ -1754,40 +1750,10 @@
   let fsSeekUserAt = 0;
   let fsSeekDragging = false;
 
-  let numericLabels = null;
-  let numericLabelsLoad = null;
-  const fsClockSeconds = new WeakMap();
-
-  function loadNumericLabels() {
-    if (!numericLabelsLoad && NUMERIC_LABEL_URL) {
-      numericLabelsLoad = import(NUMERIC_LABEL_URL)
-        .then((module) => { numericLabels = module; })
-        .catch(() => {});
-    }
-    return numericLabelsLoad;
-  }
-
-  // Start the dynamic import at panel boot so the first Copy click already has
-  // NumericText instead of falling back to a plain text swap.
-  function preloadNumericLabels() {
-    loadNumericLabels();
-  }
-
-  function setAuroraNumericLabel(label, text, motion, countsDown = false, clock = false, options = {}) {
+  function setFsElapsedClock(label, position) {
     if (!label) return;
-    loadNumericLabels();
-    if (numericLabels) numericLabels.renderNumericLabel(label, text, motion, countsDown, clock, options);
-    else if (label.textContent !== text) label.textContent = text;
-  }
-
-  function setFsElapsedClock(label, position, scrubbing = false, hidden = false) {
-    if (!label) return;
-    const second = clockSeconds(position);
-    const previous = fsClockSeconds.get(label);
-    if (second === previous) return;
-    fsClockSeconds.set(label, second);
-    const motion = hidden ? undefined : scrubbing ? "live" : second === previous + 1 ? "tick" : undefined;
-    setAuroraNumericLabel(label, formatClock(position), motion, second < previous, true);
+    const text = formatClock(position);
+    if (label.textContent !== text) label.textContent = text;
   }
 
   function syncFullscreenSeekControl(clockOnly = false) {
@@ -1800,11 +1766,7 @@
       performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
     if (!driving) {
       if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
-      if (!clockOnly) {
-        const hidden = fsIdleHidden &&
-          (fsLayoutMode === "background" || (fsStage && fsLayoutMode !== "hits"));
-        setFsElapsedClock(fsTimeCurrent, position, false, hidden);
-      }
+      if (!clockOnly) setFsElapsedClock(fsTimeCurrent, position);
     }
     if (clockOnly) return;
     if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
