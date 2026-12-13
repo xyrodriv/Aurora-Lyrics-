@@ -1193,8 +1193,8 @@ width: 150px;
 display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
-          "people people"
-          "writers provider";
+          "people provider"
+          "writers writers";
         align-items: end;
 }
 #SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-people {
@@ -1212,7 +1212,7 @@ grid-area: provider;
         top: auto;
         right: auto;
         left: auto;
-        align-self: end;
+        align-self: start;
         justify-self: end;
         margin: 0;
         transform: none;
@@ -1221,13 +1221,76 @@ grid-area: provider;
 grid-column: 1 / -1;
 }
 #SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-provider-date {
-grid-column: 1;
+grid-column: 2;
         grid-row: 2;
         position: static;
         right: auto;
         bottom: auto;
-        justify-self: start;
-        align-self: end;
-        text-align: left;
+        justify-self: end;
+        align-self: start;
+        text-align: right;
 }
+}
+
+/* Final provider attribution: the people sit at the top left, the provider at
+   the top right of the same row, and the songwriters close the card on a
+   full-width bottom row. The provider skins above keep their surfaces and
+   type; this block owns the order at every width. */
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "people provider"
+    "writers writers";
+  align-items: start;
+}
+
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right {
+  justify-content: flex-start;
+  margin-left: 0;
+  text-align: left;
+}
+
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-people,
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-people {
+  grid-area: people;
+  align-self: start;
+  min-width: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-provider,
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-provider,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-credit-provider {
+  grid-area: provider;
+  position: static;
+  top: auto;
+  right: auto;
+  left: auto;
+  align-self: start;
+  justify-self: end;
+  margin: 0;
+  text-align: left;
+  transform: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-writers {
+  grid-area: writers;
+  width: 100%;
+  padding: 12px 0 0;
+  border-top: 1px solid rgba(255,255,255,.09);
+  border-bottom: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-provider-date,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-provider-date,
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers.align-right > .ym-sl-provider-date {
+  grid-column: 2;
+  grid-row: 2;
+  position: static;
+  right: auto;
+  bottom: auto;
+  justify-self: end;
+  align-self: start;
+  margin: 2px 0 0;
+  text-align: right;
 }

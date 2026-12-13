@@ -61,7 +61,7 @@ body.spicy-renderer-cold-lyrics #SpicyLyricsPage.SpicyRenderer .LyricsContainer 
 
 #SpicyLyricsPage .LyricsContainer .LyricsContent {
 	height: 100%;
-	width: min(100%, 880px);
+	width: 100%;
 	margin-inline: auto;
 	padding-inline: clamp(16px, 5vw, 56px);
 	/* Named query container for the credit rail's compact layout. The host
@@ -768,15 +768,14 @@ body.spicy-renderer-portrait #SpicyLyricsPage .LyricsContainer .LyricsContent {
 		margin-top: 2px;
 	}
 
-	/* The host's final narrow layout: people across the top, writers and
-	   provider sharing the bottom row, so the provider never drops into a
-	   stray middle-right row. */
+	/* Legacy compact grid. The shared stacked rail at the end of
+	   credits-providers.css owns the order. */
 	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-areas:
-			"people people"
-			"writers provider";
+			"people provider"
+			"writers writers";
 		align-items: end;
 	}
 
@@ -797,21 +796,21 @@ body.spicy-renderer-portrait #SpicyLyricsPage .LyricsContainer .LyricsContent {
 		top: auto;
 		right: auto;
 		left: auto;
-		align-self: end;
+		align-self: start;
 		justify-self: end;
 		margin: 0;
 		transform: none;
 	}
 
 	#SpicyLyricsPage.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-provider-date {
-		grid-column: 1;
+		grid-column: 2;
 		grid-row: 2;
 		position: static;
 		right: auto;
 		bottom: auto;
-		justify-self: start;
-		align-self: end;
-		text-align: left;
+		justify-self: end;
+		align-self: start;
+		text-align: right;
 	}
 }
 

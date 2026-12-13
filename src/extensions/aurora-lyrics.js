@@ -9878,17 +9878,14 @@
         height: 150px;
         left: -28px;
       }
-      /* People across the top; writers and provider share the bottom row.
-         This is deliberate rather than relying on flex wrap: once the provider
-         no longer fits beside the people it used to drop into a lone row in the
-         middle right of the card. A two-row grid keeps it anchored to the
-         bottom-right corner at every compact width. */
+      /* Legacy compact grid. The final stacked rail below owns the order:
+         people, then provider, then writers. */
       #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
-          "people people"
-          "writers provider";
+          "people provider"
+          "writers writers";
         align-items: end;
       }
       #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-people {
@@ -9906,7 +9903,7 @@
         top: auto;
         right: auto;
         left: auto;
-        align-self: end;
+        align-self: start;
         justify-self: end;
         margin: 0;
         transform: none;
@@ -9914,18 +9911,76 @@
       #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-artist {
         grid-column: 1 / -1;
       }
-      /* A source with no writers has no bottom-left cell, and its date would
-         otherwise land under the provider. Park it in that empty cell. */
+      /* A source with no writers has no writers row, so the submitted date
+         takes the free cell under the provider and stays next to the credit
+         it belongs to. */
       #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-provider-date {
-        grid-column: 1;
+        grid-column: 2;
         grid-row: 2;
         position: static;
         right: auto;
         bottom: auto;
-        justify-self: start;
-        align-self: end;
-        text-align: left;
+        justify-self: end;
+        align-self: start;
+        text-align: right;
       }
+    }
+    /* Final provider attribution: the people sit at the top left, the provider
+       at the top right of the same row, and the songwriters close the card on a
+       full-width bottom row. The provider skins above keep their surfaces and
+       type; this block owns the order at every width. */
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "people provider"
+        "writers writers";
+      align-items: start;
+    }
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right {
+      justify-content: flex-start;
+      margin-left: 0;
+      text-align: left;
+    }
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-people,
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-people {
+      grid-area: people;
+      align-self: start;
+      min-width: 0;
+    }
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-provider,
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-provider,
+    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-credit-provider {
+      grid-area: provider;
+      position: static;
+      top: auto;
+      right: auto;
+      left: auto;
+      align-self: start;
+      justify-self: end;
+      margin: 0;
+      text-align: left;
+      transform: none;
+    }
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-writers {
+      grid-area: writers;
+      width: 100%;
+      padding: 12px 0 0;
+      border-top: 1px solid rgba(255,255,255,.09);
+      border-bottom: 0;
+    }
+    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-provider-date,
+    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-provider-date,
+    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers.align-right > .ym-sl-provider-date {
+      grid-column: 2;
+      grid-row: 2;
+      position: static;
+      right: auto;
+      bottom: auto;
+      justify-self: end;
+      align-self: start;
+      margin: 2px 0 0;
+      text-align: right;
     }
     tp-yt-paper-tab.ym-sl-tab { position: relative; cursor: pointer; }
     tp-yt-paper-tab.ym-sl-tab .tab-content { pointer-events: none; }
