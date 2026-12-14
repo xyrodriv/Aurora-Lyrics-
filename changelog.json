@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-14",
+      "title": "Lyric requests, global timing and a new Add-ons page",
+      "features": [
+        "Open **Add-ons** from the extension popup to manage your setup and see community contributions.",
+        "Request word-by-word lyrics when a song has no lyrics or only line timing.",
+        "Adjust **Global timing** in Options under Sync & timing. Reset it to zero to share community offsets.",
+        "See updated Aurora Community and Unison credits at the end of a song."
+      ],
+      "fixes": [
+        "Switching songs clears outdated lyric search results."
+      ]
+    },
+    {
       "version": "1.9.0",
       "date": "2026-12-07",
       "title": "Spicy Lyrics API fix",

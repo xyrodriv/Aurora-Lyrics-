@@ -1,6 +1,6 @@
 # Aurora Lyrics Privacy Policy
 
-**Last updated:** 7 December 2026
+**Last updated:** 14 December 2026
 
 Aurora Lyrics is a browser extension for YouTube Music. This document explains what it does with your information.
 
@@ -13,6 +13,12 @@ No account, analytics, or telemetry. The optional community-offset feature can s
 ## Community uploads
 
 Using `/upload-ttml` in the Aurora Lyrics Discord server is optional. The bot sends your Discord user ID, display name, and avatar URL to the Aurora Community API along with the TTML file and track link. Approved uploads display your display name and avatar publicly in the lyrics panel, and may appear on a public maker profile with the aggregate views for each synced track. A maker may also sign in to add optional social links and choose a profile background; those details are public. Staff can remove an upload; ask in Discord if you want one taken down. Do not upload lyrics or a sync you do not have permission to share.
+
+## Lyric requests
+
+When you open the lyric request dialog, the extension checks whether the track has already been requested. It sends the Aurora Community API the YouTube video ID, track duration and type, lyric provider, timing quality, and a random ID generated in your browser. This status check happens before you confirm. It does not post a request.
+
+If you send or support a request, the API records your vote with the video ID, time, a hash of the browser ID to prevent duplicate votes, and a hash of your IP address to limit abuse. The API can look up the track on YouTube. The Aurora Lyrics Discord server shows the track details, link, lyric availability and listener count. The public request does not show your name, browser ID or IP address.
 
 ## Community offsets
 
@@ -34,6 +40,7 @@ Aurora Lyrics stores data locally with `chrome.storage.local` and with the YouTu
 
 The YouTube Music page's localStorage holds:
 
+- A random ID for lyric requests and the last known listener count for tracks you supported.
 - The optional community-offset display name, so you do not have to retype it.
 - The owner token for an offset you posted, so Undo works after a reload.
 - Per-video offset values and fullscreen layout/rating choices.
@@ -129,11 +136,11 @@ request is never made.
 
 ## Limited Use
 
-Aurora Lyrics uses the information it accesses only to provide its single purpose: synced lyrics. It does not sell that information, use it for advertising, or transfer it to anyone except the lyric services listed above, or where the law requires it. The Spicy SDK's verification frame processes the IP address and technical details described above for its human check under the [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk). This use follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
+Aurora Lyrics uses the information it accesses only to provide its single purpose: synced lyrics. It does not sell that information, use it for advertising, or share it outside the services and purposes described in this policy, except where the law requires it. The Spicy SDK's verification frame processes the IP address and technical details described above for its human check under the [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk). This use follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
 ## Children
 
-Aurora Lyrics is not directed at children and collects no data from anyone, including children under 13.
+Aurora Lyrics is not directed at children under 13.
 
 ## Changes
 
