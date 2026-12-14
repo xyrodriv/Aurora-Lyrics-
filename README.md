@@ -1,6 +1,6 @@
 # Aurora Lyrics
 
-Synced lyrics for YouTube Music, with a bit of taste.
+[**Add Aurora Lyrics to Chrome**](https://chromewebstore.google.com/detail/aurora-lyrics-for-youtube/ojpjfkckobooccdoajbkojnlojggmebi) · [Website](https://aurora-lyrics.com/) · [Installation help](https://aurora-lyrics.com/install/)
 
 Aurora Lyrics is a Manifest V3 extension that puts karaoke-grade lyrics next to
 whatever you are playing — in the side panel, in a fullscreen composition, or in
@@ -73,6 +73,10 @@ On a fresh profile, Aurora Lyrics, Kawarp and Animated Artwork
 arrive enabled; the rest are opt-in.
 
 ## Installing
+
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/aurora-lyrics-for-youtube/ojpjfkckobooccdoajbkojnlojggmebi), refresh [YouTube Music](https://music.youtube.com/), then play a song and open **Lyrics** beside the queue.
+
+### Loading a local build
 
 1. Open `chrome://extensions` (or `edge://`, `brave://`).
 2. Turn on **Developer mode**.
