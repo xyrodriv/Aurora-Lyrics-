@@ -103,6 +103,26 @@ const root = path.resolve(__dirname, "..");
     await p.click("[data-card=ytmod-spicy-lyrics] a");
     await p.waitForSelector(".mk-settings");
     assert.equal(await p.locator(".sample").count(), 0);
+    const timing = p.locator("[data-setting=globalOffsetMs] input");
+    assert.equal(await timing.count(), 0);
+    await t.evaluate(() => {
+      window.addEventListener("message", ({data}) => {
+        if (data?.type === "ytmod-settings" && data.id === "ytmod-spicy-lyrics" && data.settings.globalOffsetMs != null)
+          window.timingSetting = data.settings.globalOffsetMs;
+      });
+    });
+    // Exercise the isolated content script with trusted gestures on the Options controls.
+    await t.evaluate(() => {
+      const row = document.createElement("div");
+      row.className = "ym-sl-global-timing";
+      row.innerHTML = '<input class="ym-sl-global-range" type="range" min="-2000" max="2000" step="10" value="0"><button class="ym-sl-global-reset">Reset</button>';
+      document.body.append(row);
+    });
+    await t.locator(".ym-sl-global-range").press("ArrowLeft");
+    await t.waitForFunction(() => window.timingSetting === -10);
+    await t.locator(".ym-sl-global-reset").press("Enter");
+    await t.waitForFunction(() => window.timingSetting === 0);
+    await t.locator(".ym-sl-global-timing").evaluate(el => el.remove());
     await p
       .locator('input[accept*=".ttf"]')
       .setInputFiles(path.join(root, "src/extensions/fonts/LyricsBold.woff2"));
@@ -129,6 +149,7 @@ const root = path.resolve(__dirname, "..");
     await popup.waitForFunction(() => document.querySelector("#pages").clientHeight >= 420);
     await popup.locator('[aria-label="Open Aurora Lyrics details"]').click();
     await popup.waitForSelector(".mk-settings");
+    assert.equal(await popup.locator("[data-setting=globalOffsetMs] input").count(), 0);
     await p.click("#back");
     await p.click("[data-filter=Appearance]");
     assert.equal(await p.locator("article").count(), 7);

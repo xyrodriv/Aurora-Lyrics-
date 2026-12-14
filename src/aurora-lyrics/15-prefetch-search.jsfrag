@@ -480,8 +480,9 @@
       closeSearchPanelAnimated();
       return;
     }
-    if (!reopening) {
+    if (!reopening || panel._recording !== getTrackKey(getCurrentTrack())) {
       const track = getCurrentTrack();
+      panel._recording = getTrackKey(track);
       syncSearchTrackDuration(panel, track);
       panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
       panel._results.replaceChildren();
@@ -513,6 +514,8 @@
     const panel = ensureSearchPanel();
     // Enter in the input can still submit the form around a disabled button.
     if (panel._submit && panel._submit.disabled) return;
+    const recording = panel._recording;
+    if (!recording || recording !== getTrackKey(getCurrentTrack())) return closeSearchPanelAnimated(false);
     const query = (panel._input.value || "").trim();
     if (!query) {
       panel._status.textContent = "Type a song title or artist first.";
@@ -529,6 +532,7 @@
     try {
       const response = await fetchLrclibJson(`${LRCLIB_SEARCH_API}?${params.toString()}`, controller.signal);
       if (controller.signal.aborted || requestId !== searchRequestSeq) return;
+      if (recording !== getTrackKey(getCurrentTrack())) return closeSearchPanelAnimated(false);
       searchAbortController = null;
       if (!response.ok) throw new Error("LRCLIB search returned HTTP " + response.status);
       const list = Array.isArray(response.data) ? response.data : [];
@@ -579,7 +583,14 @@
     row.append(h("span", { class: "ym-sl-search-info" }, name, meta), timing);
     row.disabled = !hasSync && !hasPlain;
     if (!row.disabled) {
-      row.addEventListener("click", () => applySearchResult(item, panel._remember.checked, status));
+      const recording = panel._recording;
+      row.addEventListener("click", () => {
+        if (!recording || recording !== currentTrackKey || recording !== getTrackKey(getCurrentTrack())) {
+          closeSearchPanelAnimated(false);
+          return;
+        }
+        applySearchResult(item, panel._remember.checked, status);
+      });
     }
     return h("li", {}, row);
   }
@@ -623,7 +634,8 @@
   async function syncTrackLyrics(force) {
     const track = getCurrentTrack();
     if (searchPanelEl?.isConnected && !searchPanelEl.classList.contains("hidden")) {
-      syncSearchTrackDuration(searchPanelEl, track);
+      if (searchPanelEl._recording !== getTrackKey(track)) closeSearchPanelAnimated(false);
+      else syncSearchTrackDuration(searchPanelEl, track);
     }
     const key = getTrackKey(track);
     if (!key) return;
@@ -680,7 +692,7 @@
       manualLyricsTrackKey = "";
       currentTrackKey = "";
     }
-    if (key === currentTrackKey) return;
+    if (key === currentTrackKey && !force) return;
 
     currentTrackKey = key;
     // A prefetch belongs to the track that was current when it started. Abort

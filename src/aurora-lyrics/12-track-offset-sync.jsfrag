@@ -26,6 +26,12 @@
   }
 
   function getTrackKey(track) {
+    if (!track?.title) return "";
+    if (/^[\w-]{11}$/.test(track.videoId || "")) return "v:" + track.videoId;
+    return legacyTrackKey(track);
+  }
+
+  function legacyTrackKey(track) {
     if (!track || !track.title) return "";
     return [track.artist || "", track.title].join("::").toLowerCase();
   }
@@ -189,14 +195,24 @@
     return activeOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
   }
 
-  function getOffsetForLine() {
-    if (editorPreviewDraft) return 0;
-    return getActiveOffsetMs();
-  }
-
+  // Personal latency compensation belongs to playback only. Track settings,
+  // shared offsets and TTML exports always use the unmodified track value.
   function getOffsetForPosition() {
     if (editorPreviewDraft) return 0;
-    return getActiveOffsetMs();
+    return getActiveOffsetMs() + currentSettings.globalOffsetMs;
+  }
+
+  function syncGlobalTimingControl(row) {
+    const ms = currentSettings.globalOffsetMs;
+    const range = row.querySelector(".ym-sl-global-range");
+    const label = (ms > 0 ? "+" : "") + ms + " ms";
+    if (range.valueAsNumber !== ms) range.value = String(ms);
+    range.setAttribute("aria-valuetext", label);
+    row.querySelector(".ym-sl-global-value").textContent = label;
+  }
+
+  function getOffsetForLine() {
+    return getOffsetForPosition();
   }
 
   // Auto-select which slot is applied: a music video uses the video offset, an
@@ -223,8 +239,16 @@
   // rewriting a field the user is actively typing in to avoid clobbering the
   // caret.
   function refreshVideoOffsetControl() {
+    document.querySelectorAll(".ym-sl-global-timing").forEach(syncGlobalTimingControl);
     const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     const text = (ms / 1000).toFixed(1);
+    const globalMs = currentSettings.globalOffsetMs;
+    document.querySelectorAll(".ym-sl-global-offset-note").forEach((el) => {
+      el.hidden = !globalMs;
+      const total = ms + globalMs;
+      el.textContent = globalMs ? "Global timing " + (globalMs > 0 ? "+" : "") + globalMs +
+        " ms. Combined offset " + (total > 0 ? "+" : "") + total + " ms." : "";
+    });
     document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
       const range = root.querySelector("input[type=range]");
       const number = root.querySelector("input.ym-sl-offset-number");
@@ -454,6 +478,7 @@
     // local slider edits but cannot upload. Undo/report stay available when an
     // older shared offset is already on screen.
     const localOnly = currentProvider === "Aurora Community";
+    const globalTiming = currentSettings.globalOffsetMs !== 0;
     const show = (el, visible) => { if (el) el.classList.toggle("hidden", !visible); };
     const statusText = communityOffsetNotice || "";
     const setStatus = (fallback, state) => {
@@ -466,7 +491,8 @@
     // summary; this card carries the details a report needs.
     // A cover-art track has no offset UI to fail, so a failed GET must not sit
     // under the "only for music videos" line.
-    const showError = !!communityOffsetErrorInfo && !hasNoVideo;
+    const showError = !!communityOffsetErrorInfo && !hasNoVideo &&
+      !(globalTiming && communityOffsetErrorInfo.action === "post");
     const errorRef = showError ? (communityOffsetErrorInfo.ref || "unknown") : "";
     const errorChanged = errorRef !== communityOffsetErrorRenderedRef;
     if (communityOffsetError) {
@@ -499,7 +525,7 @@
     }
     communityOffsetErrorRenderedRef = errorRef;
 
-    communityOffsetPostButton.disabled = busy;
+    communityOffsetPostButton.disabled = busy || globalTiming;
     communityOffsetUndoButton.disabled = busy;
     communityOffsetReportButton.disabled = busy;
     communityOffsetName.disabled = busy;
@@ -551,6 +577,18 @@
       show(communityOffsetPostButton, false);
       show(communityOffsetUndoButton, owner);
       show(communityOffsetReportButton, !owner && !communityOffsetReported.has(offset.id));
+      return;
+    }
+
+    if (globalTiming) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, true);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      communityOffsetStatus.dataset.state = "none";
+      communityOffsetStatus.title = "";
+      communityOffsetStatus.textContent = "Reset Global timing to 0 ms to post an offset.";
       return;
     }
 
@@ -698,6 +736,10 @@
   // click never shows a dialog; postCommunityOffset runs it again as the
   // request's own guard.
   function communityOffsetPostReady() {
+    if (currentSettings.globalOffsetMs !== 0) {
+      renderCommunityOffsetUI();
+      return false;
+    }
     if (communityOffsetBusy) return false;
     if (currentProvider === "Aurora Community") {
       communityOffsetNotice = "Aurora Community lyrics use local-only offsets.";
@@ -1005,9 +1047,38 @@
       btn.classList.add("hidden");
       return;
     }
+    const copy = btn.parentElement?.querySelector(".ym-sl-legacy-copy");
+    if (copy) copy.hidden = true;
     let saved = null;
     try {
       saved = await getSavedLyricsFile(key);
+      if (copy && key.startsWith("v:") && key === getTrackKey(getCurrentTrack())) {
+        const old = legacyTrackKey(getCurrentTrack());
+        const file = !saved && await getSavedLyricsFile(old);
+        const pick = !saved && !file && !isManualLyricsPersistent(key) && isManualLyricsPersistent(old);
+        const offsets = !videoOffsets[key] && videoOffsets[old];
+        if ((file || pick || offsets) && key === getTrackKey(getCurrentTrack())) {
+          copy.hidden = false;
+          copy.textContent = "Use older " + [file ? "file" : pick ? "match" : "", offsets ? "offsets" : ""].filter(Boolean).join(" and ");
+          copy.onclick = async () => {
+            if (key !== getTrackKey(getCurrentTrack()) || key !== currentTrackKey) return;
+            copy.disabled = true;
+            try {
+              if (file && !await getSavedLyricsFile(key)) await saveLyricsFile(key, file);
+              if (key !== getTrackKey(getCurrentTrack())) return;
+              if (pick && isManualLyricsPersistent(old)) cacheLyricsPersistent(key, getLyricsPersistent(old), {manual:true});
+              if (offsets && !videoOffsets[key]) {
+                videoOffsets[key] = {...offsets};
+                persistVideoOffsets();
+              }
+              manualLyricsTrackKey = "";
+              currentTrackKey = "";
+              syncTrackLyrics();
+            } catch { setFileImportedNote("Couldn’t copy older lyrics for this recording."); }
+            finally { copy.disabled = false; }
+          };
+        }
+      }
     } catch (error) {
       saved = null;
     }

@@ -276,6 +276,15 @@
         class: "ym-sl-braccato",
         "aria-live": "off",
       });
+      braccatoMount.addEventListener("click", event => {
+        if (!editorPreviewDraft) return;
+        const line = event.target.closest?.(".blyrics--line");
+        if (!line) return;
+        const word = event.target.closest(".blyrics--word");
+        if (editDraftAt(Number(word?.dataset.time ?? line.dataset.time)*1000, Number(line.dataset.time)*1000, undefined, word?.dataset.content)) {
+          event.stopPropagation();
+        }
+      }, true);
       lineScrollEl.appendChild(braccatoMount);
     }
     if (panelEl) panelEl.classList.add("BraccatoRenderer");

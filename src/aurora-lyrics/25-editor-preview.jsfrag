@@ -1,5 +1,20 @@
   let editorPreviewDraft = null;
 
+  // Preview clicks carry lyric time, never the user's playback offset.
+  function editDraftAt(at, lineStart = at, bg, text) {
+    if (!editorPreviewDraft || !Number.isFinite(at) || at < 0) return false;
+    const host = document.getElementById("aurora-ttml-host");
+    if (!host || getCurrentTrack()?.videoId !== editorPreviewDraft.videoId) return false;
+    const detail = { videoId: editorPreviewDraft.videoId, at, lineStart, bg, text };
+    return !host.dispatchEvent(new CustomEvent("aurora-ttml-edit-at", {detail, cancelable:true}));
+  }
+
+  function editDraftWord(model, target, bg) {
+    if (!editorPreviewDraft) return false;
+    const word = model.Syllables?.Lead?.find(w => w.HTMLElement?.contains(target));
+    return editDraftAt(word?.StartTime ?? model.StartTime, model.StartTime, bg, word?.Text);
+  }
+
   function beginDraftPreview(videoId, xml) {
     const track = getCurrentTrack();
     if (!panelEl || fsActive || editorPreviewDraft || !track || track.videoId !== videoId ||
@@ -19,6 +34,7 @@
       wasStatic: staticLyricsActive,
       warning: currentWordSyncQualityWarning,
     };
+    publishSyncState();
     activeTrackAbort?.abort();
     activeTrackAbort = null;
     ++trackRequestSeq;
@@ -41,6 +57,7 @@
     const draft = editorPreviewDraft;
     if (!draft || draft.videoId !== videoId) return;
     editorPreviewDraft = null;
+    publishSyncState();
     panelEl?.classList.remove("ym-sl-editor-draft");
     currentLyricsIsTTML = draft.wasTTML;
     staticLyricsActive = draft.wasStatic;

@@ -536,6 +536,12 @@
       flex-direction: column;
       gap: 12px;
     }
+    .ym-sl-global-offset-note:not([hidden]) {
+      font-size: 13px;
+      line-height: 1.45;
+      color: rgba(255,255,255,.78);
+      font-variant-numeric: tabular-nums;
+    }
     .ym-sl-options-body .ym-sl-video-offset {
       margin-top: 2px;
       padding-top: 4px;
@@ -4638,6 +4644,7 @@
         & > .ym-sl-search { max-height: calc(100% - 110px); }
       }
     }
+    .ym-sl-legacy-copy[hidden] { display:none !important; }
     .ym-sl-search.hidden { display: none !important; }
     .ym-sl-search.ym-sl-search-closing { pointer-events: none; }
     .ym-sl-search > * { flex: none; }
@@ -10362,6 +10369,35 @@
       line-height: 1.5;
     }
 
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-global-timing {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 68px auto;
+      gap: 10px;
+      align-items: center;
+      color: var(--op-text);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-global-range {
+      width: 100%;
+      margin: 0;
+      min-width: 0;
+      accent-color: var(--op-red);
+      cursor: pointer;
+    }
+    .ym-sl-global-value { text-align: right; white-space: nowrap; }
+    .ym-sl-global-reset {
+      border: 1px solid var(--op-line);
+      border-radius: 9px;
+      background: transparent;
+      color: inherit;
+      padding: 6px 10px;
+      font: inherit;
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+    .ym-sl-global-reset:hover { background: var(--op-red-wash); }
+    .ym-sl-global-timing :focus-visible { outline: 2px solid var(--op-red); outline-offset: 2px; }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset {
       display: grid;
       grid-template-columns: auto minmax(80px, 1fr) 64px auto;

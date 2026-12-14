@@ -493,6 +493,7 @@
       const player = window.YTMod && window.YTMod.player;
       if (!player || typeof player.seek !== "function") return;
       const start = Math.max(0, ms);
+      if (editDraftAt(data.wordMs ?? start, start, data.background, data.wordText)) return;
       const offset = typeof getOffsetForLine === "function" ? getOffsetForLine(start) : 0;
       player.seek(Math.max(0, start + offset));
       // The frame is fed lyric time, not player time; the offset stays in the

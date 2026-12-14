@@ -489,6 +489,7 @@
     smoothScrolling: true,
     scrollLeadEnabled: false,
     scrollLeadMs: 250,
+    globalOffsetMs: 0,
     // Fullscreen without the Fullscreen API: the overlay is a fixed, inset-0
     // surface already, so requesting native fullscreen is the ONLY thing that
     // takes over the display. OFF by default, which keeps the previous behaviour
@@ -647,9 +648,23 @@
     }
   }
 
+  const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+
+  function refreshGlobalTiming(previousGlobalOffset) {
+    currentSettings.globalOffsetMs = clamp(Math.round(finite(currentSettings.globalOffsetMs, 0) / 10) * 10, -2000, 2000);
+    if (previousGlobalOffset !== currentSettings.globalOffsetMs) {
+      if (currentSettings.globalOffsetMs) closeCommunityOffsetGuide(false);
+      lastActiveLine = -1;
+      refreshVideoOffsetControl();
+      renderCommunityOffsetUI();
+      publishSyncState();
+    }
+  }
+
   function applySettings(next) {
     const prevAutoTranslate = currentSettings.autoTranslate;
     const prevSize = currentSettings.size;
+    const previousGlobalOffset = currentSettings.globalOffsetMs;
     // Only merge a plain object. `Object.assign` will happily spread a string or
     // an array by index, so a corrupted stored value would inject junk keys
     // ("0", "1", ...) into the settings object and leave it permanently out of
@@ -667,7 +682,6 @@
     const previousWordRenderer = currentSettings.wordRenderer;
     const previousLineRenderer = currentSettings.lineRenderer;
     currentSettings = Object.assign({}, currentSettings, incoming);
-    const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
     const booleanValue = (value, fallback) => {
       if (value == null) return fallback;
       if (typeof value === "string") return !/^(false|0|off|no)$/i.test(value.trim());
@@ -707,6 +721,7 @@
       currentSettings.scrollLeadEnabled,
       DEFAULT_SETTINGS.scrollLeadEnabled
     );
+    refreshGlobalTiming(previousGlobalOffset);
     currentSettings.scrollLeadMs = clamp(
       finite(currentSettings.scrollLeadMs, DEFAULT_SETTINGS.scrollLeadMs),
       0,

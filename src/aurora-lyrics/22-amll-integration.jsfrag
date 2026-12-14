@@ -1632,6 +1632,15 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           if (!group || !group.mainLine) continue;
           let lineEl = null;
           try { lineEl = group.mainLine.getElement(); } catch (err) {}
+          if (editorPreviewDraft) {
+            const source = lineEl === el ? group.mainLine : group.bgLine?.getElement?.() === el ? group.bgLine : null;
+            if (source) {
+              const ln = source.getLine();
+              const word = source.splittedWords?.find(w => w.mainElement?.contains(ev.target));
+              const start = ln.__ymSeekStartMs ?? ln.startTime;
+              if (editDraftAt(word?.startTime ?? start, start, !!ln.isBG, word?.word)) return;
+            }
+          }
           if (lineEl !== el) continue;
           const ln = group.mainLine.getLine();
           const at = Number(ln.__ymSeekStartMs ?? ln.startTime);

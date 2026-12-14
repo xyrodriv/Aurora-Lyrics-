@@ -205,11 +205,11 @@
      every change and retained by the bus, so a PiP opened mid-track replays it. */
   function publishSyncState() {
     if (!window.YTMod || !window.YTMod.bus) return;
-    window.YTMod.bus.emit("lyrics:sync", { offsetMs: getActiveOffsetMs() });
+    window.YTMod.bus.emit("lyrics:sync", { offsetMs: getOffsetForPosition() });
     // Observability: confirm the sync topic is firing and what it carries, without
     // dumping the console. Inspect <html data-ym-lyric-sync="...">.
     try {
-      document.documentElement.dataset.ymLyricSync = formatOffset(getActiveOffsetMs());
+      document.documentElement.dataset.ymLyricSync = (getOffsetForPosition() / 1000).toFixed(2) + "s";
     } catch (e) {}
   }
 
@@ -325,7 +325,8 @@
       const noKaraoke = !!(contentLine.LineTimed || !contentLine.Timed);
       appendWords(lineElement, lineModel, lead.Syllables, false, noKaraoke);
       appendTranslation(lineElement, index, -1);
-      lineElement.addEventListener("click", () => {
+      lineElement.addEventListener("click", (event) => {
+        if (editDraftWord(lineModel, event.target, false)) return;
         if (window.YTMod && window.YTMod.player) {
           window.YTMod.player.seek(Math.max(0, lineModel.StartTime + getOffsetForLine(lineModel.StartTime)));
         }
@@ -358,7 +359,8 @@
         }
         appendWords(backgroundElement, backgroundModel, background.Syllables, true, noKaraoke);
         appendTranslation(backgroundElement, index, backgroundIndex);
-        backgroundElement.addEventListener("click", () => {
+        backgroundElement.addEventListener("click", (event) => {
+          if (editDraftWord(backgroundModel, event.target, true)) return;
           if (window.YTMod && window.YTMod.player) {
             // Same rule as the lead line above: the media has to run `offset` ms
             // past the lyric's own timestamp before that line is the one playing.

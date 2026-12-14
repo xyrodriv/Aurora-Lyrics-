@@ -1904,6 +1904,7 @@
     smoothScrolling: true,
     scrollLeadEnabled: false,
     scrollLeadMs: 250,
+    globalOffsetMs: 0,
     // Fullscreen without the Fullscreen API: the overlay is a fixed, inset-0
     // surface already, so requesting native fullscreen is the ONLY thing that
     // takes over the display. OFF by default, which keeps the previous behaviour
@@ -2062,9 +2063,23 @@
     }
   }
 
+  const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+
+  function refreshGlobalTiming(previousGlobalOffset) {
+    currentSettings.globalOffsetMs = clamp(Math.round(finite(currentSettings.globalOffsetMs, 0) / 10) * 10, -2000, 2000);
+    if (previousGlobalOffset !== currentSettings.globalOffsetMs) {
+      if (currentSettings.globalOffsetMs) closeCommunityOffsetGuide(false);
+      lastActiveLine = -1;
+      refreshVideoOffsetControl();
+      renderCommunityOffsetUI();
+      publishSyncState();
+    }
+  }
+
   function applySettings(next) {
     const prevAutoTranslate = currentSettings.autoTranslate;
     const prevSize = currentSettings.size;
+    const previousGlobalOffset = currentSettings.globalOffsetMs;
     // Only merge a plain object. `Object.assign` will happily spread a string or
     // an array by index, so a corrupted stored value would inject junk keys
     // ("0", "1", ...) into the settings object and leave it permanently out of
@@ -2082,7 +2097,6 @@
     const previousWordRenderer = currentSettings.wordRenderer;
     const previousLineRenderer = currentSettings.lineRenderer;
     currentSettings = Object.assign({}, currentSettings, incoming);
-    const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
     const booleanValue = (value, fallback) => {
       if (value == null) return fallback;
       if (typeof value === "string") return !/^(false|0|off|no)$/i.test(value.trim());
@@ -2122,6 +2136,7 @@
       currentSettings.scrollLeadEnabled,
       DEFAULT_SETTINGS.scrollLeadEnabled
     );
+    refreshGlobalTiming(previousGlobalOffset);
     currentSettings.scrollLeadMs = clamp(
       finite(currentSettings.scrollLeadMs, DEFAULT_SETTINGS.scrollLeadMs),
       0,
@@ -2851,6 +2866,12 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+    }
+    .ym-sl-global-offset-note:not([hidden]) {
+      font-size: 13px;
+      line-height: 1.45;
+      color: rgba(255,255,255,.78);
+      font-variant-numeric: tabular-nums;
     }
     .ym-sl-options-body .ym-sl-video-offset {
       margin-top: 2px;
@@ -6954,6 +6975,7 @@
         & > .ym-sl-search { max-height: calc(100% - 110px); }
       }
     }
+    .ym-sl-legacy-copy[hidden] { display:none !important; }
     .ym-sl-search.hidden { display: none !important; }
     .ym-sl-search.ym-sl-search-closing { pointer-events: none; }
     .ym-sl-search > * { flex: none; }
@@ -12845,6 +12867,35 @@
       line-height: 1.5;
     }
 
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-global-timing {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 68px auto;
+      gap: 10px;
+      align-items: center;
+      color: var(--op-text);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .ym-sl-options-overlay.ym-sl-op2 .ym-sl-global-range {
+      width: 100%;
+      margin: 0;
+      min-width: 0;
+      accent-color: var(--op-red);
+      cursor: pointer;
+    }
+    .ym-sl-global-value { text-align: right; white-space: nowrap; }
+    .ym-sl-global-reset {
+      border: 1px solid var(--op-line);
+      border-radius: 9px;
+      background: transparent;
+      color: inherit;
+      padding: 6px 10px;
+      font: inherit;
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+    .ym-sl-global-reset:hover { background: var(--op-red-wash); }
+    .ym-sl-global-timing :focus-visible { outline: 2px solid var(--op-red); outline-offset: 2px; }
     .ym-sl-options-overlay.ym-sl-op2 .ym-sl-op-page .ym-sl-video-offset {
       display: grid;
       grid-template-columns: auto minmax(80px, 1fr) 64px auto;
@@ -14586,6 +14637,24 @@
       event.target.value = "";
     });
 
+    const globalRange = h("input", {
+      class: "ym-sl-global-range", type: "range", min: "-2000", max: "2000", step: "10",
+      value: String(currentSettings.globalOffsetMs), "aria-label": "Global timing in milliseconds"
+    });
+    const globalReset = h("button", {
+      class: "ym-sl-global-reset", type: "button", text: "Reset", "aria-label": "Reset global timing"
+    });
+    const globalControl = h("div", { class: "ym-sl-global-timing" },
+      globalRange, h("output", { class: "ym-sl-global-value" }), globalReset);
+    syncGlobalTimingControl(globalControl);
+    const previewGlobalTiming = (ms) => {
+      const previous = currentSettings.globalOffsetMs;
+      currentSettings.globalOffsetMs = ms;
+      refreshGlobalTiming(previous);
+    };
+    globalRange.addEventListener("input", () => previewGlobalTiming(globalRange.valueAsNumber));
+    globalReset.addEventListener("click", () => previewGlobalTiming(0));
+
     const videoOffsetWrap = h("div", { class: "ym-sl-video-offset", title: "Shift lyric timing for this track" });
     const videoOffsetLabel = h("span", { text: "Offset" });
     // "Video vs Song" offset-scope picker removed:
@@ -14808,6 +14877,11 @@
       text: "Delete saved",
     });
     deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
+    const legacyCopy = h("button", {
+      type:"button", class:"ym-sl-import ym-sl-legacy-copy",
+      title:"Copy older title-based settings to this recording only",
+    });
+    legacyCopy.hidden = true;
 
     // (H) Cache section. Spicy Lyrics, Aurora Community and Unison results are
     // cached for up to 30 days; this exposes an explicit purge so a stale or
@@ -14980,13 +15054,19 @@
     },
       optionPageHead(
         "Sync & timing",
-        "Nudge the lyrics into place for this track, then share the fix with everyone."
+        "Negative values show lyrics earlier. Positive values show them later."
       ),
       optionCard(
-        "Offset",
-        "Nudge the lyrics earlier or later for this track, then post the fix to share it with everyone.",
+        "Track offset",
+        "Adjust this track on top of global timing.",
         videoOffsetWrap,
+        h("div", { class: "ym-sl-global-offset-note", hidden: true }),
         communityOffsetWrap
+      ),
+      optionCard(
+        "Global timing",
+        "Applies to every song. Set to 0 ms to share community offsets.",
+        globalControl
       )
     );
 
@@ -15023,7 +15103,7 @@
         "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
         importMode,
         h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
-        fileImportedNote
+        legacyCopy, fileImportedNote
       ),
       optionCard(
         "Export",
@@ -22344,6 +22424,12 @@
   }
 
   function getTrackKey(track) {
+    if (!track?.title) return "";
+    if (/^[\w-]{11}$/.test(track.videoId || "")) return "v:" + track.videoId;
+    return legacyTrackKey(track);
+  }
+
+  function legacyTrackKey(track) {
     if (!track || !track.title) return "";
     return [track.artist || "", track.title].join("::").toLowerCase();
   }
@@ -22507,14 +22593,24 @@
     return activeOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
   }
 
-  function getOffsetForLine() {
-    if (editorPreviewDraft) return 0;
-    return getActiveOffsetMs();
-  }
-
+  // Personal latency compensation belongs to playback only. Track settings,
+  // shared offsets and TTML exports always use the unmodified track value.
   function getOffsetForPosition() {
     if (editorPreviewDraft) return 0;
-    return getActiveOffsetMs();
+    return getActiveOffsetMs() + currentSettings.globalOffsetMs;
+  }
+
+  function syncGlobalTimingControl(row) {
+    const ms = currentSettings.globalOffsetMs;
+    const range = row.querySelector(".ym-sl-global-range");
+    const label = (ms > 0 ? "+" : "") + ms + " ms";
+    if (range.valueAsNumber !== ms) range.value = String(ms);
+    range.setAttribute("aria-valuetext", label);
+    row.querySelector(".ym-sl-global-value").textContent = label;
+  }
+
+  function getOffsetForLine() {
+    return getOffsetForPosition();
   }
 
   // Auto-select which slot is applied: a music video uses the video offset, an
@@ -22541,8 +22637,16 @@
   // rewriting a field the user is actively typing in to avoid clobbering the
   // caret.
   function refreshVideoOffsetControl() {
+    document.querySelectorAll(".ym-sl-global-timing").forEach(syncGlobalTimingControl);
     const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
     const text = (ms / 1000).toFixed(1);
+    const globalMs = currentSettings.globalOffsetMs;
+    document.querySelectorAll(".ym-sl-global-offset-note").forEach((el) => {
+      el.hidden = !globalMs;
+      const total = ms + globalMs;
+      el.textContent = globalMs ? "Global timing " + (globalMs > 0 ? "+" : "") + globalMs +
+        " ms. Combined offset " + (total > 0 ? "+" : "") + total + " ms." : "";
+    });
     document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
       const range = root.querySelector("input[type=range]");
       const number = root.querySelector("input.ym-sl-offset-number");
@@ -22772,6 +22876,7 @@
     // local slider edits but cannot upload. Undo/report stay available when an
     // older shared offset is already on screen.
     const localOnly = currentProvider === "Aurora Community";
+    const globalTiming = currentSettings.globalOffsetMs !== 0;
     const show = (el, visible) => { if (el) el.classList.toggle("hidden", !visible); };
     const statusText = communityOffsetNotice || "";
     const setStatus = (fallback, state) => {
@@ -22784,7 +22889,8 @@
     // summary; this card carries the details a report needs.
     // A cover-art track has no offset UI to fail, so a failed GET must not sit
     // under the "only for music videos" line.
-    const showError = !!communityOffsetErrorInfo && !hasNoVideo;
+    const showError = !!communityOffsetErrorInfo && !hasNoVideo &&
+      !(globalTiming && communityOffsetErrorInfo.action === "post");
     const errorRef = showError ? (communityOffsetErrorInfo.ref || "unknown") : "";
     const errorChanged = errorRef !== communityOffsetErrorRenderedRef;
     if (communityOffsetError) {
@@ -22817,7 +22923,7 @@
     }
     communityOffsetErrorRenderedRef = errorRef;
 
-    communityOffsetPostButton.disabled = busy;
+    communityOffsetPostButton.disabled = busy || globalTiming;
     communityOffsetUndoButton.disabled = busy;
     communityOffsetReportButton.disabled = busy;
     communityOffsetName.disabled = busy;
@@ -22869,6 +22975,18 @@
       show(communityOffsetPostButton, false);
       show(communityOffsetUndoButton, owner);
       show(communityOffsetReportButton, !owner && !communityOffsetReported.has(offset.id));
+      return;
+    }
+
+    if (globalTiming) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, true);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      communityOffsetStatus.dataset.state = "none";
+      communityOffsetStatus.title = "";
+      communityOffsetStatus.textContent = "Reset Global timing to 0 ms to post an offset.";
       return;
     }
 
@@ -23016,6 +23134,10 @@
   // click never shows a dialog; postCommunityOffset runs it again as the
   // request's own guard.
   function communityOffsetPostReady() {
+    if (currentSettings.globalOffsetMs !== 0) {
+      renderCommunityOffsetUI();
+      return false;
+    }
     if (communityOffsetBusy) return false;
     if (currentProvider === "Aurora Community") {
       communityOffsetNotice = "Aurora Community lyrics use local-only offsets.";
@@ -23323,9 +23445,38 @@
       btn.classList.add("hidden");
       return;
     }
+    const copy = btn.parentElement?.querySelector(".ym-sl-legacy-copy");
+    if (copy) copy.hidden = true;
     let saved = null;
     try {
       saved = await getSavedLyricsFile(key);
+      if (copy && key.startsWith("v:") && key === getTrackKey(getCurrentTrack())) {
+        const old = legacyTrackKey(getCurrentTrack());
+        const file = !saved && await getSavedLyricsFile(old);
+        const pick = !saved && !file && !isManualLyricsPersistent(key) && isManualLyricsPersistent(old);
+        const offsets = !videoOffsets[key] && videoOffsets[old];
+        if ((file || pick || offsets) && key === getTrackKey(getCurrentTrack())) {
+          copy.hidden = false;
+          copy.textContent = "Use older " + [file ? "file" : pick ? "match" : "", offsets ? "offsets" : ""].filter(Boolean).join(" and ");
+          copy.onclick = async () => {
+            if (key !== getTrackKey(getCurrentTrack()) || key !== currentTrackKey) return;
+            copy.disabled = true;
+            try {
+              if (file && !await getSavedLyricsFile(key)) await saveLyricsFile(key, file);
+              if (key !== getTrackKey(getCurrentTrack())) return;
+              if (pick && isManualLyricsPersistent(old)) cacheLyricsPersistent(key, getLyricsPersistent(old), {manual:true});
+              if (offsets && !videoOffsets[key]) {
+                videoOffsets[key] = {...offsets};
+                persistVideoOffsets();
+              }
+              manualLyricsTrackKey = "";
+              currentTrackKey = "";
+              syncTrackLyrics();
+            } catch { setFileImportedNote("Couldn’t copy older lyrics for this recording."); }
+            finally { copy.disabled = false; }
+          };
+        }
+      }
     } catch (error) {
       saved = null;
     }
@@ -28492,8 +28643,9 @@
       closeSearchPanelAnimated();
       return;
     }
-    if (!reopening) {
+    if (!reopening || panel._recording !== getTrackKey(getCurrentTrack())) {
       const track = getCurrentTrack();
+      panel._recording = getTrackKey(track);
       syncSearchTrackDuration(panel, track);
       panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
       panel._results.replaceChildren();
@@ -28525,6 +28677,8 @@
     const panel = ensureSearchPanel();
     // Enter in the input can still submit the form around a disabled button.
     if (panel._submit && panel._submit.disabled) return;
+    const recording = panel._recording;
+    if (!recording || recording !== getTrackKey(getCurrentTrack())) return closeSearchPanelAnimated(false);
     const query = (panel._input.value || "").trim();
     if (!query) {
       panel._status.textContent = "Type a song title or artist first.";
@@ -28541,6 +28695,7 @@
     try {
       const response = await fetchLrclibJson(`${LRCLIB_SEARCH_API}?${params.toString()}`, controller.signal);
       if (controller.signal.aborted || requestId !== searchRequestSeq) return;
+      if (recording !== getTrackKey(getCurrentTrack())) return closeSearchPanelAnimated(false);
       searchAbortController = null;
       if (!response.ok) throw new Error("LRCLIB search returned HTTP " + response.status);
       const list = Array.isArray(response.data) ? response.data : [];
@@ -28591,7 +28746,14 @@
     row.append(h("span", { class: "ym-sl-search-info" }, name, meta), timing);
     row.disabled = !hasSync && !hasPlain;
     if (!row.disabled) {
-      row.addEventListener("click", () => applySearchResult(item, panel._remember.checked, status));
+      const recording = panel._recording;
+      row.addEventListener("click", () => {
+        if (!recording || recording !== currentTrackKey || recording !== getTrackKey(getCurrentTrack())) {
+          closeSearchPanelAnimated(false);
+          return;
+        }
+        applySearchResult(item, panel._remember.checked, status);
+      });
     }
     return h("li", {}, row);
   }
@@ -28635,7 +28797,8 @@
   async function syncTrackLyrics(force) {
     const track = getCurrentTrack();
     if (searchPanelEl?.isConnected && !searchPanelEl.classList.contains("hidden")) {
-      syncSearchTrackDuration(searchPanelEl, track);
+      if (searchPanelEl._recording !== getTrackKey(track)) closeSearchPanelAnimated(false);
+      else syncSearchTrackDuration(searchPanelEl, track);
     }
     const key = getTrackKey(track);
     if (!key) return;
@@ -28692,7 +28855,7 @@
       manualLyricsTrackKey = "";
       currentTrackKey = "";
     }
-    if (key === currentTrackKey) return;
+    if (key === currentTrackKey && !force) return;
 
     currentTrackKey = key;
     // A prefetch belongs to the track that was current when it started. Abort
@@ -29562,11 +29725,11 @@
      every change and retained by the bus, so a PiP opened mid-track replays it. */
   function publishSyncState() {
     if (!window.YTMod || !window.YTMod.bus) return;
-    window.YTMod.bus.emit("lyrics:sync", { offsetMs: getActiveOffsetMs() });
+    window.YTMod.bus.emit("lyrics:sync", { offsetMs: getOffsetForPosition() });
     // Observability: confirm the sync topic is firing and what it carries, without
     // dumping the console. Inspect <html data-ym-lyric-sync="...">.
     try {
-      document.documentElement.dataset.ymLyricSync = formatOffset(getActiveOffsetMs());
+      document.documentElement.dataset.ymLyricSync = (getOffsetForPosition() / 1000).toFixed(2) + "s";
     } catch (e) {}
   }
 
@@ -29682,7 +29845,8 @@
       const noKaraoke = !!(contentLine.LineTimed || !contentLine.Timed);
       appendWords(lineElement, lineModel, lead.Syllables, false, noKaraoke);
       appendTranslation(lineElement, index, -1);
-      lineElement.addEventListener("click", () => {
+      lineElement.addEventListener("click", (event) => {
+        if (editDraftWord(lineModel, event.target, false)) return;
         if (window.YTMod && window.YTMod.player) {
           window.YTMod.player.seek(Math.max(0, lineModel.StartTime + getOffsetForLine(lineModel.StartTime)));
         }
@@ -29715,7 +29879,8 @@
         }
         appendWords(backgroundElement, backgroundModel, background.Syllables, true, noKaraoke);
         appendTranslation(backgroundElement, index, backgroundIndex);
-        backgroundElement.addEventListener("click", () => {
+        backgroundElement.addEventListener("click", (event) => {
+          if (editDraftWord(backgroundModel, event.target, true)) return;
           if (window.YTMod && window.YTMod.player) {
             // Same rule as the lead line above: the media has to run `offset` ms
             // past the lyric's own timestamp before that line is the one playing.
@@ -32988,6 +33153,15 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           if (!group || !group.mainLine) continue;
           let lineEl = null;
           try { lineEl = group.mainLine.getElement(); } catch (err) {}
+          if (editorPreviewDraft) {
+            const source = lineEl === el ? group.mainLine : group.bgLine?.getElement?.() === el ? group.bgLine : null;
+            if (source) {
+              const ln = source.getLine();
+              const word = source.splittedWords?.find(w => w.mainElement?.contains(ev.target));
+              const start = ln.__ymSeekStartMs ?? ln.startTime;
+              if (editDraftAt(word?.startTime ?? start, start, !!ln.isBG, word?.word)) return;
+            }
+          }
           if (lineEl !== el) continue;
           const ln = group.mainLine.getLine();
           const at = Number(ln.__ymSeekStartMs ?? ln.startTime);
@@ -34215,6 +34389,15 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         class: "ym-sl-braccato",
         "aria-live": "off",
       });
+      braccatoMount.addEventListener("click", event => {
+        if (!editorPreviewDraft) return;
+        const line = event.target.closest?.(".blyrics--line");
+        if (!line) return;
+        const word = event.target.closest(".blyrics--word");
+        if (editDraftAt(Number(word?.dataset.time ?? line.dataset.time)*1000, Number(line.dataset.time)*1000, undefined, word?.dataset.content)) {
+          event.stopPropagation();
+        }
+      }, true);
       lineScrollEl.appendChild(braccatoMount);
     }
     if (panelEl) panelEl.classList.add("BraccatoRenderer");
@@ -34709,6 +34892,21 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
   let editorPreviewDraft = null;
 
+  // Preview clicks carry lyric time, never the user's playback offset.
+  function editDraftAt(at, lineStart = at, bg, text) {
+    if (!editorPreviewDraft || !Number.isFinite(at) || at < 0) return false;
+    const host = document.getElementById("aurora-ttml-host");
+    if (!host || getCurrentTrack()?.videoId !== editorPreviewDraft.videoId) return false;
+    const detail = { videoId: editorPreviewDraft.videoId, at, lineStart, bg, text };
+    return !host.dispatchEvent(new CustomEvent("aurora-ttml-edit-at", {detail, cancelable:true}));
+  }
+
+  function editDraftWord(model, target, bg) {
+    if (!editorPreviewDraft) return false;
+    const word = model.Syllables?.Lead?.find(w => w.HTMLElement?.contains(target));
+    return editDraftAt(word?.StartTime ?? model.StartTime, model.StartTime, bg, word?.Text);
+  }
+
   function beginDraftPreview(videoId, xml) {
     const track = getCurrentTrack();
     if (!panelEl || fsActive || editorPreviewDraft || !track || track.videoId !== videoId ||
@@ -34728,6 +34926,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       wasStatic: staticLyricsActive,
       warning: currentWordSyncQualityWarning,
     };
+    publishSyncState();
     activeTrackAbort?.abort();
     activeTrackAbort = null;
     ++trackRequestSeq;
@@ -34750,6 +34949,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     const draft = editorPreviewDraft;
     if (!draft || draft.videoId !== videoId) return;
     editorPreviewDraft = null;
+    publishSyncState();
     panelEl?.classList.remove("ym-sl-editor-draft");
     currentLyricsIsTTML = draft.wasTTML;
     staticLyricsActive = draft.wasStatic;
@@ -35260,6 +35460,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       const player = window.YTMod && window.YTMod.player;
       if (!player || typeof player.seek !== "function") return;
       const start = Math.max(0, ms);
+      if (editDraftAt(data.wordMs ?? start, start, data.background, data.wordText)) return;
       const offset = typeof getOffsetForLine === "function" ? getOffsetForLine(start) : 0;
       player.seek(Math.max(0, start + offset));
       // The frame is fed lyric time, not player time; the offset stays in the

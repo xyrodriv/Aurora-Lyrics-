@@ -474,6 +474,24 @@
       event.target.value = "";
     });
 
+    const globalRange = h("input", {
+      class: "ym-sl-global-range", type: "range", min: "-2000", max: "2000", step: "10",
+      value: String(currentSettings.globalOffsetMs), "aria-label": "Global timing in milliseconds"
+    });
+    const globalReset = h("button", {
+      class: "ym-sl-global-reset", type: "button", text: "Reset", "aria-label": "Reset global timing"
+    });
+    const globalControl = h("div", { class: "ym-sl-global-timing" },
+      globalRange, h("output", { class: "ym-sl-global-value" }), globalReset);
+    syncGlobalTimingControl(globalControl);
+    const previewGlobalTiming = (ms) => {
+      const previous = currentSettings.globalOffsetMs;
+      currentSettings.globalOffsetMs = ms;
+      refreshGlobalTiming(previous);
+    };
+    globalRange.addEventListener("input", () => previewGlobalTiming(globalRange.valueAsNumber));
+    globalReset.addEventListener("click", () => previewGlobalTiming(0));
+
     const videoOffsetWrap = h("div", { class: "ym-sl-video-offset", title: "Shift lyric timing for this track" });
     const videoOffsetLabel = h("span", { text: "Offset" });
     // "Video vs Song" offset-scope picker removed:
@@ -696,6 +714,11 @@
       text: "Delete saved",
     });
     deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
+    const legacyCopy = h("button", {
+      type:"button", class:"ym-sl-import ym-sl-legacy-copy",
+      title:"Copy older title-based settings to this recording only",
+    });
+    legacyCopy.hidden = true;
 
     // (H) Cache section. Spicy Lyrics, Aurora Community and Unison results are
     // cached for up to 30 days; this exposes an explicit purge so a stale or
@@ -868,13 +891,19 @@
     },
       optionPageHead(
         "Sync & timing",
-        "Nudge the lyrics into place for this track, then share the fix with everyone."
+        "Negative values show lyrics earlier. Positive values show them later."
       ),
       optionCard(
-        "Offset",
-        "Nudge the lyrics earlier or later for this track, then post the fix to share it with everyone.",
+        "Track offset",
+        "Adjust this track on top of global timing.",
         videoOffsetWrap,
+        h("div", { class: "ym-sl-global-offset-note", hidden: true }),
         communityOffsetWrap
+      ),
+      optionCard(
+        "Global timing",
+        "Applies to every song. Set to 0 ms to share community offsets.",
+        globalControl
       )
     );
 
@@ -911,7 +940,7 @@
         "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
         importMode,
         h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
-        fileImportedNote
+        legacyCopy, fileImportedNote
       ),
       optionCard(
         "Export",

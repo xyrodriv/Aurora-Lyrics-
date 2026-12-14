@@ -322,6 +322,21 @@
   }
 
   const EXT_SETTINGS_KEY = "ytmod_settings";
+  const GLOBAL_TIMING_KEY = "aurora_global_offset_ms";
+
+  // The panel previews input locally. Persist only a committed user gesture.
+  function saveGlobalTiming(event) {
+    if (!event.isTrusted) return;
+    const selector = event.type === "change" ? "input.ym-sl-global-range" : "button.ym-sl-global-reset";
+    const control = event.target.closest?.(".ym-sl-global-timing " + selector);
+    if (!control) return;
+    const ms = event.type === "change" ? control.valueAsNumber : 0;
+    if (Number.isFinite(ms)) {
+      chrome.storage.local.set({ [GLOBAL_TIMING_KEY]: Math.max(-2000, Math.min(2000, Math.round(ms / 10) * 10)) });
+    }
+  }
+  document.addEventListener("change", saveGlobalTiming, true);
+  document.addEventListener("click", saveGlobalTiming, true);
   // Audio reaction shipped its threshold at 50% and then 30% while it was being
   // tuned; the final default is 65%. Profiles that enabled it before this
   // change have one of those old defaults saved, so move that untouched old
@@ -2937,7 +2952,17 @@
         // that mounts early would start in Ultra and never be corrected.
         loadPerformanceMode()
           .then(() => getExtensionSettings(ext))
-          .then((settings) => postExtensionSettings(d.id, settings));
+          .then(async (settings) => {
+            if (d.id === "ytmod-spicy-lyrics") {
+              const ms = await safeStorageGet(GLOBAL_TIMING_KEY, null);
+              const legacy = (await getExtensionSettingsStore())[d.id]?.globalOffsetMs;
+              settings.globalOffsetMs = ms ?? legacy ?? 0;
+              if (ms == null && legacy != null && !storageReadFailed) {
+                await chrome.storage.local.set({ [GLOBAL_TIMING_KEY]: legacy });
+              }
+            }
+            postExtensionSettings(d.id, settings);
+          });
       }
       return;
     }
@@ -7231,6 +7256,9 @@
       applyYtPrefs();
     }
     const winter = changes[EXT_SETTINGS_KEY];
+    if (changes[GLOBAL_TIMING_KEY]) {
+      postExtensionSettings("ytmod-spicy-lyrics", { globalOffsetMs: changes[GLOBAL_TIMING_KEY].newValue ?? 0 });
+    }
     if (winter && winter.oldValue?.["ytmod-winter"]?.lights !== winter.newValue?.["ytmod-winter"]?.lights) {
       setWinterGarlandLights(winter.newValue?.["ytmod-winter"]?.lights);
     }

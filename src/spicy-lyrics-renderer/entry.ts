@@ -897,8 +897,10 @@ if (scroller) {
 		if (!Number.isFinite(start)) return;
 		manualScrollActive = false;
 		setJumpButtonVisible(false);
+		const word = line.Syllables?.Lead?.find((w: any) => w.HTMLElement?.contains(target));
 		window.parent.postMessage({
 			type: "aurora-spicy:seek",
+		  wordMs: word?.StartTime, wordText: word?.HTMLElement?.textContent, background: !!word?.BGWord,
 			positionMs: Math.max(0, start),
 		}, "*");
 	});
