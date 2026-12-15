@@ -4,11 +4,11 @@
 
 Aurora Lyrics is a browser extension for YouTube Music. This document explains what it does with your information.
 
-**The short version:** the extension has no account and there is no analytics. Aurora Lyrics reads a small public announcement feed, sends the current track's metadata to lyric services, uses the Spicy Lyrics SDK for community lyrics, and sends one view report when an Aurora Community sync starts. The SDK's verification frame is remote and performs a Cloudflare Turnstile human check; that is described under [What is transmitted, and to whom](#what-is-transmitted-and-to-whom). Makers may optionally sign in on the website with Discord to customise their public profile; that sign-in is described under [This website](#this-website). The optional community-offset feature shares a timing value and an optional display name; it is described under [Community offsets](#community-offsets).
+**The short version:** the extension requires no account and runs no analytics. The website uses Cloudflare analytics as described under [This website](#this-website). Aurora Lyrics reads a small public announcement feed, sends the current track's metadata to lyric services, uses the Spicy Lyrics SDK for community lyrics, and sends one view report when an Aurora Community sync starts. The SDK's verification frame is remote and performs a Cloudflare Turnstile human check; that is described under [What is transmitted, and to whom](#what-is-transmitted-and-to-whom). Makers may optionally sign in on the website with Discord to customise their public profile; that sign-in is described under [This website](#this-website). The optional community-offset feature shares a timing value and an optional display name; it is described under [Community offsets](#community-offsets).
 
 ## What we collect
 
-No account, analytics, or telemetry. The optional community-offset feature can store a display name you type and a random owner token on your device; no Aurora account is created. Aurora Lyrics has no crash reporting and no user accounts. The announcement relay stores only the announcement text you see in the app; it does not receive anything about you. Aurora Community lyric lookups send the current YouTube video ID and nothing else about you. Spicy Lyrics lookups send the track metadata described below and use the Spicy SDK's verification frame. When an Aurora Community-synced track starts playing, the extension sends one report containing that upload's id so its public profile can count the view. There is no account, install id, or other track metadata in that report.
+The extension runs no analytics and requires no account. The optional community-offset feature can store a display name you type and a random owner token on your device; no Aurora account is created. Aurora Lyrics has no crash reporting and no user accounts. The announcement relay stores only the announcement text you see in the app; it does not receive anything about you. Aurora Community lyric lookups send the current YouTube video ID and nothing else about you. Spicy Lyrics lookups send the track metadata described below and use the Spicy SDK's verification frame. When an Aurora Community-synced track starts playing, the extension sends one report containing that upload's id so its public profile can count the view. There is no account, install id, or other track metadata in that report.
 
 ## Community uploads
 
@@ -97,11 +97,18 @@ history data is collected.
 
 ## This website
 
-The site you are reading is a static page. It sets no cookies, runs no
-analytics, and serves its fonts and images from its own origin. A community
-profile page fetches the public maker profile from the Aurora Community API;
-that request carries no account or persistent identifier. Profile avatars load
-from `cdn.discordapp.com`, which carries your IP address like any image request.
+Public pages use [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/) to measure visits, referring sites and page performance without analytics cookies. The site excludes community profile pages, submission pages, error pages and embedded lyric previews from this beacon.
+
+When you click a Chrome Web Store install link, the website sends a separate request to our Cloudflare Worker. We count clicks using Cloudflare Workers Logs. The site logs the event name and button placement. Automatic request logging is disabled. A click does not tell us whether you installed the extension.
+
+The homepage demo requests public lyrics from Aurora Community and cover art from YouTube. Choosing sound loads the YouTube player, which may use cookies.
+
+A community profile page fetches the public maker profile from the Aurora Community API;
+that request carries no account or persistent identifier. Profile avatars, banners and avatar
+decorations load from `cdn.discordapp.com`, which receives your IP address
+when your browser requests an image. Aurora caches the Discord image identifiers
+for these profiles. Banners and avatar decorations are public by default.
+Makers can turn either off in the Appearance tab of Edit profile.
 
 If you are a maker with an approved community upload, you may optionally sign in
 with Discord to edit your profile. During sign-in, the Aurora Community API
@@ -123,7 +130,7 @@ request is never made.
 
 ## What we do NOT do
 
-- No analytics, tracking pixels, or telemetry.
+- No analytics or tracking pixels in the extension.
 - No advertising.
 - No selling or sharing of data.
 - No reading of your browsing history, bookmarks, or other tabs.
