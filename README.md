@@ -1,5 +1,7 @@
 # Aurora Lyrics
 
+[![Aurora Lyrics in fullscreen Stage Mode with word-by-word lyrics for SNAKE EYES by Aries](./previews/snake-eyes.webp)](https://aurora-lyrics.com/#renderers)
+
 [**Add Aurora Lyrics to Chrome**](https://chromewebstore.google.com/detail/aurora-lyrics-for-youtube/ojpjfkckobooccdoajbkojnlojggmebi?utm_source=github&utm_medium=referral&utm_campaign=readme_top) · [Website](https://aurora-lyrics.com/) · [Installation help](https://aurora-lyrics.com/install/)
 
 Aurora Lyrics is a Manifest V3 extension that puts karaoke-grade lyrics next to
