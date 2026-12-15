@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "1.10.1",
+      "date": "2026-12-15",
+      "title": "New Chrome Web Store listing",
+      "features": [],
+      "fixes": []
+    },
+    {
       "version": "1.10.0",
       "date": "2026-12-14",
       "title": "Lyric requests, global timing and a new Add-ons page",
