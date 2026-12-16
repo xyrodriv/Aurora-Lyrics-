@@ -1,10 +1,9 @@
   /* ===================== real Spicy renderer (experiment) ===================== */
   // Spicy 6.5.10 itself runs in an extension iframe. Keeping it out of the page
-  // document means its CSS cannot fight YouTube Music's or Aurora's, and the
-  // stock renderer can stay visible until the frame confirms it accepted the
-  // lines. The frame receives Aurora's already offset-adjusted playhead, so
-  // seeking and the per-track offset keep working.
+  // document isolates its CSS. Keep the loading rows until the frame accepts
+  // the track, reserving the built-in renderer for a failed load.
 
+  let spicyLiveLoadingRows = null;
   let spicyLiveFrame = null;
   let spicyLiveHost = null;
   let spicyLiveActive = false;
@@ -94,15 +93,15 @@
     style.textContent = [
       // The frame is a sibling of the scroller, so the scroller can be removed
       // from paint without taking the frame's positioning context with it.
-      "#ym-sl-panel.ym-sl-spicy-live .LyricsContainer { position: relative; }",
+      "#ym-sl-panel .ym-sl-spicy-live-host { position: relative; }",
+      "#ym-sl-panel .ym-sl-spicy-live-host .VirtualLyricsContainer > :not(.ym-sl-skeleton) { display: none !important; }",
       "#ym-sl-panel.ym-sl-spicy-live .LyricsContent { display: none !important; }",
       // The host jump pill stays in use while the frame owns the scroll: the
       // frame reports when it should show, and the host's cleared position sits
       // beside Next up instead of behind it.
-      // Transparent so the stock renderer shows through while the frame loads;
-      // it stops taking pointer events until it is the active surface.
-      "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; pointer-events: none; }",
-      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-spicy-live-frame { pointer-events: auto; }",
+      "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; opacity: 0; pointer-events: none; }",
+      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-spicy-live-frame { opacity: 1; pointer-events: auto; }",
+      "@media (prefers-reduced-motion: no-preference) { #ym-sl-panel .ym-sl-spicy-live-frame { transition: opacity 120ms ease-out; } }",
     ].join("\n");
     (document.head || document.documentElement).appendChild(style);
     spicyLiveStyleAdded = true;
@@ -305,7 +304,13 @@
     };
   }
 
+  function spicyLiveFinishLoading() {
+    spicyLiveLoadingRows?.remove();
+    spicyLiveLoadingRows = null;
+  }
+
   function spicyLiveClear() {
+    spicyLiveFinishLoading();
     spicyLiveToken++;
     if (spicyLiveTimer) {
       clearTimeout(spicyLiveTimer);
@@ -376,7 +381,7 @@
     } catch (e) {}
   }
 
-  function spicyLiveMount(content) {
+  function spicyLiveMount(content, loadingRows) {
     const owner = typeof rendererOwner !== "undefined" ? rendererOwner : "spicy";
     if (owner !== "spicy" || staticLyricsActive || !lineScrollEl || !Array.isArray(content) || !content.length) {
       spicyLiveHide();
@@ -405,8 +410,6 @@
       return;
     }
 
-    // A rebuilt track must not inherit the previous frame's lines. The stock
-    // renderer is visible during the brief reload, so there is no blank panel.
     spicyLiveClear();
     spicyLiveRefreshWinterGlow(getCurrentTrack());
     spicyLiveEnsureStyle();
@@ -422,12 +425,19 @@
     spicyLiveHost = host;
     spicyLivePositionMs = lastLyricPositionMs >= 0 ? lastLyricPositionMs : 0;
     host.classList.add("ym-sl-spicy-live-host");
+    // Preserve an existing placeholder without flashing one on cache hits.
+    if (loadingRows) {
+      spicyLiveLoadingRows = loadingRows;
+      linesRoot.appendChild(loadingRows);
+      writeScrollTop(0, true);
+    }
     host.appendChild(frame);
 
     const fail = (reason) => {
       if (token !== spicyLiveToken || spicyLiveFrame !== frame) return;
       if (reason) alWarn("Spicy renderer:", reason);
       spicyLiveClear();
+      recentreActiveLine();
     };
 
     frame.addEventListener("load", () => {
@@ -452,10 +462,6 @@
     frame.src = spicyLiveExtensionUrl;
   }
 
-  // The iframe only becomes the active surface after it has applied the lines.
-  // Until then the ordinary Spicy port keeps drawing underneath, which makes a
-  // blocked iframe (CSP, missing web-accessible resource) a no-op fallback
-  // rather than an empty lyrics panel.
   window.addEventListener("message", (event) => {
     const frame = spicyLiveFrame;
     if (!frame || event.source !== frame.contentWindow) return;
@@ -467,6 +473,7 @@
         clearTimeout(spicyLiveTimer);
         spicyLiveTimer = 0;
       }
+      spicyLiveFinishLoading();
       spicyLiveLoaded = true;
       spicyLiveActive = true;
       if (panelEl) panelEl.classList.add("ym-sl-spicy-live");
@@ -503,5 +510,6 @@
     } else if (data.type === "aurora-spicy:error") {
       alWarn("Spicy renderer:", data.message || "could not apply lyrics.");
       spicyLiveClear();
+      recentreActiveLine();
     }
   });

@@ -39,8 +39,8 @@
 
    WHERE THE DATA COMES FROM — verified live before writing the first version:
      document.querySelector("ytmusic-player-queue").data
-   is the FULL queue model straight from YouTube's API: an array of
-   `{ playlistPanelVideoRenderer: { videoId, title, byline, thumbnail, selected } }`.
+   is the full queue model. The shared player reader handles plain tracks
+   and Premium Song/Video wrappers.
    That beats scraping on every axis — real order, no virtualization, no selector
    fragility. Verified facts from the live probe:
      - `#movie_player.getPlaylist()` EXISTS BUT RETURNS EMPTY (playlistLen 0) even
@@ -282,46 +282,6 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
     return list[list.length - 1].url || "";
   }
 
-  // The queue array, or null when there is no queue to read.
-  function queueRenderers() {
-    try {
-      const host = document.querySelector("ytmusic-player-queue");
-      const data = host && host.data;
-      if (!Array.isArray(data) || !data.length) return null;
-      const out = data
-        .map((entry) => entry && entry.playlistPanelVideoRenderer)
-        .filter(Boolean);
-      return out.length ? out : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  // The id the player is actually on. Used only as a tie-breaker: `selected` is
-  // the primary signal, but it is worth a second opinion.
-  function currentVideoId() {
-    try {
-      const mp = document.querySelector("#movie_player");
-      const data = mp && mp.getVideoData && mp.getVideoData();
-      return (data && data.video_id) || "";
-    } catch (_) {
-      return "";
-    }
-  }
-
-  function playingIndex(list) {
-    for (let i = 0; i < list.length; i++) {
-      if (list[i].selected === true) return i;
-    }
-    const vid = currentVideoId();
-    if (vid) {
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].videoId === vid) return i;
-      }
-    }
-    return -1;
-  }
-
   // DOM fallback, used only when the queue model is unavailable. Selectors taken
   // from a live dump of a real row: .song-title / .byline / img inside
   // yt-img-shadow.thumbnail. NOTE `.title` does NOT exist — the real class is
@@ -347,21 +307,11 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
   }
 
   function readNext() {
-    const list = queueRenderers();
-    if (list) {
-      const idx = playingIndex(list);
-      if (idx >= 0 && idx + 1 < list.length) {
-        const r = list[idx + 1];
-        const title = textOf(r.title);
-        if (title) {
-          return { title, artist: textOf(r.shortBylineText || r.longBylineText), thumb: thumbnailOf(r) };
-        }
-      }
-      // A queue with a known playing index but nothing after it: there IS no next
-      // track, so the chip should hide rather than guess.
-      if (idx >= 0) return null;
-    }
-    return nextFromDom();
+    const list = window.YTMod?.player?.getUpcomingQueue?.(1);
+    if (!list) return nextFromDom();
+    const r = list[0];
+    if (!r) return null;
+    return { title: textOf(r.title), artist: textOf(r.shortBylineText || r.longBylineText), thumb: thumbnailOf(r) };
   }
 
   /* ---- the chip ---------------------------------------------------------- */

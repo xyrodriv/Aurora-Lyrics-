@@ -1269,6 +1269,78 @@
     refreshFsHits();
   }
 
+  // Mirror the native Premium switch. YouTube owns the actual change,
+  // including queue position, playback preference and the paired video ID.
+  let fsAvSwitch = null;
+  let fsAvNative = null;
+  let fsAvObserver = null;
+
+  function fsAvMode(toggle) {
+    if (!toggle || toggle.hidden || toggle.getAttribute("aria-disabled") === "true" ||
+        toggle.hasAttribute("disabled")) return "";
+    for (const flag of ["selected-queue-item-has-counterpart", "selected-item-has-video", "audio-only-playback-available"]) {
+      if (!toggle.hasAttribute(flag) || toggle.getAttribute(flag) === "false") return "";
+    }
+    const mode = toggle.getAttribute("is-video-playback-mode-selected") === "true" ? "video" :
+      toggle.getAttribute("is-audio-playback-mode-selected") === "true" ? "song" : "";
+    if (!mode) return "";
+    const other = toggle.querySelector(mode === "song" ? ".video-button" : ".song-button");
+    return other && !other.hidden && !other.disabled && other.getAttribute("aria-disabled") !== "true" ? mode : "";
+  }
+
+  function syncFsAvSwitch() {
+    if (!fsAvSwitch) return;
+    const native = document.querySelector("ytmusic-av-toggle");
+    if (native !== fsAvNative) {
+      fsAvObserver.disconnect();
+      fsAvNative = native;
+      if (native) fsAvObserver.observe(native, {
+        attributes: true, childList: true, subtree: true,
+        attributeFilter: ["selected-queue-item-has-counterpart", "selected-item-has-video",
+          "audio-only-playback-available", "is-video-playback-mode-selected",
+          "is-audio-playback-mode-selected", "disabled", "aria-disabled", "hidden"],
+      });
+    }
+    const mode = fsAvMode(native);
+    if (fsAvSwitch.dataset.mode === mode) return;
+    fsAvSwitch.hidden = !mode;
+    fsAvSwitch.dataset.mode = mode;
+    for (const button of fsAvSwitch.children) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    }
+  }
+
+  function mountFsAvSwitch() {
+    const root = h("div", { class: "ym-sl-fs-av", role: "group", "aria-label": "Playback mode", hidden: "" });
+    const add = (mode, label, path) => {
+      const button = h("button", { type: "button", "data-mode": mode,
+        "aria-label": label, "aria-pressed": "false" }, svgPathIcon(path));
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        syncFsAvSwitch();
+        if (root.hidden || root.dataset.mode === mode) return;
+        handleFsActivity();
+        fsAvNative.querySelector("." + mode + "-button")?.click();
+      });
+      root.appendChild(button);
+    };
+    add("song", "Song", "M9 17.5V5l12-2v12.5M9 9l12-2M9 17.5a3.5 2.85 0 1 1-7 0 3.5 2.85 0 1 1 7 0ZM21 15.5a3.5 2.85 0 1 1-7 0 3.5 2.85 0 1 1 7 0Z");
+    add("video", "Video", "M5 4.5h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3ZM10 9l5 3-5 3Z");
+    root.addEventListener("focusin", handleFsActivity);
+    root.addEventListener("keydown", event => {
+      if (event.key === " " || event.key === "Enter") event.stopPropagation();
+    });
+    fsAvSwitch = root;
+    fsAvObserver = new MutationObserver(syncFsAvSwitch);
+    fsOverlay.appendChild(root);
+    syncFsAvSwitch();
+  }
+
+  function unmountFsAvSwitch() {
+    fsAvObserver?.disconnect();
+    fsAvObserver = fsAvNative = fsAvSwitch = null;
+  }
+
   function buildFullscreenControls() {
     if (!fsOverlay || fsControls) return;
     const exit = h(
@@ -1773,7 +1845,7 @@
     if (!fsHavePointer) return false;
     const el = document.elementFromPoint(fsLastPointerX, fsLastPointerY);
     return !!(el && (el.closest(".ym-sl-fs-player-controls") ||
-      el.closest(".ym-sl-fs-controls")));
+      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av")));
   }
 
   // Any activity: hide the ring while the pointer is moving, then re-arm it to
@@ -1816,7 +1888,7 @@
     if (!fsActive || !fsOverlay) return;
     // A pointer resting on the transport/top chrome is still using the UI.
     // Keep the cursor and controls visible instead of starting the idle hide.
-    if (fsPointerOverChrome()) {
+    if (fsPointerOverChrome() || fsAvSwitch?.querySelector(":focus-visible")) {
       fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
       return;
     }

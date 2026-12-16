@@ -421,9 +421,8 @@
   // report a view. Test rows are excluded as well.
   let currentCommunityUploadId = "";
   let currentCommunityUploadTest = false;
-  // One play view per loaded community sync on this page. Pause/resume and the
-  // 500ms housekeeping loop must not inflate the count, so the key is held
-  // until the track or synced upload changes.
+  // Match the API's per-upload UTC hour bucket even across Song/Video toggles.
+  const communityViewHours = new Map();
   let communityViewSentFor = "";
   // Ad break. YouTube Music plays ads through the SAME #movie_player element as
   // the song, so during an ad the lyric clock is reading the ad's position. The

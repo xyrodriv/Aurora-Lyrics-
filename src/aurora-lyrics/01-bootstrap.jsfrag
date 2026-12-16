@@ -153,6 +153,25 @@
     return e;
   };
 
+  // Shared line-icon paths so the fullscreen action pill, the search sheet and
+  // the empty state keep the same Search, Request and Requested marks.
+  const SEARCH_ICON_PATH = "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5";
+  const REQUEST_ICON_PATH = "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM12 8v7m-3.5-3.5h7";
+  const REQUESTED_ICON_PATH = "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM8.5 11.5l2.3 2.3 4.7-4.7";
+
+  // Stroke icon from a single path, matching the line icons used by the search
+  // sheet and the empty state. The stylesheet sets size, stroke and color.
+  const svgPathIcon = (d, viewBox = "0 0 24 24") => {
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    icon.setAttribute("viewBox", viewBox);
+    icon.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    icon.appendChild(path);
+    return icon;
+  };
+
   function whenYTMod(cb, tries = 0) {
     if (window.YTMod && window.YTMod.player) return cb();
     if (tries >= 200) return;

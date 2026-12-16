@@ -1,11 +1,10 @@
   const CSS = `
-    .ym-lr-button:not(.ym-sl-fs-search-cta),dialog.ym-lr :is(button,a){
+    .ym-lr-button,dialog.ym-lr :is(button,a){
       display:inline-flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;
       color:#fafafa;background:rgba(128,128,140,.2);font:700 14px/1.3 Satoshi,system-ui,sans-serif;
       padding:10px 16px;border:0;border-radius:22px;text-decoration:none;transition:background .18s,transform .18s;
     }
-    .ym-lr-button:not(.ym-sl-fs-search-cta):hover,dialog.ym-lr :is(button,a):hover{background:#48484e;transform:translateY(-1px)}
-    .ym-sl-fs-overlay .ym-sl-fs-search-cta.ym-lr-button{margin-bottom:52px}
+    .ym-lr-button:hover,dialog.ym-lr :is(button,a):hover{background:#48484e;transform:translateY(-1px)}
     dialog.ym-lr{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(420px,94vw);padding:26px;
       color:#fafafa;background:#19191e;border:1px solid #ffffff12;border-radius:24px;text-align:left;
       box-shadow:0 24px 100px #0008;font:500 15px/1.45 Satoshi,system-ui,sans-serif;color-scheme:dark;
@@ -1284,29 +1283,116 @@
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-empty-search {
       display: none;
     }
-    /* The way out, bottom-right: pill, no loud fill, always above the backdrop.
-       It fades in rather than appears: display:none cannot animate, so the pill
-       used to pop into place on the first frame of the slide. It is rendered
-       (and out of the a11y tree) all the time and only changes opacity. */
-    .ym-sl-fs-search-cta {
+    /* The way out, bottom-right: one pill, no loud fill, always above the
+       backdrop. It fades in rather than appears: display:none cannot animate,
+       so the pill used to pop into place on the first frame of the slide. It is
+       rendered (and out of the a11y tree) all the time and only changes opacity.
+       Search sits on the left and Request on the right when the track can be
+       requested; both are icon-only with a tooltip. */
+    .ym-sl-fs-av {
+      --av-size: clamp(36px, 3.2vw, 44px);
+      position: absolute;
+      z-index: 31;
+      left: max(env(safe-area-inset-left), clamp(16px, 2vw, 38px));
+      bottom: max(env(safe-area-inset-bottom), clamp(16px, 2.1vh, 26px));
+      display: flex;
+      gap: 4px;
+      direction: ltr;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(16, 18, 22, .53);
+      backdrop-filter: blur(20px) saturate(1.25);
+      box-shadow: inset 0 1px 1px #ffffff20, 0 3px 16px #0001;
+      pointer-events: auto;
+      transition: opacity .27s ease, transform .36s cubic-bezier(.2,.75,.25,1);
+    }
+    .ym-sl-fs-av[hidden] { display: none; }
+    .ym-sl-fs-mode-background .ym-sl-fs-av {
+      bottom: max(env(safe-area-inset-bottom), 80px);
+    }
+    @starting-style {
+      .ym-sl-fs-av { opacity: 0; transform: translateY(7px); }
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-av:not(:has(:focus-visible)) {
+      opacity: 0;
+      transform: translateY(7px);
+      pointer-events: none;
+    }
+    .ym-sl-fs-av::before {
+      content: "";
+      position: absolute;
+      inset: 4px auto auto 4px;
+      width: var(--av-size);
+      height: var(--av-size);
+      background: rgba(255,255,255,.78);
+      border-radius: 50%;
+      transition: transform .31s cubic-bezier(.3,.04,.16,1);
+    }
+    .ym-sl-fs-av[data-mode="video"]::before { transform: translateX(calc(100% + 4px)); }
+    .ym-sl-fs-av button {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: var(--av-size);
+      height: var(--av-size);
+      border-radius: 50%;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: rgba(255,255,255,.78);
+      cursor: pointer;
+      transition: color .22s ease, background .18s ease;
+    }
+    .ym-sl-fs-av button[aria-pressed="true"] { color: #25272b; }
+    .ym-sl-fs-av button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
+    .ym-sl-fs-av button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+    .ym-sl-fs-av svg {
+      width: 48%; height: 48%; fill: none; stroke: currentColor;
+      stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
+      transition: transform .18s ease;
+    }
+    .ym-sl-fs-av button:active svg { transform: scale(.86); }
+    .ym-sl-fs-av button::after {
+      content: attr(aria-label) / "";
+      position: absolute;
+      bottom: calc(100% + 12px);
+      background: rgba(15,15,18,.86);
+      color: white;
+      padding: 6px 10px;
+      border-radius: 9px;
+      font: 600 12px/1.25 Satoshi, system-ui, sans-serif;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity .16s ease, transform .2s ease;
+    }
+    .ym-sl-fs-av button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+    /* The left Stage dock shares its bottom row with the switch. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background,.ym-sl-fs-mode-hits):is(.ym-sl-fs-has-video,:not(.ym-sl-fs-cover-left)):has(> .ym-sl-fs-av:not([hidden])) .ym-sl-fs-volume-group {
+      box-sizing: border-box;
+      padding-left: clamp(98px, 7vw, 118px);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-av, .ym-sl-fs-av::before, .ym-sl-fs-av button,
+      .ym-sl-fs-av button::after, .ym-sl-fs-av svg { transition: none; }
+    }
+
+    .ym-sl-fs-cta {
       position: absolute;
       right: clamp(18px, 2.4vw, 36px);
       bottom: clamp(18px, 2.6vh, 34px);
       z-index: 30;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 11px 18px;
+      gap: 2px;
+      box-sizing: border-box;
+      padding: 3px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, .18);
-      background: rgba(16, 16, 20, .62);
+      border: 1px solid rgba(255, 255, 255, .14);
+      background: rgba(16, 16, 20, .68);
       color: #fff;
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      -webkit-backdrop-filter: blur(14px);
-      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      backdrop-filter: blur(18px) saturate(1.2);
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
@@ -1314,28 +1400,129 @@
       transition:
         opacity .3s ease,
         transform .3s cubic-bezier(.4, 0, .2, 1),
-        background-color .16s ease,
-        border-color .16s ease,
         visibility 0s linear .3s;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-search-cta {
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-cta {
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
       transform: none;
       transition-delay: 0s;
     }
-    /* While its sheet is open the CTA steps aside; it fades back in only if the
+    /* While its sheet is open the pill steps aside; it fades back in only if the
        listener closes the sheet without picking anything. */
-    .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-search-cta {
+    .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-cta {
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
       transform: translateY(6px);
-      /* visibility last: at 0s the button was yanked out of the a11y tree on
+      /* visibility last: at 0s the pill was yanked out of the a11y tree on
          frame one and its .3s fade ran invisibly - the old pop, moved. Keep
          it painted for the fade, then hand it over. */
-      transition-delay: 0s, 0s, 0s, 0s, .3s;
+      transition-delay: 0s, 0s, .3s;
+    }
+    .ym-sl-fs-cta-btn {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: rgba(255, 255, 255, .9);
+      font: inherit;
+      line-height: 1;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color .2s ease, color .2s ease, transform .14s ease;
+    }
+    .ym-sl-fs-cta-btn svg {
+      display: block;
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    /* The request button's label is for assistive tech only; the tooltip and
+       aria name carry it for sighted and screen-reader users. */
+    .ym-sl-fs-cta-sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+    /* Search is the primary action, so it starts on the light disc from the
+       reference; the highlight moves to Request while that button is hovered
+       or focused. */
+    .ym-sl-fs-cta-search,
+    .ym-sl-fs-cta-btn:hover,
+    .ym-sl-fs-cta-btn:focus-visible {
+      background: #f1f1f4;
+      color: #17171b;
+    }
+    .ym-sl-fs-cta:has(.ym-sl-fs-cta-btn:hover) .ym-sl-fs-cta-btn:not(:hover),
+    .ym-sl-fs-cta:has(.ym-sl-fs-cta-btn:focus-visible) .ym-sl-fs-cta-btn:not(:hover):not(:focus-visible) {
+      background: transparent;
+      color: rgba(255, 255, 255, .9);
+    }
+    .ym-sl-fs-cta-btn:active { transform: scale(.94); }
+    .ym-sl-fs-cta-btn:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .9);
+      outline-offset: 2px;
+    }
+    .ym-sl-fs-cta-btn::after {
+      content: attr(data-tip) / "";
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 12px);
+      z-index: 2;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, .12);
+      background: rgba(14, 14, 18, .94);
+      color: #fff;
+      font: 600 12px/1.2 Satoshi, system-ui, sans-serif;
+      letter-spacing: .01em;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s;
+    }
+    /* Anchor the tooltips to the outer edges of the pill so a long status label
+       on the right button never runs past a narrow viewport. */
+    .ym-sl-fs-cta-request::after {
+      left: auto;
+      right: 0;
+    }
+    .ym-sl-fs-cta-btn:hover::after,
+    .ym-sl-fs-cta-btn:focus-visible::after {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+      transition-delay: 0s;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-cta-btn,
+      .ym-sl-fs-cta-btn::after { transition: none; }
     }
     /* The sheet normally drops from the panel's top edge, which in fullscreen
        lands it under the header. With the composition cleared there is nothing
@@ -1356,15 +1543,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-lyrics {
       z-index: 25;
     }
-    .ym-sl-fs-search-cta:hover {
-      background: rgba(30, 30, 36, .82);
-      border-color: rgba(255, 255, 255, .3);
-    }
-    .ym-sl-fs-search-cta:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, .8);
-      outline-offset: 2px;
-    }
-
     /* Legibility backdrop (Synced Lyrics setting "Legibility backdrop"): a very
        dark, slightly transparent panel with a light frost behind the lyrics so
        they stay readable over bright artwork / video. Body-level class so it
@@ -8839,9 +9017,10 @@
       display: none;
       pointer-events: none;
       color: #fff;
-      font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
-        "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
-        BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+      /* Header chrome uses Satoshi, the same face as the credits footer. The
+         lyric font is for the lyrics, not the track details above them. */
+      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, sans-serif;
       /* No halo behind the title/byline: the Kawarp backdrop already gives the
          text enough separation, and the soft shadow read as a smudge on bright
          frames. */
@@ -9255,7 +9434,7 @@
       width: 16px;
       height: 16px;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-search-cta {
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-cta {
       right: calc(var(--ym-sl-hits-corner-right) + var(--ym-sl-hits-pill-width) + 10px);
       bottom: var(--ym-sl-hits-corner-bottom);
     }
@@ -11579,7 +11758,7 @@
         transition: none;
       }
       /* Both are fades with a 6px rise: keep the fades, drop the travel. */
-      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-search-cta,
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-cta,
       .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .ym-sl-jump {
         transform: none;
       }

@@ -187,8 +187,30 @@
     return sign + (ms / 1000).toFixed(1) + "s";
   }
 
+  // Frame dimensions linger during Premium switches. Match the recording
+  // first, then use the selected toggle or player metadata before pixels.
+  function playbackModeHint(key) {
+    const pair = playbackPairs.get(key);
+    if (pair) return key === pair.videoKey ? "video" : "song";
+    const toggle = document.querySelector("ytmusic-av-toggle");
+    if (toggle?.hasAttribute("selected-queue-item-has-counterpart")) {
+      if (toggle.getAttribute("is-video-playback-mode-selected") === "true") return "video";
+      if (toggle.getAttribute("is-audio-playback-mode-selected") === "true") return "song";
+    }
+    for (const selector of ["#movie_player", "ytmusic-player"]) {
+      try {
+        const details = document.querySelector(selector)?.getPlayerResponse?.()?.videoDetails;
+        if (!details?.musicVideoType || (details.videoId && key && key !== "v:" + details.videoId)) continue;
+        if (["MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"].includes(details.musicVideoType)) return "song";
+        if (["MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC"].includes(details.musicVideoType)) return "video";
+      } catch (_) {}
+    }
+    return "";
+  }
+
   function hasMusicVideo() {
-    return !!findPlayerVideo();
+    const mode = playbackModeHint(currentTrackKey);
+    return mode ? mode === "video" : !!findPlayerVideo();
   }
 
   function getActiveOffsetMs() {
@@ -710,24 +732,6 @@
   // for the <video> to decode. ATV is the album-track (cover art) type, and a
   // podcast episode is not a music video either.
   function communityOffsetTrackHasNoVideo() {
-    let type = "";
-    // Both wrappers answer getPlayerResponse() and they do not always carry the
-    // same fields, so take the first one that actually names a type.
-    try {
-      for (const selector of ["#movie_player", "ytmusic-player"]) {
-        const player = document.querySelector(selector);
-        const response = player && player.getPlayerResponse && player.getPlayerResponse();
-        const details = response && response.videoDetails;
-        if (details && typeof details.musicVideoType === "string" && details.musicVideoType) {
-          type = details.musicVideoType;
-          break;
-        }
-      }
-    } catch (_) {}
-    if (type) {
-      return type === "MUSIC_VIDEO_TYPE_ATV" || type === "MUSIC_VIDEO_TYPE_PODCAST_EPISODE";
-    }
-    // No answer yet: a decoded live video is the only proof this is not a song.
     return !hasMusicVideo();
   }
 
@@ -1153,6 +1157,8 @@
     const pending = pendingSongCacheClear;
     if (!pending) return;
     pendingSongCacheClear = null;
+    if (songLyrics?.key === pending.trackKey) songLyrics = null;
+    if (songWork?.key === pending.trackKey) clearSongWork();
     try {
       await clearSpicyCacheForTrack(pending.track);
     } catch (error) {
@@ -1566,9 +1572,9 @@
       });
       if (noLyrics) {
         primary.addEventListener("click", () => toggleSearchPanel());
-        addAction(primary, "Find a match on LRCLIB", "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5");
+        addAction(primary, "Find a match on LRCLIB", SEARCH_ICON_PATH);
         const info = requestInfo(true);
-        if (info) addAction(requestButton(info), "Aurora Community", "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM12 8v7m-3.5-3.5h7");
+        if (info) addAction(requestButton(info), "Aurora Community", REQUEST_ICON_PATH);
       } else {
         primary.addEventListener("click", () => syncTrackLyrics(true));
         addAction(primary, outage ? "LRCLIB may need a few minutes" : "Check for lyrics again",

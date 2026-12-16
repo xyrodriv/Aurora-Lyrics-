@@ -1,8 +1,5 @@
   /* ---- fullscreen "Next up" list ----------------------------------------
-     A native-looking list of the next few queue tracks, bottom-right of the
-     overlay, rising into view on hover. The queue model comes from YTM's own ytmusic-player-queue.data
-     (verified in the next-up add-on: an array of playlistPanelVideoRenderer
-     entries; the playing row carries `selected`). Logic copied from that add-on. */
+     The shared player reader keeps Song and Video in a single queue slot. */
   const FS_NEXTUP_COUNT = 4;
   let fsNextUpMove = null;
 
@@ -62,17 +59,9 @@
 
   function fsNextUpItems() {
     try {
-      const host = document.querySelector("ytmusic-player-queue");
-      const data = host && host.data;
-      if (!Array.isArray(data) || !data.length) return [];
-      const list = data.map((e) => e && e.playlistPanelVideoRenderer).filter(Boolean);
-      let idx = -1;
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].selected === true) { idx = i; break; }
-      }
-      if (idx < 0) return [];
+      const list = window.YTMod?.player?.getUpcomingQueue(FS_NEXTUP_COUNT);
+      if (!list) return [];
       return list
-        .slice(idx + 1, idx + 1 + FS_NEXTUP_COUNT)
         .map((r) => ({
           title: fsQueueText(r.title),
           artist: fsQueueText(r.shortBylineText || r.longBylineText),
@@ -94,7 +83,7 @@
       fsNextUp.classList.remove("ym-sl-fs-nextup-in");
       return;
     }
-    const key = items.map((it) => it.title + "|" + it.thumb).join("~");
+    const key = items.map((it) => it.title + "|" + it.artist + "|" + it.thumb).join("~");
     if (fsNextUp.__ymKey !== key) {
       fsNextUp.__ymKey = key;
       const rows = [];

@@ -196,6 +196,10 @@
     // check and the panel would sit empty until the user changed songs. Clearing
     // here guarantees disable -> re-enable reloads lyrics for the current track.
     currentTrackKey = "";
+    songLyrics = null;
+    clearSongWork();
+    playbackPairs.clear();
+    communityViewHours.clear();
     manualLyricsTrackKey = "";
     manualLyricsIsPermanent = false;
     ++fileImportRequestSeq;

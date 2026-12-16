@@ -2661,7 +2661,17 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
     BlinkMacSystemFont,
     "Segoe UI",
     Roboto,
-    sans-serif;
+    sans-serif !important;
+}
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits * {
+  font-family:
+    "Satoshi",
+    Avenir,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
 }
 #SpicyLyricsPage.SpicyRenderer .ym-sl-credit-box {
   display: flex;
@@ -2803,7 +2813,7 @@ body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .Lyric
     BlinkMacSystemFont,
     "Segoe UI",
     Roboto,
-    sans-serif;
+    sans-serif !important;
 }
 #SpicyLyricsPage.SpicyRenderer .ym-sl-provider-name {
   color: #fff;

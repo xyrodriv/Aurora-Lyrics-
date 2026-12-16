@@ -153,6 +153,25 @@
     return e;
   };
 
+  // Shared line-icon paths so the fullscreen action pill, the search sheet and
+  // the empty state keep the same Search, Request and Requested marks.
+  const SEARCH_ICON_PATH = "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5";
+  const REQUEST_ICON_PATH = "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM12 8v7m-3.5-3.5h7";
+  const REQUESTED_ICON_PATH = "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM8.5 11.5l2.3 2.3 4.7-4.7";
+
+  // Stroke icon from a single path, matching the line icons used by the search
+  // sheet and the empty state. The stylesheet sets size, stroke and color.
+  const svgPathIcon = (d, viewBox = "0 0 24 24") => {
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    icon.setAttribute("viewBox", viewBox);
+    icon.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    icon.appendChild(path);
+    return icon;
+  };
+
   function whenYTMod(cb, tries = 0) {
     if (window.YTMod && window.YTMod.player) return cb();
     if (tries >= 200) return;
@@ -1836,9 +1855,8 @@
   // report a view. Test rows are excluded as well.
   let currentCommunityUploadId = "";
   let currentCommunityUploadTest = false;
-  // One play view per loaded community sync on this page. Pause/resume and the
-  // 500ms housekeeping loop must not inflate the count, so the key is held
-  // until the track or synced upload changes.
+  // Match the API's per-upload UTC hour bucket even across Song/Video toggles.
+  const communityViewHours = new Map();
   let communityViewSentFor = "";
   // Ad break. YouTube Music plays ads through the SAME #movie_player element as
   // the song, so during an ad the lyric clock is reading the ad's position. The
@@ -2330,13 +2348,12 @@
   }
 
   const CSS = `
-    .ym-lr-button:not(.ym-sl-fs-search-cta),dialog.ym-lr :is(button,a){
+    .ym-lr-button,dialog.ym-lr :is(button,a){
       display:inline-flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;
       color:#fafafa;background:rgba(128,128,140,.2);font:700 14px/1.3 Satoshi,system-ui,sans-serif;
       padding:10px 16px;border:0;border-radius:22px;text-decoration:none;transition:background .18s,transform .18s;
     }
-    .ym-lr-button:not(.ym-sl-fs-search-cta):hover,dialog.ym-lr :is(button,a):hover{background:#48484e;transform:translateY(-1px)}
-    .ym-sl-fs-overlay .ym-sl-fs-search-cta.ym-lr-button{margin-bottom:52px}
+    .ym-lr-button:hover,dialog.ym-lr :is(button,a):hover{background:#48484e;transform:translateY(-1px)}
     dialog.ym-lr{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(420px,94vw);padding:26px;
       color:#fafafa;background:#19191e;border:1px solid #ffffff12;border-radius:24px;text-align:left;
       box-shadow:0 24px 100px #0008;font:500 15px/1.45 Satoshi,system-ui,sans-serif;color-scheme:dark;
@@ -3615,29 +3632,116 @@
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-empty-search {
       display: none;
     }
-    /* The way out, bottom-right: pill, no loud fill, always above the backdrop.
-       It fades in rather than appears: display:none cannot animate, so the pill
-       used to pop into place on the first frame of the slide. It is rendered
-       (and out of the a11y tree) all the time and only changes opacity. */
-    .ym-sl-fs-search-cta {
+    /* The way out, bottom-right: one pill, no loud fill, always above the
+       backdrop. It fades in rather than appears: display:none cannot animate,
+       so the pill used to pop into place on the first frame of the slide. It is
+       rendered (and out of the a11y tree) all the time and only changes opacity.
+       Search sits on the left and Request on the right when the track can be
+       requested; both are icon-only with a tooltip. */
+    .ym-sl-fs-av {
+      --av-size: clamp(36px, 3.2vw, 44px);
+      position: absolute;
+      z-index: 31;
+      left: max(env(safe-area-inset-left), clamp(16px, 2vw, 38px));
+      bottom: max(env(safe-area-inset-bottom), clamp(16px, 2.1vh, 26px));
+      display: flex;
+      gap: 4px;
+      direction: ltr;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(16, 18, 22, .53);
+      backdrop-filter: blur(20px) saturate(1.25);
+      box-shadow: inset 0 1px 1px #ffffff20, 0 3px 16px #0001;
+      pointer-events: auto;
+      transition: opacity .27s ease, transform .36s cubic-bezier(.2,.75,.25,1);
+    }
+    .ym-sl-fs-av[hidden] { display: none; }
+    .ym-sl-fs-mode-background .ym-sl-fs-av {
+      bottom: max(env(safe-area-inset-bottom), 80px);
+    }
+    @starting-style {
+      .ym-sl-fs-av { opacity: 0; transform: translateY(7px); }
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-av:not(:has(:focus-visible)) {
+      opacity: 0;
+      transform: translateY(7px);
+      pointer-events: none;
+    }
+    .ym-sl-fs-av::before {
+      content: "";
+      position: absolute;
+      inset: 4px auto auto 4px;
+      width: var(--av-size);
+      height: var(--av-size);
+      background: rgba(255,255,255,.78);
+      border-radius: 50%;
+      transition: transform .31s cubic-bezier(.3,.04,.16,1);
+    }
+    .ym-sl-fs-av[data-mode="video"]::before { transform: translateX(calc(100% + 4px)); }
+    .ym-sl-fs-av button {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: var(--av-size);
+      height: var(--av-size);
+      border-radius: 50%;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: rgba(255,255,255,.78);
+      cursor: pointer;
+      transition: color .22s ease, background .18s ease;
+    }
+    .ym-sl-fs-av button[aria-pressed="true"] { color: #25272b; }
+    .ym-sl-fs-av button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
+    .ym-sl-fs-av button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+    .ym-sl-fs-av svg {
+      width: 48%; height: 48%; fill: none; stroke: currentColor;
+      stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
+      transition: transform .18s ease;
+    }
+    .ym-sl-fs-av button:active svg { transform: scale(.86); }
+    .ym-sl-fs-av button::after {
+      content: attr(aria-label) / "";
+      position: absolute;
+      bottom: calc(100% + 12px);
+      background: rgba(15,15,18,.86);
+      color: white;
+      padding: 6px 10px;
+      border-radius: 9px;
+      font: 600 12px/1.25 Satoshi, system-ui, sans-serif;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity .16s ease, transform .2s ease;
+    }
+    .ym-sl-fs-av button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+    /* The left Stage dock shares its bottom row with the switch. */
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background,.ym-sl-fs-mode-hits):is(.ym-sl-fs-has-video,:not(.ym-sl-fs-cover-left)):has(> .ym-sl-fs-av:not([hidden])) .ym-sl-fs-volume-group {
+      box-sizing: border-box;
+      padding-left: clamp(98px, 7vw, 118px);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-av, .ym-sl-fs-av::before, .ym-sl-fs-av button,
+      .ym-sl-fs-av button::after, .ym-sl-fs-av svg { transition: none; }
+    }
+
+    .ym-sl-fs-cta {
       position: absolute;
       right: clamp(18px, 2.4vw, 36px);
       bottom: clamp(18px, 2.6vh, 34px);
       z-index: 30;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 11px 18px;
+      gap: 2px;
+      box-sizing: border-box;
+      padding: 3px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, .18);
-      background: rgba(16, 16, 20, .62);
+      border: 1px solid rgba(255, 255, 255, .14);
+      background: rgba(16, 16, 20, .68);
       color: #fff;
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      -webkit-backdrop-filter: blur(14px);
-      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      backdrop-filter: blur(18px) saturate(1.2);
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
@@ -3645,28 +3749,129 @@
       transition:
         opacity .3s ease,
         transform .3s cubic-bezier(.4, 0, .2, 1),
-        background-color .16s ease,
-        border-color .16s ease,
         visibility 0s linear .3s;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-search-cta {
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-cta {
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
       transform: none;
       transition-delay: 0s;
     }
-    /* While its sheet is open the CTA steps aside; it fades back in only if the
+    /* While its sheet is open the pill steps aside; it fades back in only if the
        listener closes the sheet without picking anything. */
-    .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-search-cta {
+    .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-cta {
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
       transform: translateY(6px);
-      /* visibility last: at 0s the button was yanked out of the a11y tree on
+      /* visibility last: at 0s the pill was yanked out of the a11y tree on
          frame one and its .3s fade ran invisibly - the old pop, moved. Keep
          it painted for the fade, then hand it over. */
-      transition-delay: 0s, 0s, 0s, 0s, .3s;
+      transition-delay: 0s, 0s, .3s;
+    }
+    .ym-sl-fs-cta-btn {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: rgba(255, 255, 255, .9);
+      font: inherit;
+      line-height: 1;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color .2s ease, color .2s ease, transform .14s ease;
+    }
+    .ym-sl-fs-cta-btn svg {
+      display: block;
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    /* The request button's label is for assistive tech only; the tooltip and
+       aria name carry it for sighted and screen-reader users. */
+    .ym-sl-fs-cta-sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+    /* Search is the primary action, so it starts on the light disc from the
+       reference; the highlight moves to Request while that button is hovered
+       or focused. */
+    .ym-sl-fs-cta-search,
+    .ym-sl-fs-cta-btn:hover,
+    .ym-sl-fs-cta-btn:focus-visible {
+      background: #f1f1f4;
+      color: #17171b;
+    }
+    .ym-sl-fs-cta:has(.ym-sl-fs-cta-btn:hover) .ym-sl-fs-cta-btn:not(:hover),
+    .ym-sl-fs-cta:has(.ym-sl-fs-cta-btn:focus-visible) .ym-sl-fs-cta-btn:not(:hover):not(:focus-visible) {
+      background: transparent;
+      color: rgba(255, 255, 255, .9);
+    }
+    .ym-sl-fs-cta-btn:active { transform: scale(.94); }
+    .ym-sl-fs-cta-btn:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .9);
+      outline-offset: 2px;
+    }
+    .ym-sl-fs-cta-btn::after {
+      content: attr(data-tip) / "";
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 12px);
+      z-index: 2;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, .12);
+      background: rgba(14, 14, 18, .94);
+      color: #fff;
+      font: 600 12px/1.2 Satoshi, system-ui, sans-serif;
+      letter-spacing: .01em;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s;
+    }
+    /* Anchor the tooltips to the outer edges of the pill so a long status label
+       on the right button never runs past a narrow viewport. */
+    .ym-sl-fs-cta-request::after {
+      left: auto;
+      right: 0;
+    }
+    .ym-sl-fs-cta-btn:hover::after,
+    .ym-sl-fs-cta-btn:focus-visible::after {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+      transition-delay: 0s;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-cta-btn,
+      .ym-sl-fs-cta-btn::after { transition: none; }
     }
     /* The sheet normally drops from the panel's top edge, which in fullscreen
        lands it under the header. With the composition cleared there is nothing
@@ -3687,15 +3892,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-lyrics {
       z-index: 25;
     }
-    .ym-sl-fs-search-cta:hover {
-      background: rgba(30, 30, 36, .82);
-      border-color: rgba(255, 255, 255, .3);
-    }
-    .ym-sl-fs-search-cta:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, .8);
-      outline-offset: 2px;
-    }
-
     /* Legibility backdrop (Synced Lyrics setting "Legibility backdrop"): a very
        dark, slightly transparent panel with a light frost behind the lyrics so
        they stay readable over bright artwork / video. Body-level class so it
@@ -11337,9 +11533,10 @@
       display: none;
       pointer-events: none;
       color: #fff;
-      font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
-        "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
-        BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+      /* Header chrome uses Satoshi, the same face as the credits footer. The
+         lyric font is for the lyrics, not the track details above them. */
+      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, sans-serif;
       /* No halo behind the title/byline: the Kawarp backdrop already gives the
          text enough separation, and the soft shadow read as a smudge on bright
          frames. */
@@ -11753,7 +11950,7 @@
       width: 16px;
       height: 16px;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-search-cta {
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-cta {
       right: calc(var(--ym-sl-hits-corner-right) + var(--ym-sl-hits-pill-width) + 10px);
       bottom: var(--ym-sl-hits-corner-bottom);
     }
@@ -14077,7 +14274,7 @@
         transition: none;
       }
       /* Both are fades with a 6px rise: keep the fades, drop the travel. */
-      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-search-cta,
+      .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-cta,
       .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .ym-sl-jump {
         transform: none;
       }
@@ -18633,6 +18830,78 @@
     refreshFsHits();
   }
 
+  // Mirror the native Premium switch. YouTube owns the actual change,
+  // including queue position, playback preference and the paired video ID.
+  let fsAvSwitch = null;
+  let fsAvNative = null;
+  let fsAvObserver = null;
+
+  function fsAvMode(toggle) {
+    if (!toggle || toggle.hidden || toggle.getAttribute("aria-disabled") === "true" ||
+        toggle.hasAttribute("disabled")) return "";
+    for (const flag of ["selected-queue-item-has-counterpart", "selected-item-has-video", "audio-only-playback-available"]) {
+      if (!toggle.hasAttribute(flag) || toggle.getAttribute(flag) === "false") return "";
+    }
+    const mode = toggle.getAttribute("is-video-playback-mode-selected") === "true" ? "video" :
+      toggle.getAttribute("is-audio-playback-mode-selected") === "true" ? "song" : "";
+    if (!mode) return "";
+    const other = toggle.querySelector(mode === "song" ? ".video-button" : ".song-button");
+    return other && !other.hidden && !other.disabled && other.getAttribute("aria-disabled") !== "true" ? mode : "";
+  }
+
+  function syncFsAvSwitch() {
+    if (!fsAvSwitch) return;
+    const native = document.querySelector("ytmusic-av-toggle");
+    if (native !== fsAvNative) {
+      fsAvObserver.disconnect();
+      fsAvNative = native;
+      if (native) fsAvObserver.observe(native, {
+        attributes: true, childList: true, subtree: true,
+        attributeFilter: ["selected-queue-item-has-counterpart", "selected-item-has-video",
+          "audio-only-playback-available", "is-video-playback-mode-selected",
+          "is-audio-playback-mode-selected", "disabled", "aria-disabled", "hidden"],
+      });
+    }
+    const mode = fsAvMode(native);
+    if (fsAvSwitch.dataset.mode === mode) return;
+    fsAvSwitch.hidden = !mode;
+    fsAvSwitch.dataset.mode = mode;
+    for (const button of fsAvSwitch.children) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    }
+  }
+
+  function mountFsAvSwitch() {
+    const root = h("div", { class: "ym-sl-fs-av", role: "group", "aria-label": "Playback mode", hidden: "" });
+    const add = (mode, label, path) => {
+      const button = h("button", { type: "button", "data-mode": mode,
+        "aria-label": label, "aria-pressed": "false" }, svgPathIcon(path));
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        syncFsAvSwitch();
+        if (root.hidden || root.dataset.mode === mode) return;
+        handleFsActivity();
+        fsAvNative.querySelector("." + mode + "-button")?.click();
+      });
+      root.appendChild(button);
+    };
+    add("song", "Song", "M9 17.5V5l12-2v12.5M9 9l12-2M9 17.5a3.5 2.85 0 1 1-7 0 3.5 2.85 0 1 1 7 0ZM21 15.5a3.5 2.85 0 1 1-7 0 3.5 2.85 0 1 1 7 0Z");
+    add("video", "Video", "M5 4.5h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3ZM10 9l5 3-5 3Z");
+    root.addEventListener("focusin", handleFsActivity);
+    root.addEventListener("keydown", event => {
+      if (event.key === " " || event.key === "Enter") event.stopPropagation();
+    });
+    fsAvSwitch = root;
+    fsAvObserver = new MutationObserver(syncFsAvSwitch);
+    fsOverlay.appendChild(root);
+    syncFsAvSwitch();
+  }
+
+  function unmountFsAvSwitch() {
+    fsAvObserver?.disconnect();
+    fsAvObserver = fsAvNative = fsAvSwitch = null;
+  }
+
   function buildFullscreenControls() {
     if (!fsOverlay || fsControls) return;
     const exit = h(
@@ -19137,7 +19406,7 @@
     if (!fsHavePointer) return false;
     const el = document.elementFromPoint(fsLastPointerX, fsLastPointerY);
     return !!(el && (el.closest(".ym-sl-fs-player-controls") ||
-      el.closest(".ym-sl-fs-controls")));
+      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av")));
   }
 
   // Any activity: hide the ring while the pointer is moving, then re-arm it to
@@ -19180,7 +19449,7 @@
     if (!fsActive || !fsOverlay) return;
     // A pointer resting on the transport/top chrome is still using the UI.
     // Keep the cursor and controls visible instead of starting the idle hide.
-    if (fsPointerOverChrome()) {
+    if (fsPointerOverChrome() || fsAvSwitch?.querySelector(":focus-visible")) {
       fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
       return;
     }
@@ -20692,14 +20961,25 @@
     fsOverlay.appendChild(fsNextUp);
     // Bottom-right escape hatch for a track with no lyrics: the lyrics column is
     // faded out in that state, so the panel's own empty-state button is not
-    // reachable. Hidden unless.ym-sl-fs-no-lyrics is on.
-    const fsSearchCta = h("button", {
-      class: "ym-sl-fs-search-cta",
-      type: "button",
-      text: "Search lyrics",
+    // reachable. Hidden unless.ym-sl-fs-no-lyrics is on. One pill holds Search
+    // on the left and Request on the right (added by refreshEmptyRequest when
+    // the track can be requested). Both buttons are icon-only: aria labels name
+    // them for assistive tech, and data-tip drives the visual tooltip.
+    const fsActionPill = h("div", {
+      class: "ym-sl-fs-cta",
+      role: "group",
+      "aria-label": "Lyrics options",
     });
-    fsSearchCta.addEventListener("click", () => toggleSearchPanel());
-    fsOverlay.appendChild(fsSearchCta);
+    const fsSearchBtn = h("button", {
+      class: "ym-sl-fs-cta-btn ym-sl-fs-cta-search",
+      type: "button",
+      "aria-label": "Search lyrics",
+      "data-tip": "Search lyrics",
+    }, svgPathIcon(SEARCH_ICON_PATH));
+    fsSearchBtn.addEventListener("click", () => toggleSearchPanel());
+    fsActionPill.appendChild(fsSearchBtn);
+    fsOverlay.appendChild(fsActionPill);
+    mountFsAvSwitch();
     refreshEmptyRequest();
 
     // (The "See all" full-queue panel was removed: click-to-jump was
@@ -21086,6 +21366,7 @@
       document.documentElement.style.overflow = fsSavedHtmlOverflow;
       fsSavedHtmlOverflow = null;
     }
+    unmountFsAvSwitch();
     if (fsOverlay) fsOverlay.remove();
     fsOverlay = null;
     // AMLL outlives the overlay inside the restored panel; put its normal focal
@@ -21222,7 +21503,7 @@
     if (event.defaultPrevented) return false;
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
     if (isFsArrowTypingTarget(event.target)) return false;
-    if (event.target === fsPlayerVolumeRange || event.target === fsPlayerSeekRange) return false;
+    if (event.target === fsPlayerVolumeRange || event.target === fsPlayerSeekRange || fsAvSwitch?.contains(event.target)) return false;
     const player = window.YTMod && window.YTMod.player;
     if (!player) return false;
     const step = event.shiftKey ? FS_ARROW_LARGE : 1;
@@ -21616,10 +21897,7 @@
    */
 
   /* ---- fullscreen "Next up" list ----------------------------------------
-     A native-looking list of the next few queue tracks, bottom-right of the
-     overlay, rising into view on hover. The queue model comes from YTM's own ytmusic-player-queue.data
-     (verified in the next-up add-on: an array of playlistPanelVideoRenderer
-     entries; the playing row carries `selected`). Logic copied from that add-on. */
+     The shared player reader keeps Song and Video in a single queue slot. */
   const FS_NEXTUP_COUNT = 4;
   let fsNextUpMove = null;
 
@@ -21679,17 +21957,9 @@
 
   function fsNextUpItems() {
     try {
-      const host = document.querySelector("ytmusic-player-queue");
-      const data = host && host.data;
-      if (!Array.isArray(data) || !data.length) return [];
-      const list = data.map((e) => e && e.playlistPanelVideoRenderer).filter(Boolean);
-      let idx = -1;
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].selected === true) { idx = i; break; }
-      }
-      if (idx < 0) return [];
+      const list = window.YTMod?.player?.getUpcomingQueue(FS_NEXTUP_COUNT);
+      if (!list) return [];
       return list
-        .slice(idx + 1, idx + 1 + FS_NEXTUP_COUNT)
         .map((r) => ({
           title: fsQueueText(r.title),
           artist: fsQueueText(r.shortBylineText || r.longBylineText),
@@ -21711,7 +21981,7 @@
       fsNextUp.classList.remove("ym-sl-fs-nextup-in");
       return;
     }
-    const key = items.map((it) => it.title + "|" + it.thumb).join("~");
+    const key = items.map((it) => it.title + "|" + it.artist + "|" + it.thumb).join("~");
     if (fsNextUp.__ymKey !== key) {
       fsNextUp.__ymKey = key;
       const rows = [];
@@ -22585,8 +22855,30 @@
     return sign + (ms / 1000).toFixed(1) + "s";
   }
 
+  // Frame dimensions linger during Premium switches. Match the recording
+  // first, then use the selected toggle or player metadata before pixels.
+  function playbackModeHint(key) {
+    const pair = playbackPairs.get(key);
+    if (pair) return key === pair.videoKey ? "video" : "song";
+    const toggle = document.querySelector("ytmusic-av-toggle");
+    if (toggle?.hasAttribute("selected-queue-item-has-counterpart")) {
+      if (toggle.getAttribute("is-video-playback-mode-selected") === "true") return "video";
+      if (toggle.getAttribute("is-audio-playback-mode-selected") === "true") return "song";
+    }
+    for (const selector of ["#movie_player", "ytmusic-player"]) {
+      try {
+        const details = document.querySelector(selector)?.getPlayerResponse?.()?.videoDetails;
+        if (!details?.musicVideoType || (details.videoId && key && key !== "v:" + details.videoId)) continue;
+        if (["MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"].includes(details.musicVideoType)) return "song";
+        if (["MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC"].includes(details.musicVideoType)) return "video";
+      } catch (_) {}
+    }
+    return "";
+  }
+
   function hasMusicVideo() {
-    return !!findPlayerVideo();
+    const mode = playbackModeHint(currentTrackKey);
+    return mode ? mode === "video" : !!findPlayerVideo();
   }
 
   function getActiveOffsetMs() {
@@ -23108,24 +23400,6 @@
   // for the <video> to decode. ATV is the album-track (cover art) type, and a
   // podcast episode is not a music video either.
   function communityOffsetTrackHasNoVideo() {
-    let type = "";
-    // Both wrappers answer getPlayerResponse() and they do not always carry the
-    // same fields, so take the first one that actually names a type.
-    try {
-      for (const selector of ["#movie_player", "ytmusic-player"]) {
-        const player = document.querySelector(selector);
-        const response = player && player.getPlayerResponse && player.getPlayerResponse();
-        const details = response && response.videoDetails;
-        if (details && typeof details.musicVideoType === "string" && details.musicVideoType) {
-          type = details.musicVideoType;
-          break;
-        }
-      }
-    } catch (_) {}
-    if (type) {
-      return type === "MUSIC_VIDEO_TYPE_ATV" || type === "MUSIC_VIDEO_TYPE_PODCAST_EPISODE";
-    }
-    // No answer yet: a decoded live video is the only proof this is not a song.
     return !hasMusicVideo();
   }
 
@@ -23551,6 +23825,8 @@
     const pending = pendingSongCacheClear;
     if (!pending) return;
     pendingSongCacheClear = null;
+    if (songLyrics?.key === pending.trackKey) songLyrics = null;
+    if (songWork?.key === pending.trackKey) clearSongWork();
     try {
       await clearSpicyCacheForTrack(pending.track);
     } catch (error) {
@@ -23964,9 +24240,9 @@
       });
       if (noLyrics) {
         primary.addEventListener("click", () => toggleSearchPanel());
-        addAction(primary, "Find a match on LRCLIB", "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5");
+        addAction(primary, "Find a match on LRCLIB", SEARCH_ICON_PATH);
         const info = requestInfo(true);
-        if (info) addAction(requestButton(info), "Aurora Community", "M12 3c-5.5 0-10 3.7-10 8.5 0 2.6 1.4 4.9 3.5 6.4L5 21l4.8-1.2a12 12 0 0 0 2.2.2c5.5 0 10-3.7 10-8.5S17.5 3 12 3ZM12 8v7m-3.5-3.5h7");
+        if (info) addAction(requestButton(info), "Aurora Community", REQUEST_ICON_PATH);
       } else {
         primary.addEventListener("click", () => syncTrackLyrics(true));
         addAction(primary, outage ? "LRCLIB may need a few minutes" : "Check for lyrics again",
@@ -24192,14 +24468,26 @@
     return button;
   }
   function refreshEmptyRequest() {
-    const search = fsOverlay?.querySelector(".ym-sl-fs-search-cta:not(.ym-lr-button)");
-    if (!search) return;
-    fsOverlay.querySelector(".ym-sl-fs-search-cta.ym-lr-button")?.remove();
+    const pill = fsOverlay?.querySelector(".ym-sl-fs-cta");
+    if (!pill) return;
+    pill.querySelector(".ym-sl-fs-cta-request")?.remove();
     const info = emptyRequestVideo && requestInfo(true);
     if (!info) return;
+    // The shared request button (label + data hook for post-submit updates)
+    // becomes the pill's icon-only right-hand button. The hidden label keeps
+    // the accessible name in sync when a request is confirmed; data-tip keeps
+    // the visual tooltip in sync too.
     const btn = requestButton(info);
-    btn.classList.add("ym-sl-fs-search-cta");
-    search.after(btn);
+    const label = btn.textContent;
+    const requested = label.startsWith("✓");
+    btn.classList.remove("ym-lr-button");
+    btn.classList.add("ym-sl-fs-cta-btn", "ym-sl-fs-cta-request");
+    btn.setAttribute("data-tip", label);
+    btn.replaceChildren(
+      svgPathIcon(requested ? REQUESTED_ICON_PATH : REQUEST_ICON_PATH),
+      h("span", { class: "ym-sl-action-label ym-sl-fs-cta-sr", text: label }),
+    );
+    pill.appendChild(btn);
   }
   function openLyricRequest(info) {
     if (
@@ -24369,8 +24657,16 @@
           document
             .querySelectorAll('[data-request-video="' + video + '"]')
             .forEach((el) => {
+              const text = requestLabel(video, quality);
               const label = el.querySelector(".ym-sl-action-label") || el;
-              label.textContent = requestLabel(video, quality);
+              label.textContent = text;
+              if (el.hasAttribute("data-tip")) {
+                el.setAttribute("data-tip", text);
+                // The pill swaps its bubble-plus for a bubble-check once the
+                // request is confirmed, so the state stays visible at rest.
+                const path = el.querySelector("svg path");
+                if (path) path.setAttribute("d", text.startsWith("✓") ? REQUESTED_ICON_PATH : REQUEST_ICON_PATH);
+              }
             });
           spicyLiveFrame?.contentWindow?.postMessage(
             { type: "aurora-spicy:requested", video, label: requestLabel(video, quality) },
@@ -25556,6 +25852,7 @@
 
   function loadTTML(xml, source) {
     const rawXml = String(xml || "");
+    const credits = pendingSpicyCredits;
     currentLyricsFromSavedFile = false;
     importedLyricsFormat = "";
     currentLyricsfileArtist = "";
@@ -25612,6 +25909,7 @@
     importedLyricsFormat = currentTTMLSource === "imported" ? "ttml" : "";
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
+    if (applied && credits && source === "external") rememberSongLyrics({ xml: rawXml, credits });
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
     refreshExportButton();
     return applied;
@@ -25659,6 +25957,12 @@
   }
 
   function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+    const applied = renderLRCLyrics(data, durationMs, provider, attribution);
+    if (applied) rememberSongLyrics({ data, provider, attribution });
+    return applied;
+  }
+
+  function renderLRCLyrics(data, durationMs, provider, attribution) {
     setLRCLyricsSource(data && data.lyricsfile, provider, attribution);
     // A word-synced LRCLIB record carries a Lyricsfile YAML document. Prefer it
     // when the API says it has word-level timings; the line-only LRC path below
@@ -25768,7 +26072,7 @@
     if (!window.YTMod || typeof window.YTMod.fetchUnison !== "function") return null;
     const cacheKeys = unisonCacheKeysFor(track, key);
     const cacheKey = cacheKeys[0] || "";
-    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && !isActiveLyricsKey(key))) return null;
     const cached = await getUnisonCacheEntry(cacheKeys);
     if (controller.signal.aborted) return null;
     if (cached) {
@@ -25796,7 +26100,7 @@
     const response = await window.YTMod.fetchUnison(`${UNISON_API}?${params.toString()}`);
     // Prefetch resolves a track that is not current yet, so only the abort
     // signal (not a track-key mismatch) can invalidate it.
-    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && !isActiveLyricsKey(key))) return null;
     if (!response.ok || !response.data) {
       // A real 404 is a stable-enough "Unison has no upload" answer to skip the
       // network for two minutes. Transport errors and 5xx are not negative
@@ -26382,7 +26686,7 @@
 
   async function resolveSpotifyIdViaSpicySearch(track, controller, key, options = null) {
     const prefetching = !!(options && options.prefetch);
-    const stale = () => controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+    const stale = () => controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key));
     if (stale()) return { id: null, transient: false };
 
     const artist = (track && track.artist) || "";
@@ -26458,7 +26762,7 @@
     // so return it to the caller but never persist it.
     const stale =
       controller.signal.aborted ||
-      (!prefetching && key !== currentTrackKey) ||
+      (!prefetching && !isActiveLyricsKey(key)) ||
       !spicyCache;
     if (cacheKey && !stale && resolved) {
       // A resolved id is durable — give it the full TTL and mark the entry
@@ -27220,7 +27524,7 @@
       alWarn("Aurora Community request failed:", error);
       return null;
     }
-    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && !isActiveLyricsKey(key))) return null;
     if (response.status === 404) {
       setCommunityCacheEntry(videoId, { hit: false }, COMMUNITY_CACHE_NEGATIVE_TTL_MS);
       return null;
@@ -27266,7 +27570,7 @@
     const prefetching = !!(options && options.prefetch);
     alLog(`resolving for "${track.title}" / "${track.artist || "?"}"…`);
     const spotifyId = await resolveSpotifyId(track, controller, key, options);
-    if (controller.signal.aborted || (!prefetching && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key))) return null;
     if (!spotifyId) {
       alWarn("no Spotify track id resolved; falling back.");
       return null;
@@ -27318,7 +27622,7 @@
     try {
       body = await spicySdkLyrics(spotifyId);
     } catch (error) {
-      const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+      const stale = controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key));
       const code = error && typeof error.code === "string" ? error.code : "";
       if (code === "lyrics_not_found") {
         // The SDK's real "no lyrics" answer. Only this code may write a
@@ -27338,7 +27642,7 @@
     }
     // A late result is still useful: parse and cache it by the resolved Spotify
     // id, but do not hand it to a renderer that has moved to another track.
-    const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+    const stale = controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key));
 
     /* ---------------------------------------------------------------------
        Read the body BEFORE touching the cache.
@@ -27437,7 +27741,123 @@
     return false;
   }
 
-  async function fetchLRCLyrics(track, key) {
+  // Premium pairs an audio recording (ATV) with a different video ID. The
+  // selected queue row can stay on the audio ID even when Video is playing.
+  // Never infer a pair from titles, durations or the selected flag.
+  let songLyrics = null;
+
+  // Retain only confirmed queue relationships, never title-based guesses.
+  const playbackPairs = new Map();
+  let songWork = null;
+
+  function playbackPair(key) {
+    if (!key?.startsWith("v:")) return null;
+    if (playbackPairs.has(key)) return playbackPairs.get(key);
+    const rows = document.querySelector("ytmusic-player-queue")?.data;
+    if (!Array.isArray(rows)) return null;
+    const type = item => item?.navigationEndpoint?.watchEndpoint
+      ?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
+    for (const row of rows) {
+      const wrapper = row?.playlistPanelVideoWrapperRenderer;
+      const primary = wrapper?.primaryRenderer?.playlistPanelVideoRenderer;
+      if (!primary || !Array.isArray(wrapper.counterpart)) continue;
+      for (const entry of wrapper.counterpart) {
+        const other = entry?.counterpartRenderer?.playlistPanelVideoRenderer;
+        const song = type(primary) === "MUSIC_VIDEO_TYPE_ATV" ? primary : other;
+        const video = song === primary ? other : primary;
+        if (type(song) !== "MUSIC_VIDEO_TYPE_ATV" || type(video) === "MUSIC_VIDEO_TYPE_ATV" ||
+            !/^[\w-]{11}$/.test(song?.videoId || "") || !/^[\w-]{11}$/.test(video?.videoId || "") ||
+            song.videoId === video.videoId) continue;
+        const songKey = "v:" + song.videoId, videoKey = "v:" + video.videoId;
+        if (key !== songKey && key !== videoKey) continue;
+        const clock = fsQueueText(song.lengthText).split(":").map(Number);
+        const duration = Number(song.lengthSeconds) || clock.reduce((t, n) => t * 60 + n, 0);
+        const pair = { songKey, videoKey, song: {
+          videoId: song.videoId, title: fsQueueText(song.title),
+          artist: fsQueueText(song.shortBylineText || song.longBylineText).split(" • ")[0],
+          durationMs: Number.isFinite(duration) ? duration * 1000 : 0,
+        } };
+        if (pair.song.title) {
+          playbackPairs.set(songKey, pair);
+          playbackPairs.set(videoKey, pair);
+          while (playbackPairs.size > 64) playbackPairs.delete(playbackPairs.keys().next().value);
+        }
+        return pair;
+      }
+    }
+    return null;
+  }
+
+  function pairedVideoKey(key) {
+    const pair = playbackPair(key);
+    return pair?.songKey === key ? pair.videoKey : "";
+  }
+
+  // The render request is cancelled on every switch. Provider promises live
+  // until the listener leaves this recording, so toggling can join them.
+  function clearSongWork() {
+    songWork?.controller.abort();
+    songWork = null;
+  }
+
+  function workForSong(key, track) {
+    if (songWork?.key !== key) {
+      clearSongWork();
+      songWork = { key, track, controller: new AbortController(), calls: new Map() };
+    }
+    return songWork;
+  }
+
+  function songCall(work, name, start) {
+    if (!work.calls.has(name)) {
+      const result = start();
+      if (result) work.calls.set(name, result);
+      return result;
+    }
+    return work.calls.get(name);
+  }
+
+  function isActiveLyricsKey(key) {
+    return key === currentTrackKey || (songWork && key === songWork.key &&
+      (songWork.videoKey === currentTrackKey || songWork.pendingVideoKey === currentTrackKey));
+  }
+
+  function rememberSongLyrics(payload) {
+    if (!currentTrackKey.startsWith("v:")) return;
+    if (songWork?.borrowing === currentTrackKey) {
+      songLyrics = { key: songWork.key, videoKey: currentTrackKey, ...payload };
+      return;
+    }
+    const pair = playbackPair(currentTrackKey);
+    if (currentTrackKey === songLyrics?.videoKey || pair?.videoKey === currentTrackKey ||
+        (!pair && playbackModeHint(currentTrackKey) === "video")) return;
+    songLyrics = { key: currentTrackKey, videoKey: pair?.videoKey || "", ...payload };
+  }
+
+  function songForSwitch(from, to) {
+    const saved = songLyrics;
+    if (!saved || !from || from === to) return null;
+    // The queue can arrive after the lyrics did.
+    if (!saved.videoKey) saved.videoKey = pairedVideoKey(saved.key);
+    if ((from === saved.key && to === saved.videoKey) ||
+        (from === saved.videoKey && to === saved.key)) return saved;
+    return null;
+  }
+
+  function restoreSongLyrics(saved, key, durationMs) {
+    if (saved.xml) {
+      // A Song upload's credits still belong on screen, but Video playback
+      // must not report a view against the wrong recording.
+      pendingSpicyCredits = key === saved.key ? saved.credits : { ...saved.credits, uploadId: "" };
+      const applied = loadTTML(saved.xml, "external");
+      pendingSpicyCredits = null;
+      return applied;
+    }
+    return loadLRCLyrics(saved.data, durationMs, saved.provider, saved.attribution);
+  }
+
+  async function fetchLRCLyrics(track, key, switchedSong = null) {
+    const displayTrack = track, displayKey = key;
     const requestId = ++trackRequestSeq;
     lrclibOutage = false;
     emptyRequestVideo = "";
@@ -27456,7 +27876,7 @@
     amllShowSkeleton();
 
     const stale = () =>
-      controller.signal.aborted || requestId !== trackRequestSeq || key !== currentTrackKey;
+      controller.signal.aborted || requestId !== trackRequestSeq || displayKey !== currentTrackKey;
 
     /* A result the user picked in Search lyrics is not a suggestion — it is the
        answer. It outranks every source, including Spicy, because the pick only
@@ -27479,7 +27899,11 @@
     /* A next-track prefetch already resolved this exact key. Load its winner
        before any source runs; the payload was chosen in the same Community ->
        Spicy -> Unison -> LRCLIB order (including the line-level Spicy hold). */
-    const prefetched = prefetchedLyrics.get(key);
+    let pair = playbackPair(key);
+    // The queue may not be hydrated yet on direct Video navigation. Start
+    // the exact Community check first, then retry pairing before text search.
+    const videoStart = pair ? pair.videoKey === key : playbackModeHint(key) === "video";
+    const prefetched = switchedSong || videoStart ? null : prefetchedLyrics.get(key);
     if (prefetched) {
       prefetchedLyrics.delete(key);
       if (stale()) return;
@@ -27523,6 +27947,46 @@
       alWarn("prefetched lyrics could not be rendered; resolving normally.");
     }
 
+    let work;
+    if (stale()) return;
+    if (!switchedSong && videoStart) {
+      let exact;
+      try {
+        exact = await fetchCommunityLyrics(displayTrack, displayKey, controller, lookupOptions);
+      } catch (error) {
+        if (stale()) return;
+        alWarn("Video Community lookup failed:", error);
+      }
+      if (stale()) return;
+      pair ||= playbackPair(displayKey);
+      if (exact?.ttml && applyPrefetchedLyrics({ ...exact, source: "community" }, displayTrack)) return;
+      const toggle = document.querySelector("ytmusic-av-toggle");
+      const waitForQueue = toggle?.hasAttribute("selected-queue-item-has-counterpart") ||
+        !document.querySelector("ytmusic-player-queue")?.data?.length;
+      for (let retry = 0; !pair && waitForQueue && retry < 8; retry++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (stale()) return;
+        pair = playbackPair(displayKey);
+      }
+      if (pair?.videoKey === displayKey) {
+        if (songLyrics?.key === pair.songKey) {
+          songLyrics.videoKey = displayKey;
+          if (restoreSongLyrics(songLyrics, displayKey, displayTrack.durationMs)) return;
+        }
+        const audio = songWork?.key === pair.songKey ? songWork.track : pair.song;
+        if (audio.title) {
+          track = audio;
+          key = pair.songKey;
+        }
+      }
+    }
+    if (!switchedSong) {
+      work = workForSong(key, track);
+      work.pendingVideoKey = "";
+      work.videoKey = pair?.videoKey || "";
+      work.borrowing = key !== displayKey ? displayKey : "";
+    }
+
     /* One LRCLIB fetch, shared by the lrclib runner. It stays RAW (not a load)
        so the caller can tell a synced result from a plain-only one. */
     const fetchLrclibData = async () => {
@@ -27543,7 +28007,7 @@
       if (Number.isFinite(track.durationMs) && track.durationMs > 0) {
         params.set("duration", String(Math.round(track.durationMs / 1000)));
       }
-      const response = await fetchLrclibJson(`${LRCLIB_API}?${params.toString()}`, controller.signal);
+      const response = await fetchLrclibJson(`${LRCLIB_API}?${params.toString()}`, work.controller.signal);
       if (response.aborted) return null;
       if (!response.ok && response.status !== 404) {
         const error = new Error("LRCLIB returned HTTP " + response.status);
@@ -27557,10 +28021,10 @@
         const searchParams = new URLSearchParams({
           q: [track.title, track.artist].filter(Boolean).join(" "),
         });
-        if (stale()) return null;
+        if (work.controller.signal.aborted) return null;
         const searchResponse = await fetchLrclibJson(
           `${LRCLIB_SEARCH_API}?${searchParams.toString()}`,
-          controller.signal
+          work.controller.signal
         );
         if (searchResponse.aborted) return null;
         if (!searchResponse.ok) {
@@ -27620,9 +28084,23 @@
     const runners = {
       community: async () => {
         try {
-          const communityResult = await fetchCommunityLyrics(track, key, controller, lookupOptions);
+          const communityResult = switchedSong
+            ? await fetchCommunityLyrics(track, key, controller, lookupOptions)
+            : await songCall(work, "community", () =>
+                fetchCommunityLyrics(track, key, work.controller, lookupOptions));
           if (stale()) return true;
           if (communityResult && communityResult.ttml) {
+            if (key !== displayKey) {
+              const saved = { key, videoKey: displayKey, xml: communityResult.ttml, credits: {
+                attribution: communityResult.attribution || null, songwriters: [],
+                uploadId: communityResult.uploadId || "", test: communityResult.test === true,
+              } };
+              if (restoreSongLyrics(saved, displayKey, displayTrack.durationMs)) {
+                songLyrics = saved;
+                return true;
+              }
+              return false;
+            }
             pendingSpicyCredits = {
               attribution: communityResult.attribution || null,
               songwriters: [],
@@ -27648,7 +28126,7 @@
 
       spicy: async () => {
         try {
-          const attempt = requestSpicy(track, key, controller);
+          const attempt = songCall(work, "spicy", () => requestSpicy(track, key, work.controller));
           if (!attempt) {
             alLog("Spicy lookup deferred or backing off; trying the next source.");
             return false;
@@ -27700,7 +28178,7 @@
       unison: async () => {
         try {
           const pendingSpicy = pendingSpicyLineResult;
-          const unisonData = await fetchUnisonLyrics(track, key, controller, lookupOptions);
+          const unisonData = await songCall(work, "unison", () => fetchUnisonLyrics(track, key, work.controller, lookupOptions));
           if (stale()) return true;
           const credits = unisonData ? unisonCredits(unisonData) : null;
 
@@ -27753,7 +28231,7 @@
 
       lrclib: async () => {
         try {
-          const data = await fetchLrclibData();
+          const data = await songCall(work, "lrclib", fetchLrclibData);
           if (stale()) return true;
           if (!data) return false;
           if (data.instrumental === true || instrumental) { instrumental = true; return false; }
@@ -27770,6 +28248,20 @@
       },
     };
 
+    if (switchedSong) {
+      if (stale()) return;
+      // Saved files and manual search picks retain precedence. Otherwise only
+      // the video has a new provider lookup. Returning to Song is local.
+      if (key === switchedSong.videoKey) {
+        if (await runners.community()) return;
+        if (stale()) return;
+      }
+      if (!restoreSongLyrics(switchedSong, key, track.durationMs)) {
+        showLyricsMessage(NO_LYRICS_MESSAGE, trackVideoId(track));
+      }
+      return;
+    }
+
     // Fixed source priority: Aurora Community is curated per exact video id and
     // wins when it has the track. Spicy is next; if it only has line-level
     // timing, the spicy runner holds it while Unison gets one word-level check.
@@ -27777,6 +28269,7 @@
     // lrc.red was retired, so it is no longer in the list.
     const order = ["community", "spicy", "unison", "lrclib"];
     for (const id of order) {
+      if (id === "community" && videoStart && key === displayKey) continue;
       const runner = runners[id];
       if (!runner) continue;
       if (await runner()) return;
@@ -27794,7 +28287,7 @@
     // the panel to resume with after an ad. Recorded for the ad notice's retry.
     adBreakNoteResult("none", "");
     showLyricsMessage(lrclibOutage ? LRCLIB_OUTAGE_MESSAGE : NO_LYRICS_MESSAGE,
-      lookupFailed || instrumental || lrclibOutage ? "" : trackVideoId(track));
+      lookupFailed || instrumental || lrclibOutage ? "" : trackVideoId(displayTrack));
   }
 
   /* ===================== Spicy Lyrics client SDK ===================== */
@@ -28027,7 +28520,7 @@
     if (existing) {
       // A prefetch that has just become the current track becomes eligible for
       // the terminal wait too; it was started before lastRequestId pointed here.
-      if (key === currentTrackKey && spicyLookup.lastRequestId !== existing.id) {
+      if (isActiveLyricsKey(key) && spicyLookup.lastRequestId !== existing.id) {
         spicyLookup.lastRequestId = existing.id;
         spicyLookup.last = null;
       }
@@ -28038,14 +28531,14 @@
       return null;
     }
     const id = ++spicyLookup.nextRequestId;
-    if (key === currentTrackKey) {
+    if (isActiveLyricsKey(key)) {
       spicyLookup.last = null;
       spicyLookup.lastRequestId = id;
     }
     const entry = { id, key, controller, promise: null };
     const promise = fetchSpicyLyrics(track, key, controller, options)
       .then((result) => {
-        if (key === currentTrackKey && spicyLookup.lastRequestId === id) {
+        if (isActiveLyricsKey(key) && spicyLookup.lastRequestId === id) {
           spicyLookup.last = { key, result };
         }
         return result;
@@ -28058,7 +28551,7 @@
         spicyLookup.active.delete(id);
         const queued = spicyLookup.queued;
         if (!queued) return;
-        if (queued.key !== currentTrackKey ||
+        if (!isActiveLyricsKey(queued.key) ||
             (queued.controller && queued.controller.signal && queued.controller.signal.aborted)) {
           spicyLookup.queued = null;
           return;
@@ -28247,6 +28740,9 @@
     const key = getTrackKey(next);
     if (!key || key === currentTrackKey) return;
     if (prefetchedLyrics.has(key) || prefetchInFlightKey === key) return;
+    // Never search other providers with the video title/duration. Resolve
+    // paired videos on activation, after their exact Community check.
+    if (playbackPair(key)?.videoKey === key) return;
     const nextVideoId = next.videoId ? String(next.videoId) : "";
 
     // A persisted LRCLIB answer is already an instant fallback. Keep it while
@@ -28482,7 +28978,7 @@
       "aria-label": "Search LRCLIB", title: "Search LRCLIB",
     }, searchIcon("M4 12h16m-7-7 7 7-7 7"));
     const form = h("form", { class: "ym-sl-search-form" },
-      searchIcon("M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5"), input, submit);
+      searchIcon(SEARCH_ICON_PATH), input, submit);
 
     const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
     const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
@@ -28511,7 +29007,7 @@
 
     const onDocPointerDown = (event) => {
       if (panel.contains(event.target)) return;
-      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-search-cta")) return;
+      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-cta")) return;
       closeSearchPanelAnimated(false);
     };
     panel._docPointerDown = onDocPointerDown;
@@ -28606,9 +29102,9 @@
     return true;
   }
 
-  // Fullscreen only: the Search CTA must yield to the sheet it opened, then come
-  // back if the listener closes it without picking a result.
-  // Toggled on the overlay rather than the button so the sheet's own open/close
+  // Fullscreen only: the action pill (Search + Request) must yield to the sheet
+  // it opened, then come back if the listener closes it without picking a result.
+  // Toggled on the overlay rather than the pill so the sheet's own open/close
   // animation and the fade stay independent.
   function syncFsSearchCta(open) {
     const overlay = document.querySelector(".ym-sl-fs-overlay");
@@ -28616,8 +29112,8 @@
     overlay.classList.toggle("ym-sl-fs-search-open", !!open);
     // Inline as well as the class: something in the fullscreen chrome cascade
     // kept winning the class rule (computed opacity stayed 1), and the fade has
-    // to be unconditional. The .22s transition on the button does the fading.
-    const cta = overlay.querySelector(".ym-sl-fs-search-cta");
+    // to be unconditional. The .3s transition on the pill does the fading.
+    const cta = overlay.querySelector(".ym-sl-fs-cta");
     if (!cta) return;
     cta.style.opacity = open ? "0" : "";
     cta.style.pointerEvents = open ? "none" : "";
@@ -28777,6 +29273,7 @@
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
     currentLyricsFromSavedFile = false;
+    clearSongWork();
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -28857,6 +29354,20 @@
     }
     if (key === currentTrackKey && !force) return;
 
+    const pair = playbackPair(key);
+    // A toggle can update the watch URL before its queue row arrives. Keep
+    // the previous work alive briefly, but require an ID match before reuse.
+    const waitingForPair = !force && !pair && key !== currentTrackKey &&
+      document.querySelector("ytmusic-av-toggle")?.hasAttribute("selected-queue-item-has-counterpart");
+    if (force || (songWork && !waitingForPair && key !== songWork.key && pair?.songKey !== songWork.key)) {
+      clearSongWork();
+    } else if (songWork) {
+      songWork.pendingVideoKey = waitingForPair ? key : "";
+      songWork.videoKey = pair?.videoKey || songWork.videoKey;
+      songWork.borrowing = "";
+    }
+    const switchedSong = force ? null : songForSwitch(currentTrackKey, key);
+    if (!switchedSong && !waitingForPair) songLyrics = null;
     currentTrackKey = key;
     // A prefetch belongs to the track that was current when it started. Abort
     // it on a real track change so a slow SDK challenge cannot keep looking up
@@ -28929,7 +29440,7 @@
     refreshFileTabState();
     // The next track is prefetched on the housekeeping clock once this one is
     // ten seconds from the end, not here: see maybePrefetchNextTrackLyrics().
-    const lyricsRequest = fetchLRCLyrics(track, key);
+    const lyricsRequest = fetchLRCLyrics(track, key, switchedSong);
     // The old .finally chain also swallowed a rejection; keep that behavior now
     // that nothing needs to run after this request.
     if (lyricsRequest && typeof lyricsRequest.catch === "function") {
@@ -29773,6 +30284,7 @@
     // bump inside hideLyricsSkeleton is the part that matters, because a paint
     // queued on rAF would otherwise land on top of the lyrics we are about to
     // build — the skeleton showing up AFTER the thing it was standing in for.
+    const loadingRows = lyricsSkeletonShown ? linesRoot.querySelector(".ym-sl-skeleton") : null;
     hideLyricsSkeleton();
     linesRoot.replaceChildren();
     const scrollContainer = linesRoot.parentElement;
@@ -29937,12 +30449,9 @@
       manualScrollActive = false;
       setJumpButtonVisible(false);
       braccatoSetContent(content);
-    } else {
-      recentreActiveLine();
     }
-    // Only takes over when rendererOwner settled on Spicy; otherwise this hides
-    // any frame left from the previous track and leaves the active renderer be.
-    spicyLiveMount(content);
+    spicyLiveMount(content, loadingRows);
+    if (!spicyLiveFrame && !braccatoOwnsTrack()) recentreActiveLine();
   }
 
   function escapeDownloadName(value) {
@@ -30852,7 +31361,7 @@
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
       !braccatoOwnsTrack() &&
-      !spicyLiveIsActive()
+      !spicyLiveFrame
     ) {
       restartPlayheadScroll(lyricPositionMs);
     }
@@ -30884,7 +31393,7 @@
     // The real Spicy renderer consumes this same playhead in its own iframe. The
     // shared active-line and fullscreen state above are already up to date, and
     // the stock line DOM stays parked instead of doing parallel work.
-    if (spicyLiveIsActive()) {
+    if (spicyLiveFrame) {
       spicyLiveSync(lyricPositionMs);
       return;
     }
@@ -31217,8 +31726,12 @@
 
     const viewKey = `${currentTrackKey}|${currentCommunityUploadId}`;
     if (communityViewSentFor === viewKey) return;
-    // Set before the request so overlapping housekeeping passes cannot double-count.
+    if (getTrackKey(getCurrentTrack()) !== currentTrackKey) return;
+    const hour = Math.floor(Date.now() / 3600000);
     communityViewSentFor = viewKey;
+    if (communityViewHours.get(currentCommunityUploadId) === hour) return;
+    communityViewHours.set(currentCommunityUploadId, hour);
+    if (communityViewHours.size > 512) communityViewHours.delete(communityViewHours.keys().next().value);
 
     const viewUrl = `${AURORA_COMMUNITY_API}/v1/ttml/${encodeURIComponent(currentCommunityUploadId)}/view`;
     fetch(viewUrl, {
@@ -31249,6 +31762,7 @@
     renderFsNextUp();
     syncPhoneTransportIcons();
     syncMvSyncNotice();
+    syncFsAvSwitch();
     adBreakSync();
     recordCommunitySyncView();
     syncTrackLyrics();
@@ -31472,6 +31986,10 @@
     // check and the panel would sit empty until the user changed songs. Clearing
     // here guarantees disable -> re-enable reloads lyrics for the current track.
     currentTrackKey = "";
+    songLyrics = null;
+    clearSongWork();
+    playbackPairs.clear();
+    communityViewHours.clear();
     manualLyricsTrackKey = "";
     manualLyricsIsPermanent = false;
     ++fileImportRequestSeq;
@@ -34967,11 +35485,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
   /* ===================== real Spicy renderer (experiment) ===================== */
   // Spicy 6.5.10 itself runs in an extension iframe. Keeping it out of the page
-  // document means its CSS cannot fight YouTube Music's or Aurora's, and the
-  // stock renderer can stay visible until the frame confirms it accepted the
-  // lines. The frame receives Aurora's already offset-adjusted playhead, so
-  // seeking and the per-track offset keep working.
+  // document isolates its CSS. Keep the loading rows until the frame accepts
+  // the track, reserving the built-in renderer for a failed load.
 
+  let spicyLiveLoadingRows = null;
   let spicyLiveFrame = null;
   let spicyLiveHost = null;
   let spicyLiveActive = false;
@@ -35061,15 +35578,15 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     style.textContent = [
       // The frame is a sibling of the scroller, so the scroller can be removed
       // from paint without taking the frame's positioning context with it.
-      "#ym-sl-panel.ym-sl-spicy-live .LyricsContainer { position: relative; }",
+      "#ym-sl-panel .ym-sl-spicy-live-host { position: relative; }",
+      "#ym-sl-panel .ym-sl-spicy-live-host .VirtualLyricsContainer > :not(.ym-sl-skeleton) { display: none !important; }",
       "#ym-sl-panel.ym-sl-spicy-live .LyricsContent { display: none !important; }",
       // The host jump pill stays in use while the frame owns the scroll: the
       // frame reports when it should show, and the host's cleared position sits
       // beside Next up instead of behind it.
-      // Transparent so the stock renderer shows through while the frame loads;
-      // it stops taking pointer events until it is the active surface.
-      "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; pointer-events: none; }",
-      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-spicy-live-frame { pointer-events: auto; }",
+      "#ym-sl-panel .ym-sl-spicy-live-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; z-index: 5; display: block; opacity: 0; pointer-events: none; }",
+      "#ym-sl-panel.ym-sl-spicy-live .ym-sl-spicy-live-frame { opacity: 1; pointer-events: auto; }",
+      "@media (prefers-reduced-motion: no-preference) { #ym-sl-panel .ym-sl-spicy-live-frame { transition: opacity 120ms ease-out; } }",
     ].join("\n");
     (document.head || document.documentElement).appendChild(style);
     spicyLiveStyleAdded = true;
@@ -35272,7 +35789,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     };
   }
 
+  function spicyLiveFinishLoading() {
+    spicyLiveLoadingRows?.remove();
+    spicyLiveLoadingRows = null;
+  }
+
   function spicyLiveClear() {
+    spicyLiveFinishLoading();
     spicyLiveToken++;
     if (spicyLiveTimer) {
       clearTimeout(spicyLiveTimer);
@@ -35343,7 +35866,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     } catch (e) {}
   }
 
-  function spicyLiveMount(content) {
+  function spicyLiveMount(content, loadingRows) {
     const owner = typeof rendererOwner !== "undefined" ? rendererOwner : "spicy";
     if (owner !== "spicy" || staticLyricsActive || !lineScrollEl || !Array.isArray(content) || !content.length) {
       spicyLiveHide();
@@ -35372,8 +35895,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       return;
     }
 
-    // A rebuilt track must not inherit the previous frame's lines. The stock
-    // renderer is visible during the brief reload, so there is no blank panel.
     spicyLiveClear();
     spicyLiveRefreshWinterGlow(getCurrentTrack());
     spicyLiveEnsureStyle();
@@ -35389,12 +35910,19 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     spicyLiveHost = host;
     spicyLivePositionMs = lastLyricPositionMs >= 0 ? lastLyricPositionMs : 0;
     host.classList.add("ym-sl-spicy-live-host");
+    // Preserve an existing placeholder without flashing one on cache hits.
+    if (loadingRows) {
+      spicyLiveLoadingRows = loadingRows;
+      linesRoot.appendChild(loadingRows);
+      writeScrollTop(0, true);
+    }
     host.appendChild(frame);
 
     const fail = (reason) => {
       if (token !== spicyLiveToken || spicyLiveFrame !== frame) return;
       if (reason) alWarn("Spicy renderer:", reason);
       spicyLiveClear();
+      recentreActiveLine();
     };
 
     frame.addEventListener("load", () => {
@@ -35419,10 +35947,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     frame.src = spicyLiveExtensionUrl;
   }
 
-  // The iframe only becomes the active surface after it has applied the lines.
-  // Until then the ordinary Spicy port keeps drawing underneath, which makes a
-  // blocked iframe (CSP, missing web-accessible resource) a no-op fallback
-  // rather than an empty lyrics panel.
   window.addEventListener("message", (event) => {
     const frame = spicyLiveFrame;
     if (!frame || event.source !== frame.contentWindow) return;
@@ -35434,6 +35958,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         clearTimeout(spicyLiveTimer);
         spicyLiveTimer = 0;
       }
+      spicyLiveFinishLoading();
       spicyLiveLoaded = true;
       spicyLiveActive = true;
       if (panelEl) panelEl.classList.add("ym-sl-spicy-live");
@@ -35470,6 +35995,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     } else if (data.type === "aurora-spicy:error") {
       alWarn("Spicy renderer:", data.message || "could not apply lyrics.");
       spicyLiveClear();
+      recentreActiveLine();
     }
   });
   /* ===================== ALRC lyrics files ====================================

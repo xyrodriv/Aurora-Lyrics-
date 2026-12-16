@@ -228,7 +228,7 @@
     if (existing) {
       // A prefetch that has just become the current track becomes eligible for
       // the terminal wait too; it was started before lastRequestId pointed here.
-      if (key === currentTrackKey && spicyLookup.lastRequestId !== existing.id) {
+      if (isActiveLyricsKey(key) && spicyLookup.lastRequestId !== existing.id) {
         spicyLookup.lastRequestId = existing.id;
         spicyLookup.last = null;
       }
@@ -239,14 +239,14 @@
       return null;
     }
     const id = ++spicyLookup.nextRequestId;
-    if (key === currentTrackKey) {
+    if (isActiveLyricsKey(key)) {
       spicyLookup.last = null;
       spicyLookup.lastRequestId = id;
     }
     const entry = { id, key, controller, promise: null };
     const promise = fetchSpicyLyrics(track, key, controller, options)
       .then((result) => {
-        if (key === currentTrackKey && spicyLookup.lastRequestId === id) {
+        if (isActiveLyricsKey(key) && spicyLookup.lastRequestId === id) {
           spicyLookup.last = { key, result };
         }
         return result;
@@ -259,7 +259,7 @@
         spicyLookup.active.delete(id);
         const queued = spicyLookup.queued;
         if (!queued) return;
-        if (queued.key !== currentTrackKey ||
+        if (!isActiveLyricsKey(queued.key) ||
             (queued.controller && queued.controller.signal && queued.controller.signal.aborted)) {
           spicyLookup.queued = null;
           return;

@@ -255,6 +255,19 @@
     return null;
   }
 
+  // A stitched native stream already handles its own transitions. The bridge
+  // trims and seeks in raw media seconds, which only works for a single song.
+  function sharedTimeline(player, media) {
+    try {
+      const now = player.getCurrentTime?.();
+      const duration = player.getDuration?.();
+      return (Number.isFinite(now) && Math.abs(media.currentTime - now) > 0.5) ||
+        (Number.isFinite(duration) && duration > 0 && media.duration > duration + 1);
+    } catch {
+      return true; // Leave playback to YouTube while its player is unloading.
+    }
+  }
+
   function readPair() {
     const player = document.querySelector("#movie_player");
     const media = playerMedia(player);
@@ -263,6 +276,7 @@
         media.paused || media.playbackRate !== 1 || player.isMuted() || media.muted ||
         media.volume <= 0) return null;
     if (!job && media.duration - media.currentTime > PREPARE_SECONDS) return null;
+    if (sharedTimeline(player, media)) return null;
 
     const queue = document.querySelector("ytmusic-player-queue");
     const state = queue?.queue?.store?.getState?.();
@@ -526,7 +540,7 @@
       clearTimeout(watchdog);
       clearTimeout(trimTimer);
       clearInterval(timer);
-      if (preservePosition && source && media && trackId(player) === to &&
+      if (preservePosition && source && media && trackId(player) === to && !sharedTimeline(player, media) &&
           media.readyState >= 1 && durationMatches(media.duration, clip.duration, clip.timing)) {
         // A late native reset must not replay parts already heard on the bridge.
         const target = Math.min(clip.duration - 0.05, audiblePosition());
@@ -597,6 +611,7 @@
       advanced = true;
       if (outgoing.ended) { armAdvanceWatchdog(); return; }
       if (trackId(player) !== from) return;
+      if (sharedTimeline(player, outgoing)) { stop(); return; }
       const queueState = queue?.queue?.store?.getState?.()?.queue;
       if (queueState?.blockPlaybackAutostart || queueState?.repeatMode === "ONE") { stop(); return; }
       const finish = () => {
@@ -715,6 +730,7 @@
         return;
       }
       if (current === from) {
+        if (sharedTimeline(player, outgoing)) { stop(); return; }
         onOutgoingTrack();
         return;
       }
@@ -727,6 +743,7 @@
       const nextMedia = playerMedia(player);
       if (!canUsePlayer(player, nextMedia) || nextMedia.playbackRate !== 1) return;
 
+      if (sharedTimeline(player, nextMedia)) { stop(); return; }
       if (nextMedia !== media && !claimNextMedia(nextMedia)) return;
       silence(media);
       if (player.isMuted?.() || media.volume <= 0 || media.playbackRate !== 1) { stop(); return; }
@@ -797,7 +814,7 @@
       const next = playerMedia(player);
       // Only silence an element whose duration proves it is the next track;
       // a preloaded second video must not mute the outgoing tail.
-      if (next && next.readyState >= 1 &&
+      if (next && next.readyState >= 1 && !sharedTimeline(player, next) &&
           durationMatches(next.duration, clip.duration, clip.timing)) silence(next);
       check();
     };

@@ -98,14 +98,25 @@
     fsOverlay.appendChild(fsNextUp);
     // Bottom-right escape hatch for a track with no lyrics: the lyrics column is
     // faded out in that state, so the panel's own empty-state button is not
-    // reachable. Hidden unless.ym-sl-fs-no-lyrics is on.
-    const fsSearchCta = h("button", {
-      class: "ym-sl-fs-search-cta",
-      type: "button",
-      text: "Search lyrics",
+    // reachable. Hidden unless.ym-sl-fs-no-lyrics is on. One pill holds Search
+    // on the left and Request on the right (added by refreshEmptyRequest when
+    // the track can be requested). Both buttons are icon-only: aria labels name
+    // them for assistive tech, and data-tip drives the visual tooltip.
+    const fsActionPill = h("div", {
+      class: "ym-sl-fs-cta",
+      role: "group",
+      "aria-label": "Lyrics options",
     });
-    fsSearchCta.addEventListener("click", () => toggleSearchPanel());
-    fsOverlay.appendChild(fsSearchCta);
+    const fsSearchBtn = h("button", {
+      class: "ym-sl-fs-cta-btn ym-sl-fs-cta-search",
+      type: "button",
+      "aria-label": "Search lyrics",
+      "data-tip": "Search lyrics",
+    }, svgPathIcon(SEARCH_ICON_PATH));
+    fsSearchBtn.addEventListener("click", () => toggleSearchPanel());
+    fsActionPill.appendChild(fsSearchBtn);
+    fsOverlay.appendChild(fsActionPill);
+    mountFsAvSwitch();
     refreshEmptyRequest();
 
     // (The "See all" full-queue panel was removed: click-to-jump was
@@ -492,6 +503,7 @@
       document.documentElement.style.overflow = fsSavedHtmlOverflow;
       fsSavedHtmlOverflow = null;
     }
+    unmountFsAvSwitch();
     if (fsOverlay) fsOverlay.remove();
     fsOverlay = null;
     // AMLL outlives the overlay inside the restored panel; put its normal focal
@@ -628,7 +640,7 @@
     if (event.defaultPrevented) return false;
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
     if (isFsArrowTypingTarget(event.target)) return false;
-    if (event.target === fsPlayerVolumeRange || event.target === fsPlayerSeekRange) return false;
+    if (event.target === fsPlayerVolumeRange || event.target === fsPlayerSeekRange || fsAvSwitch?.contains(event.target)) return false;
     const player = window.YTMod && window.YTMod.player;
     if (!player) return false;
     const step = event.shiftKey ? FS_ARROW_LARGE : 1;

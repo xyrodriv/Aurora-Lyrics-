@@ -84,6 +84,9 @@
     const key = getTrackKey(next);
     if (!key || key === currentTrackKey) return;
     if (prefetchedLyrics.has(key) || prefetchInFlightKey === key) return;
+    // Never search other providers with the video title/duration. Resolve
+    // paired videos on activation, after their exact Community check.
+    if (playbackPair(key)?.videoKey === key) return;
     const nextVideoId = next.videoId ? String(next.videoId) : "";
 
     // A persisted LRCLIB answer is already an instant fallback. Keep it while
@@ -319,7 +322,7 @@
       "aria-label": "Search LRCLIB", title: "Search LRCLIB",
     }, searchIcon("M4 12h16m-7-7 7 7-7 7"));
     const form = h("form", { class: "ym-sl-search-form" },
-      searchIcon("M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5"), input, submit);
+      searchIcon(SEARCH_ICON_PATH), input, submit);
 
     const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
     const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
@@ -348,7 +351,7 @@
 
     const onDocPointerDown = (event) => {
       if (panel.contains(event.target)) return;
-      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-search-cta")) return;
+      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-cta")) return;
       closeSearchPanelAnimated(false);
     };
     panel._docPointerDown = onDocPointerDown;
@@ -443,9 +446,9 @@
     return true;
   }
 
-  // Fullscreen only: the Search CTA must yield to the sheet it opened, then come
-  // back if the listener closes it without picking a result.
-  // Toggled on the overlay rather than the button so the sheet's own open/close
+  // Fullscreen only: the action pill (Search + Request) must yield to the sheet
+  // it opened, then come back if the listener closes it without picking a result.
+  // Toggled on the overlay rather than the pill so the sheet's own open/close
   // animation and the fade stay independent.
   function syncFsSearchCta(open) {
     const overlay = document.querySelector(".ym-sl-fs-overlay");
@@ -453,8 +456,8 @@
     overlay.classList.toggle("ym-sl-fs-search-open", !!open);
     // Inline as well as the class: something in the fullscreen chrome cascade
     // kept winning the class rule (computed opacity stayed 1), and the fade has
-    // to be unconditional. The .22s transition on the button does the fading.
-    const cta = overlay.querySelector(".ym-sl-fs-search-cta");
+    // to be unconditional. The .3s transition on the pill does the fading.
+    const cta = overlay.querySelector(".ym-sl-fs-cta");
     if (!cta) return;
     cta.style.opacity = open ? "0" : "";
     cta.style.pointerEvents = open ? "none" : "";
@@ -614,6 +617,7 @@
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
     currentLyricsFromSavedFile = false;
+    clearSongWork();
     loadLRCLyrics(item, durationMs);
     if (key) {
       cacheLRCLyrics(key, item);
@@ -694,6 +698,20 @@
     }
     if (key === currentTrackKey && !force) return;
 
+    const pair = playbackPair(key);
+    // A toggle can update the watch URL before its queue row arrives. Keep
+    // the previous work alive briefly, but require an ID match before reuse.
+    const waitingForPair = !force && !pair && key !== currentTrackKey &&
+      document.querySelector("ytmusic-av-toggle")?.hasAttribute("selected-queue-item-has-counterpart");
+    if (force || (songWork && !waitingForPair && key !== songWork.key && pair?.songKey !== songWork.key)) {
+      clearSongWork();
+    } else if (songWork) {
+      songWork.pendingVideoKey = waitingForPair ? key : "";
+      songWork.videoKey = pair?.videoKey || songWork.videoKey;
+      songWork.borrowing = "";
+    }
+    const switchedSong = force ? null : songForSwitch(currentTrackKey, key);
+    if (!switchedSong && !waitingForPair) songLyrics = null;
     currentTrackKey = key;
     // A prefetch belongs to the track that was current when it started. Abort
     // it on a real track change so a slow SDK challenge cannot keep looking up
@@ -766,7 +784,7 @@
     refreshFileTabState();
     // The next track is prefetched on the housekeeping clock once this one is
     // ten seconds from the end, not here: see maybePrefetchNextTrackLyrics().
-    const lyricsRequest = fetchLRCLyrics(track, key);
+    const lyricsRequest = fetchLRCLyrics(track, key, switchedSong);
     // The old .finally chain also swallowed a rejection; keep that behavior now
     // that nothing needs to run after this request.
     if (lyricsRequest && typeof lyricsRequest.catch === "function") {

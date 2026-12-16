@@ -66,14 +66,26 @@
     return button;
   }
   function refreshEmptyRequest() {
-    const search = fsOverlay?.querySelector(".ym-sl-fs-search-cta:not(.ym-lr-button)");
-    if (!search) return;
-    fsOverlay.querySelector(".ym-sl-fs-search-cta.ym-lr-button")?.remove();
+    const pill = fsOverlay?.querySelector(".ym-sl-fs-cta");
+    if (!pill) return;
+    pill.querySelector(".ym-sl-fs-cta-request")?.remove();
     const info = emptyRequestVideo && requestInfo(true);
     if (!info) return;
+    // The shared request button (label + data hook for post-submit updates)
+    // becomes the pill's icon-only right-hand button. The hidden label keeps
+    // the accessible name in sync when a request is confirmed; data-tip keeps
+    // the visual tooltip in sync too.
     const btn = requestButton(info);
-    btn.classList.add("ym-sl-fs-search-cta");
-    search.after(btn);
+    const label = btn.textContent;
+    const requested = label.startsWith("✓");
+    btn.classList.remove("ym-lr-button");
+    btn.classList.add("ym-sl-fs-cta-btn", "ym-sl-fs-cta-request");
+    btn.setAttribute("data-tip", label);
+    btn.replaceChildren(
+      svgPathIcon(requested ? REQUESTED_ICON_PATH : REQUEST_ICON_PATH),
+      h("span", { class: "ym-sl-action-label ym-sl-fs-cta-sr", text: label }),
+    );
+    pill.appendChild(btn);
   }
   function openLyricRequest(info) {
     if (
@@ -243,8 +255,16 @@
           document
             .querySelectorAll('[data-request-video="' + video + '"]')
             .forEach((el) => {
+              const text = requestLabel(video, quality);
               const label = el.querySelector(".ym-sl-action-label") || el;
-              label.textContent = requestLabel(video, quality);
+              label.textContent = text;
+              if (el.hasAttribute("data-tip")) {
+                el.setAttribute("data-tip", text);
+                // The pill swaps its bubble-plus for a bubble-check once the
+                // request is confirmed, so the state stays visible at rest.
+                const path = el.querySelector("svg path");
+                if (path) path.setAttribute("d", text.startsWith("✓") ? REQUESTED_ICON_PATH : REQUEST_ICON_PATH);
+              }
             });
           spicyLiveFrame?.contentWindow?.postMessage(
             { type: "aurora-spicy:requested", video, label: requestLabel(video, quality) },

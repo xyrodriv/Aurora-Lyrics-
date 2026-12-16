@@ -1149,6 +1149,7 @@
 
   function loadTTML(xml, source) {
     const rawXml = String(xml || "");
+    const credits = pendingSpicyCredits;
     currentLyricsFromSavedFile = false;
     importedLyricsFormat = "";
     currentLyricsfileArtist = "";
@@ -1205,6 +1206,7 @@
     importedLyricsFormat = currentTTMLSource === "imported" ? "ttml" : "";
     importedTTMLXml = currentTTMLSource === "imported" ? rawXml : "";
     const applied = applyParsedLyrics(parsed);
+    if (applied && credits && source === "external") rememberSongLyrics({ xml: rawXml, credits });
     adBreakNoteResult(applied ? "found" : "none", currentProvider);
     refreshExportButton();
     return applied;
@@ -1252,6 +1254,12 @@
   }
 
   function loadLRCLyrics(data, durationMs, provider = "LRCLIB", attribution = null) {
+    const applied = renderLRCLyrics(data, durationMs, provider, attribution);
+    if (applied) rememberSongLyrics({ data, provider, attribution });
+    return applied;
+  }
+
+  function renderLRCLyrics(data, durationMs, provider, attribution) {
     setLRCLyricsSource(data && data.lyricsfile, provider, attribution);
     // A word-synced LRCLIB record carries a Lyricsfile YAML document. Prefer it
     // when the API says it has word-level timings; the line-only LRC path below
@@ -1361,7 +1369,7 @@
     if (!window.YTMod || typeof window.YTMod.fetchUnison !== "function") return null;
     const cacheKeys = unisonCacheKeysFor(track, key);
     const cacheKey = cacheKeys[0] || "";
-    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && !isActiveLyricsKey(key))) return null;
     const cached = await getUnisonCacheEntry(cacheKeys);
     if (controller.signal.aborted) return null;
     if (cached) {
@@ -1389,7 +1397,7 @@
     const response = await window.YTMod.fetchUnison(`${UNISON_API}?${params.toString()}`);
     // Prefetch resolves a track that is not current yet, so only the abort
     // signal (not a track-key mismatch) can invalidate it.
-    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && !isActiveLyricsKey(key))) return null;
     if (!response.ok || !response.data) {
       // A real 404 is a stable-enough "Unison has no upload" answer to skip the
       // network for two minutes. Transport errors and 5xx are not negative

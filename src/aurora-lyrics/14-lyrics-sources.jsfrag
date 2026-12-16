@@ -491,7 +491,7 @@
 
   async function resolveSpotifyIdViaSpicySearch(track, controller, key, options = null) {
     const prefetching = !!(options && options.prefetch);
-    const stale = () => controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+    const stale = () => controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key));
     if (stale()) return { id: null, transient: false };
 
     const artist = (track && track.artist) || "";
@@ -567,7 +567,7 @@
     // so return it to the caller but never persist it.
     const stale =
       controller.signal.aborted ||
-      (!prefetching && key !== currentTrackKey) ||
+      (!prefetching && !isActiveLyricsKey(key)) ||
       !spicyCache;
     if (cacheKey && !stale && resolved) {
       // A resolved id is durable — give it the full TTL and mark the entry
@@ -1329,7 +1329,7 @@
       alWarn("Aurora Community request failed:", error);
       return null;
     }
-    if (controller.signal.aborted || ((!options || options.prefetch !== true) && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || ((!options || options.prefetch !== true) && !isActiveLyricsKey(key))) return null;
     if (response.status === 404) {
       setCommunityCacheEntry(videoId, { hit: false }, COMMUNITY_CACHE_NEGATIVE_TTL_MS);
       return null;
@@ -1375,7 +1375,7 @@
     const prefetching = !!(options && options.prefetch);
     alLog(`resolving for "${track.title}" / "${track.artist || "?"}"…`);
     const spotifyId = await resolveSpotifyId(track, controller, key, options);
-    if (controller.signal.aborted || (!prefetching && key !== currentTrackKey)) return null;
+    if (controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key))) return null;
     if (!spotifyId) {
       alWarn("no Spotify track id resolved; falling back.");
       return null;
@@ -1427,7 +1427,7 @@
     try {
       body = await spicySdkLyrics(spotifyId);
     } catch (error) {
-      const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+      const stale = controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key));
       const code = error && typeof error.code === "string" ? error.code : "";
       if (code === "lyrics_not_found") {
         // The SDK's real "no lyrics" answer. Only this code may write a
@@ -1447,7 +1447,7 @@
     }
     // A late result is still useful: parse and cache it by the resolved Spotify
     // id, but do not hand it to a renderer that has moved to another track.
-    const stale = controller.signal.aborted || (!prefetching && key !== currentTrackKey);
+    const stale = controller.signal.aborted || (!prefetching && !isActiveLyricsKey(key));
 
     /* ---------------------------------------------------------------------
        Read the body BEFORE touching the cache.
@@ -1546,7 +1546,123 @@
     return false;
   }
 
-  async function fetchLRCLyrics(track, key) {
+  // Premium pairs an audio recording (ATV) with a different video ID. The
+  // selected queue row can stay on the audio ID even when Video is playing.
+  // Never infer a pair from titles, durations or the selected flag.
+  let songLyrics = null;
+
+  // Retain only confirmed queue relationships, never title-based guesses.
+  const playbackPairs = new Map();
+  let songWork = null;
+
+  function playbackPair(key) {
+    if (!key?.startsWith("v:")) return null;
+    if (playbackPairs.has(key)) return playbackPairs.get(key);
+    const rows = document.querySelector("ytmusic-player-queue")?.data;
+    if (!Array.isArray(rows)) return null;
+    const type = item => item?.navigationEndpoint?.watchEndpoint
+      ?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
+    for (const row of rows) {
+      const wrapper = row?.playlistPanelVideoWrapperRenderer;
+      const primary = wrapper?.primaryRenderer?.playlistPanelVideoRenderer;
+      if (!primary || !Array.isArray(wrapper.counterpart)) continue;
+      for (const entry of wrapper.counterpart) {
+        const other = entry?.counterpartRenderer?.playlistPanelVideoRenderer;
+        const song = type(primary) === "MUSIC_VIDEO_TYPE_ATV" ? primary : other;
+        const video = song === primary ? other : primary;
+        if (type(song) !== "MUSIC_VIDEO_TYPE_ATV" || type(video) === "MUSIC_VIDEO_TYPE_ATV" ||
+            !/^[\w-]{11}$/.test(song?.videoId || "") || !/^[\w-]{11}$/.test(video?.videoId || "") ||
+            song.videoId === video.videoId) continue;
+        const songKey = "v:" + song.videoId, videoKey = "v:" + video.videoId;
+        if (key !== songKey && key !== videoKey) continue;
+        const clock = fsQueueText(song.lengthText).split(":").map(Number);
+        const duration = Number(song.lengthSeconds) || clock.reduce((t, n) => t * 60 + n, 0);
+        const pair = { songKey, videoKey, song: {
+          videoId: song.videoId, title: fsQueueText(song.title),
+          artist: fsQueueText(song.shortBylineText || song.longBylineText).split(" • ")[0],
+          durationMs: Number.isFinite(duration) ? duration * 1000 : 0,
+        } };
+        if (pair.song.title) {
+          playbackPairs.set(songKey, pair);
+          playbackPairs.set(videoKey, pair);
+          while (playbackPairs.size > 64) playbackPairs.delete(playbackPairs.keys().next().value);
+        }
+        return pair;
+      }
+    }
+    return null;
+  }
+
+  function pairedVideoKey(key) {
+    const pair = playbackPair(key);
+    return pair?.songKey === key ? pair.videoKey : "";
+  }
+
+  // The render request is cancelled on every switch. Provider promises live
+  // until the listener leaves this recording, so toggling can join them.
+  function clearSongWork() {
+    songWork?.controller.abort();
+    songWork = null;
+  }
+
+  function workForSong(key, track) {
+    if (songWork?.key !== key) {
+      clearSongWork();
+      songWork = { key, track, controller: new AbortController(), calls: new Map() };
+    }
+    return songWork;
+  }
+
+  function songCall(work, name, start) {
+    if (!work.calls.has(name)) {
+      const result = start();
+      if (result) work.calls.set(name, result);
+      return result;
+    }
+    return work.calls.get(name);
+  }
+
+  function isActiveLyricsKey(key) {
+    return key === currentTrackKey || (songWork && key === songWork.key &&
+      (songWork.videoKey === currentTrackKey || songWork.pendingVideoKey === currentTrackKey));
+  }
+
+  function rememberSongLyrics(payload) {
+    if (!currentTrackKey.startsWith("v:")) return;
+    if (songWork?.borrowing === currentTrackKey) {
+      songLyrics = { key: songWork.key, videoKey: currentTrackKey, ...payload };
+      return;
+    }
+    const pair = playbackPair(currentTrackKey);
+    if (currentTrackKey === songLyrics?.videoKey || pair?.videoKey === currentTrackKey ||
+        (!pair && playbackModeHint(currentTrackKey) === "video")) return;
+    songLyrics = { key: currentTrackKey, videoKey: pair?.videoKey || "", ...payload };
+  }
+
+  function songForSwitch(from, to) {
+    const saved = songLyrics;
+    if (!saved || !from || from === to) return null;
+    // The queue can arrive after the lyrics did.
+    if (!saved.videoKey) saved.videoKey = pairedVideoKey(saved.key);
+    if ((from === saved.key && to === saved.videoKey) ||
+        (from === saved.videoKey && to === saved.key)) return saved;
+    return null;
+  }
+
+  function restoreSongLyrics(saved, key, durationMs) {
+    if (saved.xml) {
+      // A Song upload's credits still belong on screen, but Video playback
+      // must not report a view against the wrong recording.
+      pendingSpicyCredits = key === saved.key ? saved.credits : { ...saved.credits, uploadId: "" };
+      const applied = loadTTML(saved.xml, "external");
+      pendingSpicyCredits = null;
+      return applied;
+    }
+    return loadLRCLyrics(saved.data, durationMs, saved.provider, saved.attribution);
+  }
+
+  async function fetchLRCLyrics(track, key, switchedSong = null) {
+    const displayTrack = track, displayKey = key;
     const requestId = ++trackRequestSeq;
     lrclibOutage = false;
     emptyRequestVideo = "";
@@ -1565,7 +1681,7 @@
     amllShowSkeleton();
 
     const stale = () =>
-      controller.signal.aborted || requestId !== trackRequestSeq || key !== currentTrackKey;
+      controller.signal.aborted || requestId !== trackRequestSeq || displayKey !== currentTrackKey;
 
     /* A result the user picked in Search lyrics is not a suggestion — it is the
        answer. It outranks every source, including Spicy, because the pick only
@@ -1588,7 +1704,11 @@
     /* A next-track prefetch already resolved this exact key. Load its winner
        before any source runs; the payload was chosen in the same Community ->
        Spicy -> Unison -> LRCLIB order (including the line-level Spicy hold). */
-    const prefetched = prefetchedLyrics.get(key);
+    let pair = playbackPair(key);
+    // The queue may not be hydrated yet on direct Video navigation. Start
+    // the exact Community check first, then retry pairing before text search.
+    const videoStart = pair ? pair.videoKey === key : playbackModeHint(key) === "video";
+    const prefetched = switchedSong || videoStart ? null : prefetchedLyrics.get(key);
     if (prefetched) {
       prefetchedLyrics.delete(key);
       if (stale()) return;
@@ -1632,6 +1752,46 @@
       alWarn("prefetched lyrics could not be rendered; resolving normally.");
     }
 
+    let work;
+    if (stale()) return;
+    if (!switchedSong && videoStart) {
+      let exact;
+      try {
+        exact = await fetchCommunityLyrics(displayTrack, displayKey, controller, lookupOptions);
+      } catch (error) {
+        if (stale()) return;
+        alWarn("Video Community lookup failed:", error);
+      }
+      if (stale()) return;
+      pair ||= playbackPair(displayKey);
+      if (exact?.ttml && applyPrefetchedLyrics({ ...exact, source: "community" }, displayTrack)) return;
+      const toggle = document.querySelector("ytmusic-av-toggle");
+      const waitForQueue = toggle?.hasAttribute("selected-queue-item-has-counterpart") ||
+        !document.querySelector("ytmusic-player-queue")?.data?.length;
+      for (let retry = 0; !pair && waitForQueue && retry < 8; retry++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (stale()) return;
+        pair = playbackPair(displayKey);
+      }
+      if (pair?.videoKey === displayKey) {
+        if (songLyrics?.key === pair.songKey) {
+          songLyrics.videoKey = displayKey;
+          if (restoreSongLyrics(songLyrics, displayKey, displayTrack.durationMs)) return;
+        }
+        const audio = songWork?.key === pair.songKey ? songWork.track : pair.song;
+        if (audio.title) {
+          track = audio;
+          key = pair.songKey;
+        }
+      }
+    }
+    if (!switchedSong) {
+      work = workForSong(key, track);
+      work.pendingVideoKey = "";
+      work.videoKey = pair?.videoKey || "";
+      work.borrowing = key !== displayKey ? displayKey : "";
+    }
+
     /* One LRCLIB fetch, shared by the lrclib runner. It stays RAW (not a load)
        so the caller can tell a synced result from a plain-only one. */
     const fetchLrclibData = async () => {
@@ -1652,7 +1812,7 @@
       if (Number.isFinite(track.durationMs) && track.durationMs > 0) {
         params.set("duration", String(Math.round(track.durationMs / 1000)));
       }
-      const response = await fetchLrclibJson(`${LRCLIB_API}?${params.toString()}`, controller.signal);
+      const response = await fetchLrclibJson(`${LRCLIB_API}?${params.toString()}`, work.controller.signal);
       if (response.aborted) return null;
       if (!response.ok && response.status !== 404) {
         const error = new Error("LRCLIB returned HTTP " + response.status);
@@ -1666,10 +1826,10 @@
         const searchParams = new URLSearchParams({
           q: [track.title, track.artist].filter(Boolean).join(" "),
         });
-        if (stale()) return null;
+        if (work.controller.signal.aborted) return null;
         const searchResponse = await fetchLrclibJson(
           `${LRCLIB_SEARCH_API}?${searchParams.toString()}`,
-          controller.signal
+          work.controller.signal
         );
         if (searchResponse.aborted) return null;
         if (!searchResponse.ok) {
@@ -1729,9 +1889,23 @@
     const runners = {
       community: async () => {
         try {
-          const communityResult = await fetchCommunityLyrics(track, key, controller, lookupOptions);
+          const communityResult = switchedSong
+            ? await fetchCommunityLyrics(track, key, controller, lookupOptions)
+            : await songCall(work, "community", () =>
+                fetchCommunityLyrics(track, key, work.controller, lookupOptions));
           if (stale()) return true;
           if (communityResult && communityResult.ttml) {
+            if (key !== displayKey) {
+              const saved = { key, videoKey: displayKey, xml: communityResult.ttml, credits: {
+                attribution: communityResult.attribution || null, songwriters: [],
+                uploadId: communityResult.uploadId || "", test: communityResult.test === true,
+              } };
+              if (restoreSongLyrics(saved, displayKey, displayTrack.durationMs)) {
+                songLyrics = saved;
+                return true;
+              }
+              return false;
+            }
             pendingSpicyCredits = {
               attribution: communityResult.attribution || null,
               songwriters: [],
@@ -1757,7 +1931,7 @@
 
       spicy: async () => {
         try {
-          const attempt = requestSpicy(track, key, controller);
+          const attempt = songCall(work, "spicy", () => requestSpicy(track, key, work.controller));
           if (!attempt) {
             alLog("Spicy lookup deferred or backing off; trying the next source.");
             return false;
@@ -1809,7 +1983,7 @@
       unison: async () => {
         try {
           const pendingSpicy = pendingSpicyLineResult;
-          const unisonData = await fetchUnisonLyrics(track, key, controller, lookupOptions);
+          const unisonData = await songCall(work, "unison", () => fetchUnisonLyrics(track, key, work.controller, lookupOptions));
           if (stale()) return true;
           const credits = unisonData ? unisonCredits(unisonData) : null;
 
@@ -1862,7 +2036,7 @@
 
       lrclib: async () => {
         try {
-          const data = await fetchLrclibData();
+          const data = await songCall(work, "lrclib", fetchLrclibData);
           if (stale()) return true;
           if (!data) return false;
           if (data.instrumental === true || instrumental) { instrumental = true; return false; }
@@ -1879,6 +2053,20 @@
       },
     };
 
+    if (switchedSong) {
+      if (stale()) return;
+      // Saved files and manual search picks retain precedence. Otherwise only
+      // the video has a new provider lookup. Returning to Song is local.
+      if (key === switchedSong.videoKey) {
+        if (await runners.community()) return;
+        if (stale()) return;
+      }
+      if (!restoreSongLyrics(switchedSong, key, track.durationMs)) {
+        showLyricsMessage(NO_LYRICS_MESSAGE, trackVideoId(track));
+      }
+      return;
+    }
+
     // Fixed source priority: Aurora Community is curated per exact video id and
     // wins when it has the track. Spicy is next; if it only has line-level
     // timing, the spicy runner holds it while Unison gets one word-level check.
@@ -1886,6 +2074,7 @@
     // lrc.red was retired, so it is no longer in the list.
     const order = ["community", "spicy", "unison", "lrclib"];
     for (const id of order) {
+      if (id === "community" && videoStart && key === displayKey) continue;
       const runner = runners[id];
       if (!runner) continue;
       if (await runner()) return;
@@ -1903,6 +2092,6 @@
     // the panel to resume with after an ad. Recorded for the ad notice's retry.
     adBreakNoteResult("none", "");
     showLyricsMessage(lrclibOutage ? LRCLIB_OUTAGE_MESSAGE : NO_LYRICS_MESSAGE,
-      lookupFailed || instrumental || lrclibOutage ? "" : trackVideoId(track));
+      lookupFailed || instrumental || lrclibOutage ? "" : trackVideoId(displayTrack));
   }
 

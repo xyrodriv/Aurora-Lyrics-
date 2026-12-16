@@ -593,7 +593,7 @@
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
       !braccatoOwnsTrack() &&
-      !spicyLiveIsActive()
+      !spicyLiveFrame
     ) {
       restartPlayheadScroll(lyricPositionMs);
     }
@@ -625,7 +625,7 @@
     // The real Spicy renderer consumes this same playhead in its own iframe. The
     // shared active-line and fullscreen state above are already up to date, and
     // the stock line DOM stays parked instead of doing parallel work.
-    if (spicyLiveIsActive()) {
+    if (spicyLiveFrame) {
       spicyLiveSync(lyricPositionMs);
       return;
     }
@@ -958,8 +958,12 @@
 
     const viewKey = `${currentTrackKey}|${currentCommunityUploadId}`;
     if (communityViewSentFor === viewKey) return;
-    // Set before the request so overlapping housekeeping passes cannot double-count.
+    if (getTrackKey(getCurrentTrack()) !== currentTrackKey) return;
+    const hour = Math.floor(Date.now() / 3600000);
     communityViewSentFor = viewKey;
+    if (communityViewHours.get(currentCommunityUploadId) === hour) return;
+    communityViewHours.set(currentCommunityUploadId, hour);
+    if (communityViewHours.size > 512) communityViewHours.delete(communityViewHours.keys().next().value);
 
     const viewUrl = `${AURORA_COMMUNITY_API}/v1/ttml/${encodeURIComponent(currentCommunityUploadId)}/view`;
     fetch(viewUrl, {
@@ -990,6 +994,7 @@
     renderFsNextUp();
     syncPhoneTransportIcons();
     syncMvSyncNotice();
+    syncFsAvSwitch();
     adBreakSync();
     recordCommunitySyncView();
     syncTrackLyrics();

@@ -28,7 +28,16 @@ display: flex;
          the footer sits inside .LyricsContent (which carries the custom lyric
          font). Covers Written by / Provided by / Uploaded by / Made by. */
       font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
-        "Segoe UI", Roboto, sans-serif;
+        "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* UseSpicyFont paints the lyric face on every descendant with !important, so
+   the footer has to set Satoshi on the child elements themselves as well as
+   on the rail. Otherwise only the card text inherits Satoshi and every label,
+   name, provider row and button falls back to SpicyLyrics. */
+#SpicyLyricsPage.SpicyRenderer .ym-sl-credits * {
+  font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif !important;
 }
 
 #SpicyLyricsPage.SpicyRenderer .ym-sl-credit-box {
@@ -183,7 +192,7 @@ display: flex;
       /* Same add-ons face as the rail: the custom lyric font is for the lyrics
          themselves, not attribution. */
       font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
-        "Segoe UI", Roboto, sans-serif;
+        "Segoe UI", Roboto, sans-serif !important;
 }
 
 #SpicyLyricsPage.SpicyRenderer .ym-sl-provider-name {

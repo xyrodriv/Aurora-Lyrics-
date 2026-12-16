@@ -253,6 +253,7 @@
     // bump inside hideLyricsSkeleton is the part that matters, because a paint
     // queued on rAF would otherwise land on top of the lyrics we are about to
     // build — the skeleton showing up AFTER the thing it was standing in for.
+    const loadingRows = lyricsSkeletonShown ? linesRoot.querySelector(".ym-sl-skeleton") : null;
     hideLyricsSkeleton();
     linesRoot.replaceChildren();
     const scrollContainer = linesRoot.parentElement;
@@ -417,12 +418,9 @@
       manualScrollActive = false;
       setJumpButtonVisible(false);
       braccatoSetContent(content);
-    } else {
-      recentreActiveLine();
     }
-    // Only takes over when rendererOwner settled on Spicy; otherwise this hides
-    // any frame left from the previous track and leaves the active renderer be.
-    spicyLiveMount(content);
+    spicyLiveMount(content, loadingRows);
+    if (!spicyLiveFrame && !braccatoOwnsTrack()) recentreActiveLine();
   }
 
   function escapeDownloadName(value) {

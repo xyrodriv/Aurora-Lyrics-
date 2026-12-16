@@ -295,6 +295,17 @@
     return null;
   }
 
+  // Native gapless playback can append several songs to a single video.
+  // Its currentTime and duration then include previous songs. The player API
+  // reports continuous seconds relative to the current song, even after autoplay.
+  function songSeconds(method) {
+    try {
+      const seconds = document.getElementById("movie_player")?.[method]?.();
+      if (Number.isFinite(seconds) && seconds >= 0) return seconds;
+    } catch (_) {} // The player can be replaced during navigation.
+    return null;
+  }
+
   const player = {
     // Drops the cached media-element reference so the next position read
     // re-resolves it. Called from the panel's 500ms housekeeping pass, which is
@@ -378,6 +389,8 @@
       return title ? { title, artist, album, videoId, isrc, durationMs: this.getDurationMs(), artworkUrl } : null;
     },
     getPositionMs() {
+      const time = songSeconds("getCurrentTime");
+      if (time !== null) return time * 1000;
       const media = findPlaybackMedia();
       if (media) {
         const seconds = media.currentTime;
@@ -394,6 +407,8 @@
       return s ? sliderToMs(s) : null;
     },
     getDurationMs() {
+      const duration = songSeconds("getDuration");
+      if (duration > 0) return duration * 1000;
       const media = findPlaybackMedia();
       if (media && Number.isFinite(media.duration) && media.duration > 0) {
         return media.duration * 1000;
@@ -410,17 +425,22 @@
       return media ? !!media.paused || !!media.ended : null;
     },
     seek(ms) {
-      const p = $("ytmusic-player");
-      if (p && typeof p.seekTo === "function") { try { p.seekTo(ms / 1000); } catch (e) {} }
-      // The new shell moved seekTo off <ytmusic-player> onto the #movie_player
-      // div inside it. Both are tried; the media check below is still the judge.
-      const movie = $("#movie_player");
-      if (movie && typeof movie.seekTo === "function") { try { movie.seekTo(ms / 1000); } catch (e) {} }
-      // seekTo() can EXIST yet silently no-op on some YTM builds — when that
-      // happened the fullscreen thumb snapped back to the pre-drag position
-      // because the media never actually moved. Verify the
-      // seek landed on the media element itself and fall back to a direct
-      // currentTime write when it did not (1.5s tolerance for quantisation).
+      if (!Number.isFinite(ms)) return null;
+      // A seek can settle asynchronously. Never overwrite it with a raw
+      // media seek on a timeline that starts before the current song.
+      const movie = document.getElementById("movie_player");
+      const time = songSeconds("getCurrentTime");
+      const mediaTime = findPlaybackMedia()?.currentTime;
+      const shared = time !== null && Math.abs(mediaTime - time) > 0.1;
+      for (const target of [movie, $("ytmusic-player")]) {
+        if (typeof target?.seekTo !== "function") continue;
+        try {
+          target.seekTo(ms / 1000, true);
+          if (shared) return songSeconds("getCurrentTime");
+          break;
+        } catch (_) {}
+      }
+      if (shared) return null;
       const media = findPlaybackMedia();
       if (media && Number.isFinite(media.currentTime)) {
         if (Math.abs(media.currentTime * 1000 - ms) > 1500) {
@@ -430,46 +450,62 @@
       }
       return null;
     },
-    // Best-effort next-track lookup for lyric prefetch. Primary source is the
-    // player response's `upcoming` autoplay video (reliable). Best-effort
-    // fallback scrapes the YTM queue panel DOM, which is fragile across UI
-    // updates, so it is wrapped in try/catch and may return null.
-    getNextTrack() {
-      // The queue model is the real playback order. playerResponse.upcoming is
-      // only the autoplay recommendation after the queue runs out, so prefer
-      // the queue when it exists. This is the same source the Next Up add-on
-      // reads from ytmusic-player-queue.data.
+    // One queue position per recording. Premium puts the Song and Video
+    // versions in one wrapper, often leaving Song selected during Video.
+    // null means no known position; [] means we reached the end.
+    getUpcomingQueue(limit = 4) {
       try {
-        const host = $("ytmusic-player-queue");
-        const data = host && host.data;
-        if (Array.isArray(data) && data.length) {
-          const list = data
-            .map((entry) => entry && entry.playlistPanelVideoRenderer)
-            .filter(Boolean);
-          let idx = list.findIndex((item) => item.selected === true);
-          if (idx < 0) {
-            const current = playerResponseVideo(playerResponse());
-            const currentId = current && current.videoId;
-            if (currentId) idx = list.findIndex((item) => item.videoId === currentId);
-          }
-          if (idx >= 0 && idx + 1 < list.length) {
-            const item = list[idx + 1];
-            const rawTitle = rendererText(item.title);
-            const artist = cleanArtist(rendererText(item.shortBylineText || item.longBylineText));
-            const title = rawTitle ? cleanTrackTitle(rawTitle, artist) : "";
-            if (title) {
-              return {
-                videoId: item.videoId ? String(item.videoId) : "",
-                title,
-                artist,
-                durationMs: rendererDurationMs(item),
-                // Carried so the fullscreen pane can PRELOAD the next cover while
-                // the current track is still playing — an MV -> audio skip then
-                // has a decoded image ready instead of showing an empty pane
-                //. Best-effort: absent on some queue shapes.
-                artworkUrl: pickArtworkUrl(item.thumbnail && item.thumbnail.thumbnails),
-              };
-            }
+        const rows = $("ytmusic-player-queue")?.data;
+        if (!Array.isArray(rows) || !rows.length) return null;
+        const primary = row => row?.playlistPanelVideoRenderer ||
+          row?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
+        const matches = (row, test) => {
+          if (test(primary(row))) return true;
+          const variants = row?.playlistPanelVideoWrapperRenderer?.counterpart;
+          return Array.isArray(variants) &&
+            variants.some(item => test(item?.counterpartRenderer?.playlistPanelVideoRenderer));
+        };
+        const selected = item => item?.selected === true;
+        let index = rows.findIndex(row => matches(row, selected));
+        if (index < 0) {
+          const id = $("#movie_player")?.getVideoData?.()?.video_id ||
+            playerResponseVideo(playerResponse())?.videoId;
+          if (!id) return null;
+          const playing = item => item?.videoId === id;
+          index = rows.findIndex(row => matches(row, playing));
+        }
+        if (index < 0) return null;
+        const result = [];
+        for (let i = index + 1; i < rows.length && result.length < limit; i++) {
+          const item = primary(rows[i]);
+          if (item && rendererText(item.title)) result.push(item);
+        }
+        return result;
+      } catch (_) {
+        return null;
+      }
+    },
+    // Prefer the same queue order as fullscreen and the Next Up chip before
+    // falling back to autoplay recommendations or the visible player rows.
+    getNextTrack() {
+      try {
+        const item = player.getUpcomingQueue(1)?.[0];
+        if (item) {
+          const rawTitle = rendererText(item.title);
+          const artist = cleanArtist(rendererText(item.shortBylineText || item.longBylineText));
+          const title = rawTitle ? cleanTrackTitle(rawTitle, artist) : "";
+          if (title) {
+            return {
+              videoId: item.videoId ? String(item.videoId) : "",
+              title,
+              artist,
+              durationMs: rendererDurationMs(item),
+              // Carried so the fullscreen pane can PRELOAD the next cover while
+              // the current track is still playing — an MV -> audio skip then
+              // has a decoded image ready instead of showing an empty pane
+              //. Best-effort: absent on some queue shapes.
+              artworkUrl: pickArtworkUrl(item.thumbnail && item.thumbnail.thumbnails),
+            };
           }
         }
       } catch (e) {}
@@ -1123,6 +1159,178 @@
     last(topic) { return busLast.has(topic) ? busLast.get(topic) : null; },
     clear() { busTopics.clear(); busLast.clear(); },
   };
+
+  /* ---- player bar: a progress line that moves like time -------------------
+     YouTube steps the seek slider in whole seconds, so the played line and the
+     dot at its end jump a second at a time — the snap hit in fullscreen on a
+     word-by-word track, on. While the switch is on, one animation
+     frame follows the song clock instead: the line is the bar's own scaleX,
+     the dot is the knob slid by a transform, and neither costs a layout.
+
+     Only the PAINT is ours. The slider's value, its ARIA readout and its hit
+     area stay YouTube's, and a drag belongs to the pointer: while it is down the
+     dot follows the slider's own value, which is what YouTube is drawing too. */
+  let ytProgressRaf = 0;
+  let ytProgressParts = null;
+  let ytProgressWidth = 0;
+  let ytProgressPct = -1;
+  let ytProgressResize = null;
+
+  function ytProgressLookup() {
+    const slider = document.querySelector("ytmusic-player-bar #progress-bar");
+    const primary = slider && slider.querySelector("#primaryProgress");
+    const knob = slider && slider.querySelector("#sliderKnob");
+    if (primary && knob && slider.getClientRects().length) return { slider, primary, knob };
+    return ytMiniProgressLookup();
+  }
+
+  // The 2026 bar's slider. It is one plain range input: no knob and no primary
+  // node to translate, and its line is an inline gradient YouTube rewrites on
+  // whole seconds. Only a VISIBLE one counts — YTM can leave a hidden old
+  // player bar, or a second mini bar, in the document.
+  function ytMiniProgressLookup() {
+    const sliders = Array.from(document.querySelectorAll("input.ytMusicMiniPlayerProgressBar"));
+    const slider = sliders.find((el) => el.getClientRects().length) || sliders[0];
+    if (!slider) return null;
+    return {
+      slider,
+      mini: true,
+      host: slider.closest(".ytMusicMiniPlayerProgressBarWrapper") || slider.parentElement,
+    };
+  }
+
+  // The new bar's line is painted by a class rule (styles.css) from this
+  // custom property: set it on the wrapper so YouTube rewriting the input's own
+  // inline gradient cannot take the value with it. A drag is the pointer's
+  // value; otherwise use the song clock.
+  function ytMiniProgressStep(parts) {
+    const slider = parts.slider;
+    let pct;
+    if (slider.matches(":active")) {
+      const max = Number(slider.max);
+      if (!(max > 0)) return;
+      pct = Number(slider.value) / max;
+    } else {
+      pct = ytProgressRatio();
+      if (pct === null) return;
+    }
+    pct = Math.min(1, Math.max(0, pct));
+    if (pct === ytProgressPct) return;
+    ytProgressPct = pct;
+    if (parts.host) parts.host.style.setProperty("--ym-mini-progress", (pct * 100).toFixed(3) + "%");
+  }
+
+  function ytProgressRatio() {
+    const duration = player.getDurationMs();
+    const time = player.getPositionMs();
+    if (!(duration > 0) || !Number.isFinite(time)) return null;
+    return Math.min(1, Math.max(0, time / duration));
+  }
+
+  // The dot is centred on the line's end (YTM gives the knob a -16px margin),
+  // so sliding it by `pct * width` puts its centre exactly on the bar's edge.
+  function ytProgressPaint(parts, pct) {
+    parts.primary.style.transform = "scaleX(" + pct.toFixed(6) + ")";
+    parts.knob.style.transform = "translateX(" + (pct * ytProgressWidth).toFixed(2) + "px)";
+  }
+
+  function ytProgressStep() {
+    // The bar outlives every page in YTM, but a fullscreen transition can rebuild
+    // the slider under us — re-resolve whenever the node we hold is gone.
+    if (!ytProgressParts || !ytProgressParts.slider.isConnected) {
+      ytProgressParts = ytProgressLookup();
+      ytProgressWidth = 0;
+      ytProgressPct = -1;
+      if (ytProgressParts && ytProgressResize) {
+        // Only the old slider is measured; a range input is not resized by the
+        // line moving inside it.
+        if (ytProgressParts.mini) ytProgressResize.disconnect();
+        else ytProgressResize.observe(ytProgressParts.slider);
+      }
+    }
+    const parts = ytProgressParts;
+    if (!parts) return;
+    // The new bar has no width to measure and no nodes to transform: its line
+    // is a gradient, repainted from a custom property.
+    if (parts.mini) { ytMiniProgressStep(parts); return; }
+    if (!ytProgressWidth) ytProgressWidth = parts.slider.getBoundingClientRect().width;
+    if (!(ytProgressWidth > 0)) return;
+    if (parts.slider.dragging) {
+      const max = Number(parts.slider.max);
+      if (!(max > 0)) return;
+      const pct = Math.min(1, Math.max(0, Number(parts.slider.value) / max));
+      if (pct === ytProgressPct) return;
+      ytProgressPct = pct;
+      ytProgressPaint(parts, pct);
+      return;
+    }
+    const pct = ytProgressRatio();
+    if (pct === null) return;
+    if (pct === ytProgressPct) return;
+    ytProgressPct = pct;
+    ytProgressPaint(parts, pct);
+  }
+
+  function ytProgressFrame() {
+    ytProgressRaf = window.requestAnimationFrame(ytProgressFrame);
+    ytProgressStep();
+  }
+
+  function ytStartSmoothProgress() {
+    if (ytProgressRaf) return;
+    if (!ytProgressResize && typeof ResizeObserver === "function") {
+      // A resize — the window, a fullscreen pass, a theme that changes the bar's
+      // width — invalidates the width the dot is slid by. One observer clears it
+      // and the next frame re-measures, so no frame reads layout while painting.
+      ytProgressResize = new ResizeObserver(() => {
+        ytProgressWidth = 0;
+        ytProgressPct = -1;
+      });
+    }
+    if (ytProgressParts && ytProgressResize && !ytProgressParts.mini) ytProgressResize.observe(ytProgressParts.slider);
+    // One immediate paint: the class hands the dot over on this very tick, and it
+    // should not sit at the start of the bar waiting for a frame.
+    ytProgressPct = -1;
+    ytProgressStep();
+    ytProgressRaf = window.requestAnimationFrame(ytProgressFrame);
+  }
+
+  function ytStopSmoothProgress() {
+    if (ytProgressRaf) window.cancelAnimationFrame(ytProgressRaf);
+    ytProgressRaf = 0;
+    if (ytProgressResize) {
+      ytProgressResize.disconnect();
+      ytProgressResize = null;
+    }
+    const parts = ytProgressParts;
+    ytProgressParts = null;
+    ytProgressWidth = 0;
+    ytProgressPct = -1;
+    // The new bar is painted by a class rule, and the class is already off: drop
+    // the frame value so a re-enable starts from a clean slate.
+    if (parts && parts.mini) {
+      if (parts.host) parts.host.style.removeProperty("--ym-mini-progress");
+      return;
+    }
+    if (!parts || !parts.slider.isConnected) return;
+    // Hand both pieces back where the playhead actually is: the line's transform
+    // is ours now, and leaving it would freeze it a fraction of a second ahead of
+    // YouTube's next whole-second value.
+    parts.knob.style.transform = "";
+    const pct = ytProgressRatio();
+    if (pct !== null) parts.primary.style.transform = "scaleX(" + pct.toFixed(6) + ")";
+  }
+
+  // The preference lives in the isolated content script. Only the page world
+  // can read YouTube's per-song clock, so keep the animation loop here.
+  function syncSmoothProgress() {
+    if (document.documentElement.classList.contains("ym-yt-smooth-progress")) ytStartSmoothProgress();
+    else if (ytProgressRaf) ytStopSmoothProgress();
+  }
+  new MutationObserver(syncSmoothProgress).observe(document.documentElement, {
+    attributes: true, attributeFilter: ["class"],
+  });
+  syncSmoothProgress();
 
   window.YTMod = {
     version: "1.7.1",
