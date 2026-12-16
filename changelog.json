@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "version": "1.11.0",
+      "date": "2026-12-15",
+      "title": "Better playback, smoother lyrics",
+      "features": [
+        "**Fullscreen Song & Video switching**\nYouTube Music Premium users can now switch between songs and music videos directly from fullscreen, including Stage Mode. The toggle automatically appears when both versions are available."
+      ],
+      "improvements": [
+        "Improved lyric loading to prevent the previous renderer from briefly appearing.",
+        "Updated lyric credits to use the **Satoshi** font consistently.",
+        "Reduced unnecessary lyric requests when switching between Song and Video."
+      ],
+      "fixes": [
+        "Fixed an issue where autoplay could cause lyrics to start at the end of the next song.",
+        "Fixed the playback progress bar occasionally jumping to the end of a newly playing track.",
+        "Fixed Next Up sometimes failing to appear for tracks with music videos.",
+        "Fixed incorrect lyric credits and timing offsets when switching between Song and Video.",
+        "Fixed several issues caused by rapidly switching between audio and music videos."
+      ]
+    },
+    {
       "version": "1.10.1",
       "date": "2026-12-15",
       "title": "Chrome Web Store refresh",

@@ -444,6 +444,7 @@ function paintWhatsNew(data) {
   ui.whatsNew.append(head, title);
 
   bulletList("New", release.features).forEach((n) => ui.whatsNew.appendChild(n));
+  bulletList("Improvements", release.improvements).forEach((n) => ui.whatsNew.appendChild(n));
   bulletList("Fixes", release.fixes).forEach((n) => ui.whatsNew.appendChild(n));
 
   // The five before the newest, one collapsed line each: the release itself in
@@ -477,6 +478,7 @@ function olderRelease(release) {
   sum.append(ver, title);
   box.appendChild(sum);
   bulletList("New", release.features).forEach((n) => box.appendChild(n));
+  bulletList("Improvements", release.improvements).forEach((n) => box.appendChild(n));
   bulletList("Fixes", release.fixes).forEach((n) => box.appendChild(n));
   // The frame is pinned to the page's height, so an opened block needs the frame
   // to follow it; without this the extra lines are clipped.

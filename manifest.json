@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aurora Lyrics – Synced Lyrics for YouTube Music",
-  "version": "1.10.1",
+  "version": "1.11.0",
   "description": "Sing along to YouTube Music with word-by-word synced lyrics, fullscreen visuals, animated artwork and customizable backgrounds.",
   "permissions": [
     "storage"

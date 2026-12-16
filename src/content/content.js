@@ -6339,6 +6339,7 @@
         }
         const items = []
           .concat(Array.isArray(release.features) ? release.features : [])
+          .concat(Array.isArray(release.improvements) ? release.improvements : [])
           .concat(Array.isArray(release.fixes) ? release.fixes : [])
           .filter((line) => typeof line === "string" && line.trim());
         if (items.length) {
@@ -7411,7 +7412,7 @@
     };
 
     const body = h("div", { class: "ym-upd-body" });
-    const sections = [["New", release.features], ["Fixed", release.fixes]]
+    const sections = [["New", release.features], ["Improvements", release.improvements], ["Fixed", release.fixes]]
       .map((entry) => ({
         title: entry[0],
         items: Array.isArray(entry[1])
